@@ -43,6 +43,7 @@ function makeMemoryStore(initialDocs = {}) {
     writes,
     failProfileWrites: false,
     onProfileCommit: null,
+    onDayCommit: null,
     async get(p) { return docs.has(p) ? clone(docs.get(p)) : null; },
     async set(p, d) {
       if (store.failProfileWrites && p === 'app/profile') {
@@ -58,6 +59,10 @@ function makeMemoryStore(initialDocs = {}) {
       const hasProfileWrite = changes.some(ch => ch.path === 'app/profile' && ch.after !== undefined);
       if (hasProfileWrite && typeof store.onProfileCommit === 'function') {
         await store.onProfileCommit(changes);
+      }
+      const hasDayWrite = changes.some(ch => ch.path.startsWith('days/') && ch.after !== undefined);
+      if (hasDayWrite && typeof store.onDayCommit === 'function') {
+        await store.onDayCommit(changes);
       }
       if (store.failProfileWrites && hasProfileWrite) {
         const err = new Error('network');
@@ -150,9 +155,11 @@ function mountEnv({
     const escId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const tagMatch = appEl.innerHTML.match(new RegExp(`<[^>]+\\bid="${escId}"[^>]*>`));
     const valMatch = tagMatch ? tagMatch[0].match(/\bvalue="([^"]*)"/) : null;
+    const initVal = valMatch ? valMatch[1] : '';
     const node = {
       id,
-      value: valMatch ? valMatch[1] : '',
+      value: initVal,
+      defaultValue: initVal,
       dataset: {},
       disabled: false,
       focus() { focused.push('#' + id); },
@@ -1442,5 +1449,156 @@ test('13. Return welcome-back card (#return-nudge-card) gating, auto-hide on log
     await env.click('logout');
     assert.equal(sharedLs.getItem('bj-user:u1:bj-ret-dismissed'), null, 'logout must clear bj-ret-dismissed');
     assert.equal(vm.runInContext('S.returnDismissedDate', env.ctx), null, 'logout must clear S.returnDismissedDate');
+  }
+});
+
+test('14. Concurrent full check-in preserves in-flight inline weight save while intentional clear still clears saved weight', async () => {
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  };
+
+  const store = makeMemoryStore();
+  const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store });
+  await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+  // Hold the inline qs-save-weight commit (71.5 kg) in flight
+  let releaseFirst;
+  let dayCommitSeq = 0;
+  store.onDayCommit = () => {
+    dayCommitSeq++;
+    if (dayCommitSeq === 1) return new Promise(res => { releaseFirst = res; });
+    return Promise.resolve();
+  };
+
+  env.setInput('qs-weight', '71.5');
+  const pInline = env.click('qs-save-weight');
+  await flushMicrotasks();
+  assert.equal(dayCommitSeq, 1, 'inline qs-save-weight commit should be held in flight');
+  assert.equal(vm.runInContext('S.busy.qsCheckin', env.ctx), true);
+  assert.match(env.appEl.innerHTML, /data-act="save-checkin"[^>]*disabled/, 'full check-in button disabled in UI while qs-save-weight is busy');
+
+  // Submit 8000 steps via full check-in while #c-weight is still untouched & blank ("")
+  env.setInput('c-steps', '8000');
+  const pFull = env.click('save-checkin');
+  await flushMicrotasks();
+
+  // Release held inline write and wait for both writes to finish
+  releaseFirst();
+  await Promise.all([pInline, pFull]);
+  await flushMicrotasks();
+
+  const savedDoc = await store.get('days/2026-11-20');
+  assert.equal(savedDoc.checkin.weight, 71.5, 'concurrent full check-in must preserve inline weight 71.5');
+  assert.equal(savedDoc.checkin.steps, 8000, 'full check-in must also persist steps 8000');
+  assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.weight', env.ctx), 71.5);
+  assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.steps', env.ctx), 8000);
+
+  // Intentionally clearing an existing saved weight in #c-weight and saving still clears weight
+  store.onDayCommit = null;
+  env.setInput('c-weight', '');
+  env.setInput('c-steps', '8000');
+  await env.click('save-checkin');
+
+  const clearedDoc = await store.get('days/2026-11-20');
+  assert.equal(clearedDoc.checkin.weight, null, 'explicitly clearing #c-weight must clear saved weight');
+  assert.equal(clearedDoc.checkin.steps, 8000, 'steps must remain 8000 when clearing weight');
+});
+
+test('15. Untouched #qs-weight stays synced with #c-weight draft and inline save preserves newer in-flight #c-weight drafts', async () => {
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  };
+
+  // 15a. Typing 68.4 into #c-weight without an intervening render -> clicking qs-save-weight saves 68.4 (not stale 70)
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="70"/);
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+
+    // Type 68.4 into #c-weight WITHOUT calling render(); #qs-weight HTML still has value="70"
+    env.setInput('c-weight', '68.4');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"].weight', env.ctx), '68.4');
+
+    await env.click('qs-save-weight');
+    const saved = await store.get('days/2026-11-20');
+    assert.equal(saved.checkin.weight, 68.4, 'untouched inline save must consume #c-weight draft 68.4 instead of stale 70');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'consumed #c-weight draft cleared after save');
+  }
+
+  // 15b. Live DOM sync updates untouched #qs-weight element immediately when typing in #c-weight,
+  //      and stops overwriting once user explicitly edits #qs-weight; logout resets qsWeightTouched
+  {
+    const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z' });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    // Register a persistent #qs-weight node in DOM matching initial rendered value="70"
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '68.4');
+    assert.equal(qsNode.value, '68.4', 'untouched #qs-weight DOM value should mirror #c-weight live');
+    assert.equal(qsNode.defaultValue, '68.4', 'untouched #qs-weight defaultValue should mirror #c-weight live');
+
+    // Explicitly edit #qs-weight -> subsequent #c-weight edits must NOT overwrite #qs-weight
+    env.setInput('qs-weight', '69.1');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), true);
+    env.setInput('c-weight', '67.5');
+    assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), '69.1');
+    assert.equal(vm.runInContext('qsDefaultWeightVal()', env.ctx), '69.1');
+
+    await env.click('logout');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false, 'logout must reset S.qsWeightTouched');
+    assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), undefined, 'logout must clear S.qsWeightDraft');
+  }
+
+  // 15c. Typing a newer #c-weight draft while qs-save-weight is in flight preserves the newer draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+    let releaseSave;
+    store.onDayCommit = () => new Promise(res => { releaseSave = res; });
+
+    env.setInput('c-weight', '68.4');
+    const pSave = env.click('qs-save-weight');
+    await flushMicrotasks();
+
+    // User types a newer draft 67.9 into #c-weight while the 68.4 inline save is still in flight
+    env.setInput('c-weight', '67.9');
+
+    releaseSave();
+    await pSave;
+    await flushMicrotasks();
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 68.4, 'in-flight save committed 68.4');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '67.9', 'newer #c-weight draft typed during save must be preserved');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.9"/, 'rendered #c-weight must retain newer draft 67.9');
+  }
+
+  // 15d. Typing a brand-new #c-weight draft while qs-save-weight (from empty cfill) is in flight preserves the new draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+    let releaseSave;
+    store.onDayCommit = () => new Promise(res => { releaseSave = res; });
+
+    const pSave = env.click('qs-save-weight');
+    await flushMicrotasks();
+
+    // No cfill draft existed at click time; user starts typing 69.2 into #c-weight while save is in flight
+    env.setInput('c-weight', '69.2');
+
+    releaseSave();
+    await pSave;
+    await flushMicrotasks();
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 70);
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '69.2', 'draft started during save must be preserved');
   }
 });

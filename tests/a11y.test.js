@@ -698,6 +698,39 @@ test('headless Chromium axe-core audit: zero serious/critical violations across 
       await page.evaluate(() => { window.__savedA11yDays = S.days; window.__savedA11yGuide = S.profile.guideDismissed; S.days = {}; S.guideCollapsed = false; render(); });
       await page.locator('#quickstart-card .qs-next[data-qs-next="checkin"]').waitFor({ state: 'visible' });
       await assertAxeClean(context, page, `${cfg.name}/today-quickstart-step1-weight`);
+      // Unfocused .qs-weight-box non-text boundary must meet WCAG 2.1 SC 1.4.11 (>= 3.0:1) in both light and dark themes
+      const qsContrast = await page.evaluate(() => {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+        const box = document.querySelector('#quickstart-card .qs-weight-box');
+        const next = document.querySelector('#quickstart-card .qs-next');
+        const boxStyle = getComputedStyle(box);
+        const nextStyle = getComputedStyle(next);
+        const parseRgb = str => {
+          const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+          if (!m) throw new Error(`unexpected color: ${str}`);
+          return [Number(m[1]), Number(m[2]), Number(m[3])];
+        };
+        const lum = rgb => {
+          const [r, g, b] = rgb.map(v => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a, b) => {
+          const l1 = lum(parseRgb(a)), l2 = lum(parseRgb(b));
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        return {
+          borderColor: boxStyle.borderTopColor,
+          boxBg: boxStyle.backgroundColor,
+          nextBg: nextStyle.backgroundColor,
+          borderVsNext: ratio(boxStyle.borderTopColor, nextStyle.backgroundColor),
+          borderVsBox: ratio(boxStyle.borderTopColor, boxStyle.backgroundColor)
+        };
+      });
+      assert.ok(qsContrast.borderVsNext >= 3.0, `${cfg.name}: .qs-weight-box border (${qsContrast.borderColor}) vs .qs-next bg (${qsContrast.nextBg}) must be >= 3.0:1, got ${qsContrast.borderVsNext.toFixed(2)}`);
+      assert.ok(qsContrast.borderVsBox >= 3.0, `${cfg.name}: .qs-weight-box border (${qsContrast.borderColor}) vs .qs-weight-box bg (${qsContrast.boxBg}) must be >= 3.0:1, got ${qsContrast.borderVsBox.toFixed(2)}`);
       if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
         const qsSizes = await page.evaluate(() => {
           const check = sel => {
