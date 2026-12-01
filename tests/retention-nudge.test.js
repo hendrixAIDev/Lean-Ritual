@@ -20,7 +20,11 @@ const {
   getRetentionNudgeStatus,
   sendPendingRetentionNudges
 } = require("../lib/retention-nudge");
-const { openLiveAuthSqlite } = require("../scripts/retention-nudge-admin");
+const {
+  openLiveAuthSqlite,
+  openStagedReadOnlySqlite,
+  openConsistentStagedReadOnlyPair
+} = require("../scripts/retention-nudge-admin");
 const { collectDailySummary, formatSummaryText } = require("../lib/daily-summary");
 
 const ROOT = path.join(__dirname, "..");
@@ -1034,4 +1038,142 @@ test("11. Round 2 P1 regression: live send-pending opens auth.sqlite directly (f
   assert.deepEqual(res.skippedBecameIneligibleUserIds, ["u_live_2"]);
   const rows = liveBojinDb.prepare("SELECT user_id, status FROM retention_nudges ORDER BY user_id").all();
   assert.deepEqual(rows.map(r => ({ user_id: r.user_id, status: r.status })), [{ user_id: "u_live_1", status: "sent" }]);
+});
+
+test("12. Round 3 P2 regression: concurrent wal_checkpoint(TRUNCATE) between main and WAL copy is detected, retried, and never resurrects revoked verification", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-ckpt-race-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const authPath = path.join(dir, "auth.sqlite");
+  const bojinPath = path.join(dir, "bojin.db");
+
+  const authWriter = new DatabaseSync(authPath);
+  t.after(() => { try { authWriter.close(); } catch {} });
+  authWriter.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_ckpt', 'Revoked User', 'revoked@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+    PRAGMA wal_checkpoint(TRUNCATE);
+    PRAGMA wal_autocheckpoint = 0;
+  `);
+  // Commit emailVerified=0 into auth.sqlite-wal while main auth.sqlite still holds emailVerified=1
+  authWriter.prepare("UPDATE user SET emailVerified = 0 WHERE id = ?").run("u_ckpt");
+  assert.equal(fs.existsSync(`${authPath}-wal`), true);
+
+  const bojinWriter = new DatabaseSync(bojinPath);
+  t.after(() => { try { bojinWriter.close(); } catch {} });
+  bojinWriter.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    PRAGMA wal_checkpoint(TRUNCATE);
+  `);
+
+  const tempDirs = [];
+  t.after(() => {
+    for (const d of tempDirs) {
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch {}
+    }
+  });
+
+  let checkpointTriggered = false;
+  const staged = openConsistentStagedReadOnlyPair({
+    authDbPath: authPath,
+    bojinDbPath: bojinPath,
+    tempDirs,
+    onAfterMainCopy({ attempt, dbPath }) {
+      if (attempt === 1 && dbPath === authPath && !checkpointTriggered) {
+        checkpointTriggered = true;
+        // Exact Codex race: truncate WAL into main file right between main copy and WAL copy!
+        authWriter.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      }
+    }
+  });
+  t.after(() => {
+    try { staged.authDb?.close(); } catch {}
+    try { staged.bojinDb?.close(); } catch {}
+  });
+
+  assert.equal(checkpointTriggered, true, "test must have triggered mid-copy wal_checkpoint(TRUNCATE)");
+  assert.equal(staged.attempt, 2, "staging must detect the torn checkpoint on attempt 1 and succeed on attempt 2");
+
+  const status = getRetentionNudgeStatus({
+    bojinDb: staged.bojinDb,
+    authDb: staged.authDb,
+    nowMs: Date.parse("2026-11-25T16:00:00.000Z")
+  });
+  assert.equal(status.eligibleCount, 0, "revoked verification must never be resurrected by a torn WAL checkpoint");
+  assert.equal(status.skippedNoVerifiedEmailCount, 1);
+  assert.equal(fs.existsSync(path.join(dir, ".access")), false, "reporting path must never create .access");
+});
+
+test("13. Round 3 P2 regression: persistent concurrent mutations across all maxAttempts fail closed and leak zero temp directories", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-ckpt-failclosed-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const authPath = path.join(dir, "auth.sqlite");
+  const bojinPath = path.join(dir, "bojin.db");
+
+  const authWriter = new DatabaseSync(authPath);
+  t.after(() => { try { authWriter.close(); } catch {} });
+  authWriter.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_busy', 'Busy', 'busy@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+  `);
+
+  const bojinWriter = new DatabaseSync(bojinPath);
+  t.after(() => { try { bojinWriter.close(); } catch {} });
+  bojinWriter.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+  `);
+
+  const listRoTmpDirs = () => new Set(fs.readdirSync(os.tmpdir()).filter(n => n.startsWith("bojin-ro-")));
+  const beforeTmp = listRoTmpDirs();
+  const tempDirs = [];
+  let mutationCount = 0;
+
+  assert.throws(
+    () => openConsistentStagedReadOnlyPair({
+      authDbPath: authPath,
+      bojinDbPath: bojinPath,
+      tempDirs,
+      maxAttempts: 3,
+      onAfterMainCopy({ dbPath }) {
+        if (dbPath === authPath) {
+          mutationCount++;
+          authWriter.prepare("UPDATE user SET name = ? WHERE id = ?").run(`Busy-${mutationCount}`, "u_busy");
+          authWriter.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+      }
+    }),
+    /Concurrent database modification detected while staging read-only snapshot/
+  );
+
+  assert.equal(mutationCount, 3, "should attempt exactly maxAttempts times before failing closed");
+  assert.equal(tempDirs.length, 0, "failed staging must not register leaked temp dirs");
+  const afterTmp = listRoTmpDirs();
+  for (const name of afterTmp) {
+    assert.ok(beforeTmp.has(name), `failed staging leaked temp directory: ${name}`);
+  }
+
+  // Also verify single-DB openStagedReadOnlySqlite fails closed cleanly with zero leaked temp dirs
+  let singleMutations = 0;
+  assert.throws(
+    () => openStagedReadOnlySqlite(authPath, tempDirs, {
+      maxAttempts: 2,
+      onAfterMainCopy() {
+        singleMutations++;
+        authWriter.prepare("UPDATE user SET name = ? WHERE id = ?").run(`Single-${singleMutations}`, "u_busy");
+        authWriter.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      }
+    }),
+    /Concurrent database modification detected while staging read-only snapshot/
+  );
+  assert.equal(singleMutations, 2);
+  assert.equal(tempDirs.length, 0);
+  const afterSingleTmp = listRoTmpDirs();
+  for (const name of afterSingleTmp) {
+    assert.ok(beforeTmp.has(name), `failed single staging leaked temp directory: ${name}`);
+  }
 });

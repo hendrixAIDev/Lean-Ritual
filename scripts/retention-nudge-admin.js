@@ -31,6 +31,7 @@ const USAGE = [
 const COMMANDS = new Set(["send-pending", "status"]);
 const TERMINAL_UNSAFE_RE = /[\x00-\x1f\x7f-\x9f\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/g;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const DEFAULT_STAGE_MAX_ATTEMPTS = 5;
 
 function escapeTerminalText(value) {
   return String(value ?? "")
@@ -203,34 +204,152 @@ function openLiveAuthSqlite(authDbPath) {
   }
 }
 
-// Strictly zero-write reader for status and send-pending --dry-run ONLY.
-// Always stages <db> (and <db>-wal if present) into a private 0700 temp directory
-// so SQLite never creates -wal, -shm, or .access files in the source directory,
-// whether the source directory is writable (0755) or read-only (0555).
-function openStagedReadOnlySqlite(dbPath, tempDirs) {
-  const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "bojin-ro-"));
-  tempDirs.push(stageDir);
-  fs.chmodSync(stageDir, 0o700);
+function hashFileOptional(filePath) {
+  try {
+    return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    throw err;
+  }
+}
 
-  const baseName = path.basename(dbPath);
-  const stagedPath = path.join(stageDir, baseName);
-  fs.copyFileSync(dbPath, stagedPath);
-  fs.chmodSync(stagedPath, 0o600);
+function stageConsistentDbFiles(dbPaths, stageDir, { maxAttempts = DEFAULT_STAGE_MAX_ATTEMPTS, onAfterMainCopy = null } = {}) {
+  const attempts = Number.isSafeInteger(maxAttempts) && maxAttempts >= 1 ? maxAttempts : DEFAULT_STAGE_MAX_ATTEMPTS;
 
-  const walPath = `${dbPath}-wal`;
-  if (fs.existsSync(walPath)) {
-    const stagedWalPath = `${stagedPath}-wal`;
-    fs.copyFileSync(walPath, stagedWalPath);
-    fs.chmodSync(stagedWalPath, 0o600);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const attemptDir = path.join(stageDir, `a${attempt}`);
+    fs.mkdirSync(attemptDir, { mode: 0o700 });
+    fs.chmodSync(attemptDir, 0o700);
+
+    try {
+      // 1. Snapshot pre-copy SHA-256 digests across all source DBs and optional WAL sidecars.
+      const pre = dbPaths.map(dbPath => ({
+        dbPath,
+        walPath: `${dbPath}-wal`,
+        preDbHash: sha256File(dbPath),
+        preWalHash: hashFileOptional(`${dbPath}-wal`)
+      }));
+
+      // 2. Copy each source DB and optional WAL into the private attempt dir and digest copied bytes.
+      const copied = [];
+      for (const item of pre) {
+        const baseName = path.basename(item.dbPath);
+        const stagedDbPath = path.join(attemptDir, baseName);
+        fs.copyFileSync(item.dbPath, stagedDbPath);
+        fs.chmodSync(stagedDbPath, 0o600);
+        const copiedDbHash = sha256File(stagedDbPath);
+
+        if (typeof onAfterMainCopy === "function") {
+          onAfterMainCopy({ attempt, dbPath: item.dbPath, stagedDbPath });
+        }
+
+        const stagedWalPath = `${stagedDbPath}-wal`;
+        let copiedWalHash = null;
+        try {
+          fs.copyFileSync(item.walPath, stagedWalPath);
+          fs.chmodSync(stagedWalPath, 0o600);
+          copiedWalHash = sha256File(stagedWalPath);
+        } catch (err) {
+          if (!err || err.code !== "ENOENT") throw err;
+          try { fs.rmSync(stagedWalPath, { force: true }); } catch {}
+        }
+
+        copied.push({
+          ...item,
+          stagedDbPath,
+          copiedDbHash,
+          copiedWalHash
+        });
+      }
+
+      // 3. Re-hash all source DBs and optional WAL sidecars after copying to detect any concurrent checkpoint/write.
+      const allConsistent = copied.every(item => {
+        const postDbHash = sha256File(item.dbPath);
+        const postWalHash = hashFileOptional(item.walPath);
+        return (
+          item.preDbHash === item.copiedDbHash &&
+          item.copiedDbHash === postDbHash &&
+          item.preWalHash === item.copiedWalHash &&
+          item.copiedWalHash === postWalHash
+        );
+      });
+
+      if (allConsistent) {
+        return {
+          attempt,
+          stagedPaths: Object.fromEntries(copied.map(item => [item.dbPath, item.stagedDbPath]))
+        };
+      }
+    } catch (err) {
+      try { fs.rmSync(attemptDir, { recursive: true, force: true }); } catch {}
+      throw err;
+    }
+
+    // Source changed mid-copy (e.g., concurrent WAL checkpoint or write): discard attempt and retry.
+    try { fs.rmSync(attemptDir, { recursive: true, force: true }); } catch {}
   }
 
-  const db = new DatabaseSync(stagedPath, { readOnly: true });
+  throw new Error("Concurrent database modification detected while staging read-only snapshot; please retry");
+}
+
+// Strictly zero-write, generation-consistent reader for status and send-pending --dry-run ONLY.
+// Stages <db> (and <db>-wal if present) into a private 0700 temp directory with pre/copied/post
+// SHA-256 verification so concurrent WAL checkpoints or writes never produce a torn (main, WAL) pair
+// and zero -wal, -shm, or .access files are ever created in the source directory.
+function openStagedReadOnlySqlite(dbPath, tempDirs = [], options = {}) {
+  const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "bojin-ro-"));
+  let db = null;
   try {
+    fs.chmodSync(stageDir, 0o700);
+    const { stagedPaths } = stageConsistentDbFiles([dbPath], stageDir, options);
+    db = new DatabaseSync(stagedPaths[dbPath], { readOnly: true });
     db.exec("PRAGMA busy_timeout = 5000");
     db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    if (Array.isArray(tempDirs)) tempDirs.push(stageDir);
     return db;
   } catch (err) {
-    try { db.close(); } catch {}
+    if (db) {
+      try { db.close(); } catch {}
+    }
+    try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
+    throw err;
+  }
+}
+
+function openConsistentStagedReadOnlyPair({ authDbPath = null, bojinDbPath = null, tempDirs = [], maxAttempts = DEFAULT_STAGE_MAX_ATTEMPTS, onAfterMainCopy = null } = {}) {
+  const existingPaths = [];
+  if (bojinDbPath && fs.existsSync(bojinDbPath)) existingPaths.push(bojinDbPath);
+  if (authDbPath && fs.existsSync(authDbPath)) existingPaths.push(authDbPath);
+  if (existingPaths.length === 0) {
+    return { bojinDb: null, authDb: null, attempt: 0 };
+  }
+
+  const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "bojin-ro-"));
+  let bojinDb = null;
+  let authDb = null;
+  try {
+    fs.chmodSync(stageDir, 0o700);
+    const { attempt, stagedPaths } = stageConsistentDbFiles(existingPaths, stageDir, { maxAttempts, onAfterMainCopy });
+    if (stagedPaths[bojinDbPath]) {
+      bojinDb = new DatabaseSync(stagedPaths[bojinDbPath], { readOnly: true });
+      bojinDb.exec("PRAGMA busy_timeout = 5000");
+      bojinDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    }
+    if (stagedPaths[authDbPath]) {
+      authDb = new DatabaseSync(stagedPaths[authDbPath], { readOnly: true });
+      authDb.exec("PRAGMA busy_timeout = 5000");
+      authDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    }
+    if (Array.isArray(tempDirs)) tempDirs.push(stageDir);
+    return { bojinDb, authDb, attempt };
+  } catch (err) {
+    if (authDb) {
+      try { authDb.close(); } catch {}
+    }
+    if (bojinDb) {
+      try { bojinDb.close(); } catch {}
+    }
+    try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch {}
     throw err;
   }
 }
@@ -336,13 +455,10 @@ async function main() {
       bojinDb = new DatabaseSync(bojinDbPath);
       bojinDb.exec("PRAGMA busy_timeout = 5000");
     } else {
-      // Strictly zero-write staged read-only path for status and send-pending --dry-run.
-      if (fs.existsSync(bojinDbPath)) {
-        bojinDb = openStagedReadOnlySqlite(bojinDbPath, tempDirs);
-      }
-      if (fs.existsSync(authDbPath)) {
-        authDb = openStagedReadOnlySqlite(authDbPath, tempDirs);
-      }
+      // Strictly zero-write, generation-consistent staged read-only path for status and send-pending --dry-run.
+      const staged = openConsistentStagedReadOnlyPair({ authDbPath, bojinDbPath, tempDirs });
+      bojinDb = staged.bojinDb;
+      authDb = staged.authDb;
     }
 
     if (opts.command === "status") {
@@ -404,5 +520,6 @@ module.exports = {
   formatStatusText,
   formatSendText,
   openLiveAuthSqlite,
-  openStagedReadOnlySqlite
+  openStagedReadOnlySqlite,
+  openConsistentStagedReadOnlyPair
 };
