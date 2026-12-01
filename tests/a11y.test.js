@@ -694,10 +694,10 @@ test('headless Chromium axe-core audit: zero serious/critical violations across 
       await page.evaluate(() => { document.querySelector('details.how')?.setAttribute('open', ''); });
       await assertAxeClean(context, page, `${cfg.name}/today`);
 
-      // Quick Start incomplete (1/4) + collapsed state axe & 44x44 checks (without mutating persisted data)
-      await page.evaluate(() => { window.__savedA11yDays = S.days; S.days = {}; S.guideCollapsed = false; render(); });
-      await page.locator('#quickstart-card .qs-steps').waitFor({ state: 'visible' });
-      await assertAxeClean(context, page, `${cfg.name}/today-quickstart-steps`);
+      // Quick Start spotlight states (1/4 weight, 2/4 meal, 3/4 workout) + collapsed + return-nudge-card axe & 44x44 checks (without mutating persisted data)
+      await page.evaluate(() => { window.__savedA11yDays = S.days; window.__savedA11yGuide = S.profile.guideDismissed; S.days = {}; S.guideCollapsed = false; render(); });
+      await page.locator('#quickstart-card .qs-next[data-qs-next="checkin"]').waitFor({ state: 'visible' });
+      await assertAxeClean(context, page, `${cfg.name}/today-quickstart-step1-weight`);
       if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
         const qsSizes = await page.evaluate(() => {
           const check = sel => {
@@ -707,22 +707,85 @@ test('headless Chromium axe-core audit: zero serious/critical violations across 
           return {
             toggle: check('#qs-toggle'),
             closeX: check('#qs-dismiss-x'),
-            ctaCheckin: check('[data-act="qs-go-checkin"]'),
-            ctaMeal: check('[data-act="qs-go-meal"]'),
-            ctaWorkout: check('[data-act="qs-go-workout"]'),
+            weightInput: check('#qs-weight'),
+            saveWeight: check('[data-act="qs-save-weight"]'),
+            fullCheckin: check('[data-act="qs-go-checkin"]'),
             dismissFoot: check('.qs-foot [data-act="qs-dismiss"]')
           };
         });
         for (const [k, s] of Object.entries(qsSizes)) {
-          assert.ok(s.w >= 44 && s.h >= 44, `quickstart ${k} >= 44x44: ${JSON.stringify(s)}`);
+          assert.ok(s.w >= 44 && s.h >= 44, `quickstart step1 ${k} >= 44x44: ${JSON.stringify(s)}`);
         }
+      }
+      // Step 2 (2/4 meal spotlight)
+      await page.evaluate(() => {
+        const td = todayStr();
+        S.days = { [td]: { date: td, checkin: { weight: 71.5 }, meals: [] } };
+        render();
+      });
+      await page.locator('#quickstart-card .qs-next[data-qs-next="meal"]').waitFor({ state: 'visible' });
+      await assertAxeClean(context, page, `${cfg.name}/today-quickstart-step2-meal`);
+      if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
+        const s = await page.evaluate(() => {
+          const r = document.querySelector('[data-act="qs-go-meal"]').getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        assert.ok(s.w >= 44 && s.h >= 44, `quickstart step2 ctaMeal >= 44x44: ${JSON.stringify(s)}`);
+      }
+      // Step 3 (3/4 workout spotlight)
+      await page.evaluate(() => {
+        const td = todayStr();
+        S.days = { [td]: { date: td, checkin: { weight: 71.5 }, meals: [{ id: 'm-a11y', text: 'Chicken rice' }] } };
+        render();
+      });
+      await page.locator('#quickstart-card .qs-next[data-qs-next="workout"]').waitFor({ state: 'visible' });
+      await assertAxeClean(context, page, `${cfg.name}/today-quickstart-step3-workout`);
+      if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
+        const s = await page.evaluate(() => {
+          const r = document.querySelector('[data-act="qs-go-workout"]').getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height) };
+        });
+        assert.ok(s.w >= 44 && s.h >= 44, `quickstart step3 ctaWorkout >= 44x44: ${JSON.stringify(s)}`);
       }
       await page.locator('#qs-toggle').click();
       assert.equal(await page.locator('#qs-body').count(), 0, 'collapsing Quick Start hides #qs-body');
       await assertAxeClean(context, page, `${cfg.name}/today-quickstart-collapsed`);
       await page.locator('#qs-toggle').click();
       await page.locator('#qs-body').waitFor({ state: 'visible' });
-      await page.evaluate(() => { S.days = window.__savedA11yDays; delete window.__savedA11yDays; render(); });
+
+      // Gentle welcome-back return card (#return-nudge-card) axe & 44x44 checks
+      await page.evaluate(() => {
+        const prev = addDays(todayStr(), -3);
+        S.profile.guideDismissed = true;
+        S.returnDismissedDate = null;
+        S.days = { [prev]: { date: prev, checkin: { weight: 71.5 }, meals: [] } };
+        render();
+      });
+      await page.locator('#return-nudge-card').waitFor({ state: 'visible' });
+      await assertAxeClean(context, page, `${cfg.name}/today-return-nudge-card`);
+      if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
+        const retSizes = await page.evaluate(() => {
+          const check = sel => {
+            const r = document.querySelector(sel).getBoundingClientRect();
+            return { w: Math.round(r.width), h: Math.round(r.height) };
+          };
+          return {
+            closeX: check('#ret-dismiss-x'),
+            logWeight: check('#return-nudge-card [data-act="qs-go-checkin"]'),
+            logMeal: check('#return-nudge-card [data-act="qs-go-meal"]')
+          };
+        });
+        for (const [k, s] of Object.entries(retSizes)) {
+          assert.ok(s.w >= 44 && s.h >= 44, `return-nudge-card ${k} >= 44x44: ${JSON.stringify(s)}`);
+        }
+      }
+      await page.evaluate(() => {
+        S.profile.guideDismissed = window.__savedA11yGuide;
+        S.days = window.__savedA11yDays;
+        delete window.__savedA11yGuide;
+        delete window.__savedA11yDays;
+        render();
+      });
 
       await page.locator('[data-act="rest-start"]').first().click();
       await page.locator('#rest-timer-bar').waitFor({ state: 'visible' });
