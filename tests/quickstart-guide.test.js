@@ -43,6 +43,7 @@ function makeMemoryStore(initialDocs = {}) {
     writes,
     failProfileWrites: false,
     onProfileCommit: null,
+    onDayCommit: null,
     async get(p) { return docs.has(p) ? clone(docs.get(p)) : null; },
     async set(p, d) {
       if (store.failProfileWrites && p === 'app/profile') {
@@ -58,6 +59,10 @@ function makeMemoryStore(initialDocs = {}) {
       const hasProfileWrite = changes.some(ch => ch.path === 'app/profile' && ch.after !== undefined);
       if (hasProfileWrite && typeof store.onProfileCommit === 'function') {
         await store.onProfileCommit(changes);
+      }
+      const hasDayWrite = changes.some(ch => ch.path.startsWith('days/') && ch.after !== undefined);
+      if (hasDayWrite && typeof store.onDayCommit === 'function') {
+        await store.onDayCommit(changes);
       }
       if (store.failProfileWrites && hasProfileWrite) {
         const err = new Error('network');
@@ -150,9 +155,11 @@ function mountEnv({
     const escId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const tagMatch = appEl.innerHTML.match(new RegExp(`<[^>]+\\bid="${escId}"[^>]*>`));
     const valMatch = tagMatch ? tagMatch[0].match(/\bvalue="([^"]*)"/) : null;
+    const initVal = valMatch ? valMatch[1] : '';
     const node = {
       id,
-      value: valMatch ? valMatch[1] : '',
+      value: initVal,
+      defaultValue: initVal,
       dataset: {},
       disabled: false,
       focus() { focused.push('#' + id); },
@@ -362,26 +369,34 @@ test('1. Brand-new setup sets guideDismissed=false and renders Quick Start at 1/
     assert.match(html, /id="quickstart-card"/);
     assert.match(html, /role="progressbar"[^>]*aria-valuemin="0"[^>]*aria-valuemax="4"[^>]*aria-valuenow="1"/);
     assert.match(html, /1 \/ 4/);
+    assert.match(html, /class="qs-next"[^>]*data-qs-next="checkin"/);
+    assert.match(html, /id="qs-weight"[^>]*value="72"/);
+    assert.match(html, /data-act="qs-save-weight"/);
     assert.match(html, /data-act="qs-go-checkin"/);
-    assert.match(html, /data-act="qs-go-meal"/);
-    assert.match(html, /data-act="qs-go-workout"/);
+    assert.doesNotMatch(html, /data-act="qs-go-meal"/, 'only the active spotlight step renders a CTA');
+    assert.doesNotMatch(html, /data-act="qs-go-workout"/, 'future steps render compact preview lines without competing buttons');
+    assert.match(html, /class="qs-mini-steps"/);
     assert.match(html, /id="qs-tip-feedback"/);
     assert.match(html, /id="qs-tip-a2hs"/);
-    // Step badges must be non-interactive status indicators, not buttons/checkboxes
-    assert.doesNotMatch(html, /<input[^>]*class="qs-badge"|<button[^>]*class="qs-badge"/);
+    // Roadmap icons must be non-interactive status indicators, not buttons/checkboxes
+    assert.doesNotMatch(html, /<input[^>]*class="qs-mini-icon"|<button[^>]*class="qs-mini-icon"/);
 
     if (lang === 'zh') {
       assert.match(html, /新手快速上手/);
+      assert.match(html, /第一步：今天先打个卡，记下起始体重/);
+      assert.match(html, /确认打卡/);
+      assert.match(html, /去填完整打卡（步数 \/ 睡眠）↓/);
       assert.match(html, /生成专属训练与饮食计划/);
-      assert.match(html, /去打卡 →/);
-      assert.match(html, /去记饮食 →/);
-      assert.match(html, /看今日课表 →/);
+      assert.match(html, /记第一顿饮食/);
+      assert.match(html, /记一次训练或有氧/);
     } else {
       assert.match(html, /Quick Start/);
+      assert.match(html, /Start today: log your starting weight/);
+      assert.match(html, /Log weight/);
+      assert.match(html, /Full check-in \(steps \/ sleep\) ↓/);
       assert.match(html, /Build your baseline plan/);
-      assert.match(html, /Check in →/);
-      assert.match(html, /Log meal →/);
-      assert.match(html, /View today&#39;s plan →|View today's plan →/);
+      assert.match(html, /Log your first meal/);
+      assert.match(html, /Log a workout or cardio session/);
       // Zero CJK leakage in rendered Quick Start card in English mode
       const qsHtml = html.match(/<section[^>]*id="quickstart-card"[\s\S]*?<\/section>/)?.[0] || '';
       assert.ok(qsHtml.length > 0);
@@ -489,7 +504,8 @@ test('3a. Live auto-progression 1/4 -> 2/4 (checkin) -> 3/4 (meal) -> 4/4 celebr
   assert.match(env.appEl.innerHTML, /qs-celebrate/);
   assert.match(env.appEl.innerHTML, /上手完成！你已跑通全部核心流程/);
   assert.match(env.appEl.innerHTML, /知道了，关闭指引/);
-  assert.doesNotMatch(env.appEl.innerHTML, /qs-steps/, 'celebration state replaces long step list');
+  assert.doesNotMatch(env.appEl.innerHTML, /qs-mini-steps/, 'celebration state replaces compact roadmap');
+  assert.doesNotMatch(env.appEl.innerHTML, /qs-next/, 'celebration state replaces next-step spotlight');
 });
 
 test('3b. Cardio session on a rest day also completes step 4 and triggers 4/4 celebration (including pre-existing <4 user)', async () => {
@@ -1153,5 +1169,489 @@ test('10. Linearizable operation IDs prevent ABA races across rapid dismiss/reop
     assert.equal((await store.get('app/profile')).guideDismissed, false, 'recovery flush persists newer user reopen');
     assert.equal(ls.getItem('bj-user:u1:bj-guide-pending'), null);
     assert.equal(vm.runInContext('isQuickstartVisible()', rOk.ctx), true);
+  }
+});
+
+test('11. Inline 1-tap #qs-weight pre-fill, draft preservation, validation bounds, save flow, and logout cleanup', async () => {
+  // 11a. Pre-fill from profile.weight, live draft preservation across collapse/lang switch, validation bounds, and 1-tap save
+  const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z' });
+  await env.submitForm({ ...BASE_SETUP_DATA, weight: '70.5' });
+  assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="70\.5"/);
+
+  // Live input draft survives collapse/expand & language switch
+  env.setInput('qs-weight', '69.8');
+  await env.click('qs-toggle');
+  await env.click('qs-toggle');
+  assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="69\.8"/);
+  await env.click('lang', 'en');
+  assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="69\.8"/);
+  await env.click('lang', 'zh');
+  assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="69\.8"/);
+
+  // Validation rejects empty, whitespace, non-numeric, < 20, > 350 without writing to store
+  const writesBeforeBad = env.store.writes.length;
+  for (const badVal of ['', '   ', 'abc', '19.9', '350.1', '-5']) {
+    env.focused.length = 0;
+    env.toasts.length = 0;
+    env.setInput('qs-weight', badVal);
+    await env.click('qs-save-weight');
+    assert.equal(env.store.writes.length, writesBeforeBad, `invalid weight "${badVal}" must not write`);
+    assert.ok(env.toasts.some(m => m.includes('20–350')), `expected range validation toast for "${badVal}"`);
+    assert.ok(env.focused.includes('#qs-weight'), `expected focus back on #qs-weight for "${badVal}"`);
+  }
+
+  // Navigate to yesterday, also seed cfill[today].weight to verify it gets cleared after qs-save-weight
+  await env.click('date', '-1');
+  assert.equal(vm.runInContext('S.date', env.ctx), '2026-11-19');
+  vm.runInContext('S.cfill = { "2026-11-20": { weight: "71.1", steps: "8000" } };', env.ctx);
+
+  // Valid decimal weight (rounded to 1 decimal place) logs to today, clears drafts, advances to Step 3 (meal) at 2/4, focuses qs-go-meal
+  env.setInput('qs-weight', '70.56');
+  env.focused.length = 0;
+  env.toasts.length = 0;
+  await env.click('qs-save-weight');
+
+  const todayDoc = await env.store.get('days/2026-11-20');
+  assert.equal(todayDoc.checkin.weight, 70.6, 'weight should round to 1 decimal place');
+  assert.ok(todayDoc.targets && todayDoc.targets.kcal > 0, 'qs-save-weight should stamp day targets');
+  assert.equal(vm.runInContext('S.date', env.ctx), '2026-11-20', 'qs-save-weight should switch S.date to today');
+  assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), undefined, 'qsWeightDraft cleared on save');
+  assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'cfill[today].weight cleared on save');
+  assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.steps', env.ctx), '8000', 'unrelated cfill fields preserved');
+  assert.equal(vm.runInContext('quickstartDoneCount()', env.ctx), 2);
+  assert.match(env.appEl.innerHTML, /2 \/ 4/);
+  assert.match(env.appEl.innerHTML, /data-qs-next="meal"/);
+  assert.match(env.appEl.innerHTML, /下一步：拍张餐盘照（或写一句话）记第一顿饭/);
+  assert.match(env.appEl.innerHTML, /data-act="qs-go-meal"/);
+  assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="70\.6"/);
+  assert.ok(env.toasts.some(m => m.includes('已打上第一张卡！下一步：去记今天第一顿饭')));
+  assert.ok(env.focused.includes('[data-act="qs-go-meal"]'), `expected focus on qs-go-meal, got ${JSON.stringify(env.focused)}`);
+
+  // 11b. qs-save-weight preserves existing checkin fields (steps/sleep/bf) without clobbering, and accepts exact bounds 20 & 350
+  const env2 = mountEnv({
+    lang: 'en',
+    fixedIso: '2026-11-20T12:00:00Z',
+    initialDocs: {
+      'app/profile': {
+        sex: 'm', age: 28, height: 175, weight: 70, bf: 15, steps: 9500,
+        exp: 'new', stage: 'cut', trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+        startDate: '2026-11-20', injuries: [], supps: [], guideDismissed: false
+      },
+      'days/2026-11-20': {
+        date: '2026-11-20',
+        checkin: { steps: 9200, sleep: 7.5 },
+        meals: []
+      }
+    }
+  });
+  await env2.loadAndRender();
+  env2.setInput('qs-weight', '20');
+  await env2.click('qs-save-weight');
+  let d2 = await env2.store.get('days/2026-11-20');
+  assert.equal(d2.checkin.weight, 20);
+  assert.equal(d2.checkin.steps, 9200, 'existing steps must not be clobbered');
+  assert.equal(d2.checkin.sleep, 7.5, 'existing sleep must not be clobbered');
+
+  env2.setInput('qs-weight', '350');
+  await env2.click('qs-save-weight');
+  d2 = await env2.store.get('days/2026-11-20');
+  assert.equal(d2.checkin.weight, 350);
+  assert.equal(d2.checkin.steps, 9200);
+
+  // 11c. cfill[today].weight fallback when qsWeightDraft is undefined, and logout clears S.qsWeightDraft
+  const env3 = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z' });
+  await env3.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+  env3.setInput('c-weight', '68.4');
+  vm.runInContext('render()', env3.ctx);
+  assert.match(env3.appEl.innerHTML, /id="qs-weight"[^>]*value="68\.4"/);
+  env3.setInput('qs-weight', '67.9');
+  assert.equal(vm.runInContext('S.qsWeightDraft', env3.ctx), '67.9');
+  await env3.click('logout');
+  assert.equal(vm.runInContext('S.qsWeightDraft', env3.ctx), undefined, 'logout must clear S.qsWeightDraft');
+});
+
+test('12. Step 4 spotlight adapts to strength workout day vs rest day in zh and en', async () => {
+  const baseDocs = {
+    'app/profile': {
+      sex: 'm', age: 28, height: 175, weight: 70, bf: 15, steps: 9500,
+      exp: 'new', stage: 'cut', trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-18', injuries: [], supps: [], guideDismissed: false
+    },
+    'days/2026-11-20': {
+      date: '2026-11-20',
+      checkin: { weight: 70 },
+      meals: [{ id: 'm1', type: '午餐', text: 'Beef noodles', est: { kcal: 620, protein: 35, carbs: 70, fat: 18 } }]
+    }
+  };
+
+  // Friday 2026-11-20 -> strength workout day (Day 1 · 推 / Push)
+  for (const lang of ['zh', 'en']) {
+    const env = mountEnv({ lang, fixedIso: '2026-11-20T12:00:00Z', initialDocs: baseDocs });
+    await env.loadAndRender();
+    assert.equal(vm.runInContext('quickstartDoneCount()', env.ctx), 3);
+    const qsHtml = env.appEl.innerHTML.match(/<section[^>]*id="quickstart-card"[\s\S]*?<\/section>/)?.[0] || '';
+    assert.match(qsHtml, /data-qs-next="workout"/);
+    assert.match(qsHtml, /data-act="qs-go-workout"/);
+    if (lang === 'zh') {
+      assert.match(qsHtml, /最后一步：看看今天的「Day 1 · 推」，练完记一组就算开张/);
+      assert.match(qsHtml, /看今日训练动作 ↓/);
+    } else {
+      assert.match(qsHtml, /Final step: check today(?:&#39;|')s Day 1 · Push and log your sets/);
+      assert.match(qsHtml, /View today(?:&#39;|')s workout ↓/);
+      assert.doesNotMatch(qsHtml, CJK_RE, 'English Step 4 workout spotlight must not leak Chinese');
+    }
+  }
+
+  // Saturday 2026-11-21 -> rest day
+  for (const lang of ['zh', 'en']) {
+    const env = mountEnv({ lang, fixedIso: '2026-11-21T12:00:00Z', initialDocs: baseDocs });
+    await env.loadAndRender();
+    assert.equal(vm.runInContext('quickstartDoneCount()', env.ctx), 3);
+    const qsHtml = env.appEl.innerHTML.match(/<section[^>]*id="quickstart-card"[\s\S]*?<\/section>/)?.[0] || '';
+    assert.match(qsHtml, /data-qs-next="workout"/);
+    assert.match(qsHtml, /data-act="qs-go-workout"/);
+    if (lang === 'zh') {
+      assert.match(qsHtml, /最后一步：今天是休息日，散步或运动后可记一次有氧/);
+      assert.match(qsHtml, /看休息日安排 \/ 记有氧 ↓/);
+    } else {
+      assert.match(qsHtml, /Final step: rest day today — log a walk or cardio session/);
+      assert.match(qsHtml, /View rest day \/ log cardio ↓/);
+      assert.doesNotMatch(qsHtml, CJK_RE, 'English Step 4 rest-day spotlight must not leak Chinese');
+    }
+  }
+});
+
+test('13. Return welcome-back card (#return-nudge-card) gating, auto-hide on log, dismiss persistence, and logout isolation', async () => {
+  const baseProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, bf: 15, steps: 9500,
+    exp: 'new', stage: 'cut', trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [], guideDismissed: true
+  };
+
+  // 13a. NEVER stacks with Quick Start even when last log is >= 2 days ago
+  {
+    const env = mountEnv({
+      lang: 'zh',
+      fixedIso: '2026-11-20T12:00:00Z',
+      initialDocs: {
+        'app/profile': { ...baseProfile, guideDismissed: false },
+        'days/2026-11-18': { date: '2026-11-18', checkin: { weight: 70.2 }, meals: [] }
+      }
+    });
+    await env.loadAndRender();
+    assert.equal(vm.runInContext('isQuickstartVisible()', env.ctx), true);
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), false);
+    assert.doesNotMatch(env.appEl.innerHTML, /id="return-nudge-card"/);
+  }
+
+  // 13b. Hidden when never logged (empty or malformed only) or logged yesterday / today
+  for (const [label, extraDays] of [
+    ['empty days', {}],
+    ['malformed only', { 'days/2026-11-15': { date: '2026-11-15', checkin: {}, meals: [{}], workout: { done: 'false' } } }],
+    ['logged yesterday', { 'days/2026-11-19': { date: '2026-11-19', checkin: { weight: 70.1 }, meals: [] } }],
+    ['logged today', { 'days/2026-11-20': { date: '2026-11-20', meals: [{ id: 'm1', text: 'Oats' }] } }]
+  ]) {
+    const env = mountEnv({
+      lang: 'zh',
+      fixedIso: '2026-11-20T12:00:00Z',
+      initialDocs: { 'app/profile': baseProfile, ...extraDays }
+    });
+    await env.loadAndRender();
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), false, `should stay hidden for ${label}`);
+    assert.doesNotMatch(env.appEl.innerHTML, /id="return-nudge-card"/);
+  }
+
+  // 13c. Visible when !isQuickstartVisible(), S.date === todayStr(), and lastLoggedDate <= today - 2d (ignoring future entries)
+  for (const lang of ['zh', 'en']) {
+    const sharedStore = makeMemoryStore({
+      'app/profile': baseProfile,
+      'days/2026-11-18': { date: '2026-11-18', checkin: { weight: 70.0 }, meals: [] },
+      'days/2026-11-25': { date: '2026-11-25', checkin: { weight: 69.5 }, meals: [] } // future date ignored
+    });
+    const sharedLs = makeStorage({ 'bj-lang': lang });
+    const env = mountEnv({ lang, fixedIso: '2026-11-20T12:00:00Z', store: sharedStore, localStorage: sharedLs });
+    await env.loadAndRender();
+    assert.equal(vm.runInContext('isQuickstartVisible()', env.ctx), false);
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), true);
+    const retHtml = env.appEl.innerHTML.match(/<section[^>]*id="return-nudge-card"[\s\S]*?<\/section>/)?.[0] || '';
+    assert.ok(retHtml.length > 0, `expected #return-nudge-card (${lang})`);
+    assert.match(retHtml, /data-act="qs-go-checkin"/);
+    assert.match(retHtml, /data-act="qs-go-meal"/);
+    assert.match(retHtml, /data-act="ret-dismiss"/);
+    if (lang === 'zh') {
+      assert.match(retHtml, /欢迎回来/);
+      assert.match(retHtml, /不用补记前几天，从今天直接开始就行/);
+      assert.match(retHtml, /记今日体重 ↓/);
+      assert.match(retHtml, /去记饮食 →/);
+    } else {
+      assert.match(retHtml, /WELCOME BACK/);
+      assert.match(retHtml, /No need to backfill — just start fresh today/);
+      assert.match(retHtml, /Log weight ↓/);
+      assert.match(retHtml, /Log a meal →/);
+      assert.doesNotMatch(retHtml, CJK_RE, 'English return card must not leak Chinese');
+    }
+
+    // Hidden when navigating to another date
+    await env.click('date', '-1');
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), false);
+    assert.doesNotMatch(env.appEl.innerHTML, /id="return-nudge-card"/);
+    await env.click('date', '0');
+    assert.match(env.appEl.innerHTML, /id="return-nudge-card"/);
+
+    // Dismissing hides for today across reload, and shows again tomorrow if still unlogged
+    await env.click('ret-dismiss');
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), false);
+    assert.doesNotMatch(env.appEl.innerHTML, /id="return-nudge-card"/);
+    assert.equal(sharedLs.getItem('bj-user:u1:bj-ret-dismissed'), '"2026-11-20"');
+
+    const reloadedSameDay = mountEnv({ lang, fixedIso: '2026-11-20T18:00:00Z', store: sharedStore, localStorage: sharedLs });
+    await reloadedSameDay.loadAndRender();
+    assert.equal(vm.runInContext('isReturnBannerVisible()', reloadedSameDay.ctx), false);
+
+    const nextDay = mountEnv({ lang, fixedIso: '2026-11-21T09:00:00Z', store: sharedStore, localStorage: sharedLs });
+    await nextDay.loadAndRender();
+    assert.equal(vm.runInContext('isReturnBannerVisible()', nextDay.ctx), true);
+    assert.match(nextDay.appEl.innerHTML, /id="return-nudge-card"/);
+  }
+
+  // 13d. Auto-hides immediately when user logs today (check-in / cardio) and logout clears dismiss state
+  {
+    const env = mountEnv({
+      lang: 'zh',
+      fixedIso: '2026-11-20T12:00:00Z',
+      initialDocs: {
+        'app/profile': baseProfile,
+        'days/2026-11-17': { date: '2026-11-17', meals: [{ id: 'm1', text: 'Chicken rice' }] }
+      }
+    });
+    await env.loadAndRender();
+    assert.match(env.appEl.innerHTML, /id="return-nudge-card"/);
+    env.setInput('c-weight', '70.3');
+    await env.click('save-checkin');
+    assert.equal(vm.runInContext('isReturnBannerVisible()', env.ctx), false);
+    assert.doesNotMatch(env.appEl.innerHTML, /id="return-nudge-card"/);
+  }
+  {
+    const sharedLs = makeStorage({ 'bj-lang': 'zh' });
+    const env = mountEnv({
+      lang: 'zh',
+      fixedIso: '2026-11-20T12:00:00Z',
+      localStorage: sharedLs,
+      initialDocs: {
+        'app/profile': baseProfile,
+        'days/2026-11-17': { date: '2026-11-17', cardio: [{ id: 'c1', type: 'run', minutes: 20, intensity: 'mod' }] }
+      }
+    });
+    await env.loadAndRender();
+    await env.click('ret-dismiss');
+    assert.equal(sharedLs.getItem('bj-user:u1:bj-ret-dismissed'), '"2026-11-20"');
+    assert.equal(vm.runInContext('S.returnDismissedDate', env.ctx), '2026-11-20');
+    await env.click('logout');
+    assert.equal(sharedLs.getItem('bj-user:u1:bj-ret-dismissed'), null, 'logout must clear bj-ret-dismissed');
+    assert.equal(vm.runInContext('S.returnDismissedDate', env.ctx), null, 'logout must clear S.returnDismissedDate');
+  }
+});
+
+test('14. Concurrent full check-in preserves in-flight inline weight save while intentional clear still clears saved weight', async () => {
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  };
+
+  const store = makeMemoryStore();
+  const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store });
+  await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+  // Hold the inline qs-save-weight commit (71.5 kg) in flight
+  let releaseFirst;
+  let dayCommitSeq = 0;
+  store.onDayCommit = () => {
+    dayCommitSeq++;
+    if (dayCommitSeq === 1) return new Promise(res => { releaseFirst = res; });
+    return Promise.resolve();
+  };
+
+  env.setInput('qs-weight', '71.5');
+  const pInline = env.click('qs-save-weight');
+  await flushMicrotasks();
+  assert.equal(dayCommitSeq, 1, 'inline qs-save-weight commit should be held in flight');
+  assert.equal(vm.runInContext('S.busy.qsCheckin', env.ctx), true);
+  assert.match(env.appEl.innerHTML, /data-act="save-checkin"[^>]*disabled/, 'full check-in button disabled in UI while qs-save-weight is busy');
+
+  // Submit 8000 steps via full check-in while #c-weight is still untouched & blank ("")
+  env.setInput('c-steps', '8000');
+  const pFull = env.click('save-checkin');
+  await flushMicrotasks();
+
+  // Release held inline write and wait for both writes to finish
+  releaseFirst();
+  await Promise.all([pInline, pFull]);
+  await flushMicrotasks();
+
+  const savedDoc = await store.get('days/2026-11-20');
+  assert.equal(savedDoc.checkin.weight, 71.5, 'concurrent full check-in must preserve inline weight 71.5');
+  assert.equal(savedDoc.checkin.steps, 8000, 'full check-in must also persist steps 8000');
+  assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.weight', env.ctx), 71.5);
+  assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.steps', env.ctx), 8000);
+
+  // Intentionally clearing an existing saved weight in #c-weight and saving still clears weight
+  store.onDayCommit = null;
+  env.setInput('c-weight', '');
+  env.setInput('c-steps', '8000');
+  await env.click('save-checkin');
+
+  const clearedDoc = await store.get('days/2026-11-20');
+  assert.equal(clearedDoc.checkin.weight, null, 'explicitly clearing #c-weight must clear saved weight');
+  assert.equal(clearedDoc.checkin.steps, 8000, 'steps must remain 8000 when clearing weight');
+});
+
+test('15. Untouched #qs-weight stays synced with #c-weight draft and inline save preserves newer in-flight #c-weight drafts', async () => {
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  };
+
+  // 15a. Typing 68.4 into #c-weight without an intervening render -> clicking qs-save-weight saves 68.4 (not stale 70)
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    assert.match(env.appEl.innerHTML, /id="qs-weight"[^>]*value="70"/);
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+
+    // Type 68.4 into #c-weight WITHOUT calling render(); #qs-weight HTML still has value="70"
+    env.setInput('c-weight', '68.4');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"].weight', env.ctx), '68.4');
+
+    await env.click('qs-save-weight');
+    const saved = await store.get('days/2026-11-20');
+    assert.equal(saved.checkin.weight, 68.4, 'untouched inline save must consume #c-weight draft 68.4 instead of stale 70');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'consumed #c-weight draft cleared after save');
+  }
+
+  // 15b. Flow A: Live DOM sync updates untouched #qs-weight when typing in #c-weight; once #qs-weight is explicitly edited (69.1)
+  //      and then #c-weight is independently edited (67.5), clicking qs-save-weight saves 69.1, advances to meal step,
+  //      and preserves the newer independent #c-weight draft (67.5) in both S.cfill and rendered #c-weight; logout resets seq/flags.
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    // Register a persistent #qs-weight node in DOM matching initial rendered value="70"
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '68.4');
+    assert.equal(qsNode.value, '68.4', 'untouched #qs-weight DOM value should mirror #c-weight live');
+    assert.equal(qsNode.defaultValue, '68.4', 'untouched #qs-weight defaultValue should mirror #c-weight live');
+
+    // Explicitly edit #qs-weight (69.1), then independently edit #c-weight (67.5)
+    env.setInput('qs-weight', '69.1');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), true);
+    env.setInput('c-weight', '67.5');
+    assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), '69.1');
+    assert.equal(vm.runInContext('qsDefaultWeightVal()', env.ctx), '69.1');
+
+    // Click inline Save: must save 69.1, advance to meal spotlight, and preserve newer independent #c-weight draft 67.5
+    await env.click('qs-save-weight');
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 69.1, 'Flow A: inline save must persist edited inline weight 69.1');
+    assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.weight', env.ctx), 69.1);
+    assert.match(env.appEl.innerHTML, /data-qs-next="meal"/, 'Flow A: Quick Start must advance to meal step');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '67.5', 'Flow A: newer independent #c-weight draft 67.5 must be preserved');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.5"/, 'Flow A: rendered #c-weight must retain 67.5');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    assert.equal(vm.runInContext('S.qsWeightDraftSeq', env.ctx), 0);
+
+    await env.click('logout');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false, 'logout must reset S.qsWeightTouched');
+    assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), undefined, 'logout must clear S.qsWeightDraft');
+    assert.equal(vm.runInContext('S.qsWeightDraftSeq', env.ctx), 0, 'logout must reset S.qsWeightDraftSeq');
+    assert.equal(vm.runInContext('Object.keys(S.cWeightDraftSeq || {}).length', env.ctx), 0, 'logout must clear S.cWeightDraftSeq');
+  }
+
+  // 15b-2. Flow B: #c-weight edited first (67.5), mirrored into #qs-weight, then #qs-weight supersedes it (69.1) ->
+  //        inline Save persists 69.1, clears superseded S.cfill[today].weight, and renders #c-weight value="69.1"
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '67.5');
+    assert.equal(qsNode.value, '67.5', 'Flow B: untouched #qs-weight mirrors #c-weight 67.5');
+    env.setInput('qs-weight', '69.1');
+    await env.click('qs-save-weight');
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 69.1, 'Flow B: saves superseding inline weight 69.1');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'Flow B: clears superseded #c-weight draft');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="69\.1"/, 'Flow B: rendered #c-weight updates to 69.1');
+  }
+
+  // 15b-3. Flow C: #c-weight edited (67.5) and mirrored into untouched #qs-weight -> inline Save persists 67.5 and clears draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '67.5');
+    assert.equal(qsNode.value, '67.5', 'Flow C: untouched #qs-weight mirrors #c-weight 67.5');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    await env.click('qs-save-weight');
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 67.5, 'Flow C: saves mirrored #c-weight draft 67.5');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'Flow C: clears consumed #c-weight draft');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.5"/, 'Flow C: rendered #c-weight displays saved 67.5');
+  }
+
+  // 15c. Typing a newer #c-weight draft while qs-save-weight is in flight preserves the newer draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+    let releaseSave;
+    store.onDayCommit = () => new Promise(res => { releaseSave = res; });
+
+    env.setInput('c-weight', '68.4');
+    const pSave = env.click('qs-save-weight');
+    await flushMicrotasks();
+
+    // User types a newer draft 67.9 into #c-weight while the 68.4 inline save is still in flight
+    env.setInput('c-weight', '67.9');
+
+    releaseSave();
+    await pSave;
+    await flushMicrotasks();
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 68.4, 'in-flight save committed 68.4');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '67.9', 'newer #c-weight draft typed during save must be preserved');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.9"/, 'rendered #c-weight must retain newer draft 67.9');
+  }
+
+  // 15d. Typing a brand-new #c-weight draft while qs-save-weight (from empty cfill) is in flight preserves the new draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+
+    let releaseSave;
+    store.onDayCommit = () => new Promise(res => { releaseSave = res; });
+
+    const pSave = env.click('qs-save-weight');
+    await flushMicrotasks();
+
+    // No cfill draft existed at click time; user starts typing 69.2 into #c-weight while save is in flight
+    env.setInput('c-weight', '69.2');
+
+    releaseSave();
+    await pSave;
+    await flushMicrotasks();
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 70);
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '69.2', 'draft started during save must be preserved');
   }
 });
