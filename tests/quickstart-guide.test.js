@@ -1528,30 +1528,83 @@ test('15. Untouched #qs-weight stays synced with #c-weight draft and inline save
     assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'consumed #c-weight draft cleared after save');
   }
 
-  // 15b. Live DOM sync updates untouched #qs-weight element immediately when typing in #c-weight,
-  //      and stops overwriting once user explicitly edits #qs-weight; logout resets qsWeightTouched
+  // 15b. Flow A: Live DOM sync updates untouched #qs-weight when typing in #c-weight; once #qs-weight is explicitly edited (69.1)
+  //      and then #c-weight is independently edited (67.5), clicking qs-save-weight saves 69.1, advances to meal step,
+  //      and preserves the newer independent #c-weight draft (67.5) in both S.cfill and rendered #c-weight; logout resets seq/flags.
   {
-    const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z' });
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store });
     await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
     // Register a persistent #qs-weight node in DOM matching initial rendered value="70"
     const qsNode = env.setInput('qs-weight', '70');
     qsNode.defaultValue = '70';
-    vm.runInContext('S.qsWeightTouched = false; delete S.qsWeightDraft;', env.ctx);
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
 
     env.setInput('c-weight', '68.4');
     assert.equal(qsNode.value, '68.4', 'untouched #qs-weight DOM value should mirror #c-weight live');
     assert.equal(qsNode.defaultValue, '68.4', 'untouched #qs-weight defaultValue should mirror #c-weight live');
 
-    // Explicitly edit #qs-weight -> subsequent #c-weight edits must NOT overwrite #qs-weight
+    // Explicitly edit #qs-weight (69.1), then independently edit #c-weight (67.5)
     env.setInput('qs-weight', '69.1');
     assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), true);
     env.setInput('c-weight', '67.5');
     assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), '69.1');
     assert.equal(vm.runInContext('qsDefaultWeightVal()', env.ctx), '69.1');
 
+    // Click inline Save: must save 69.1, advance to meal spotlight, and preserve newer independent #c-weight draft 67.5
+    await env.click('qs-save-weight');
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 69.1, 'Flow A: inline save must persist edited inline weight 69.1');
+    assert.equal(vm.runInContext('S.days["2026-11-20"].checkin.weight', env.ctx), 69.1);
+    assert.match(env.appEl.innerHTML, /data-qs-next="meal"/, 'Flow A: Quick Start must advance to meal step');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '67.5', 'Flow A: newer independent #c-weight draft 67.5 must be preserved');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.5"/, 'Flow A: rendered #c-weight must retain 67.5');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    assert.equal(vm.runInContext('S.qsWeightDraftSeq', env.ctx), 0);
+
     await env.click('logout');
     assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false, 'logout must reset S.qsWeightTouched');
     assert.equal(vm.runInContext('S.qsWeightDraft', env.ctx), undefined, 'logout must clear S.qsWeightDraft');
+    assert.equal(vm.runInContext('S.qsWeightDraftSeq', env.ctx), 0, 'logout must reset S.qsWeightDraftSeq');
+    assert.equal(vm.runInContext('Object.keys(S.cWeightDraftSeq || {}).length', env.ctx), 0, 'logout must clear S.cWeightDraftSeq');
+  }
+
+  // 15b-2. Flow B: #c-weight edited first (67.5), mirrored into #qs-weight, then #qs-weight supersedes it (69.1) ->
+  //        inline Save persists 69.1, clears superseded S.cfill[today].weight, and renders #c-weight value="69.1"
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '67.5');
+    assert.equal(qsNode.value, '67.5', 'Flow B: untouched #qs-weight mirrors #c-weight 67.5');
+    env.setInput('qs-weight', '69.1');
+    await env.click('qs-save-weight');
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 69.1, 'Flow B: saves superseding inline weight 69.1');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'Flow B: clears superseded #c-weight draft');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="69\.1"/, 'Flow B: rendered #c-weight updates to 69.1');
+  }
+
+  // 15b-3. Flow C: #c-weight edited (67.5) and mirrored into untouched #qs-weight -> inline Save persists 67.5 and clears draft
+  {
+    const store = makeMemoryStore();
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.submitForm({ ...BASE_SETUP_DATA, weight: '70' });
+    const qsNode = env.setInput('qs-weight', '70');
+    qsNode.defaultValue = '70';
+    vm.runInContext('S.qsWeightTouched = false; S.qsWeightDraftSeq = 0; delete S.qsWeightDraft;', env.ctx);
+
+    env.setInput('c-weight', '67.5');
+    assert.equal(qsNode.value, '67.5', 'Flow C: untouched #qs-weight mirrors #c-weight 67.5');
+    assert.equal(vm.runInContext('S.qsWeightTouched', env.ctx), false);
+    await env.click('qs-save-weight');
+
+    assert.equal((await store.get('days/2026-11-20')).checkin.weight, 67.5, 'Flow C: saves mirrored #c-weight draft 67.5');
+    assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), undefined, 'Flow C: clears consumed #c-weight draft');
+    assert.match(env.appEl.innerHTML, /id="c-weight"[^>]*value="67\.5"/, 'Flow C: rendered #c-weight displays saved 67.5');
   }
 
   // 15c. Typing a newer #c-weight draft while qs-save-weight is in flight preserves the newer draft

@@ -1985,7 +1985,7 @@ const lsDel = k => { if (!storageUser) return; try { localStorage.removeItem(`bj
 const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comments:null, canAsk:false, imgOK:false,
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
-  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false,
+  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[] };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -2415,6 +2415,8 @@ async function loadAll(){
   S.returnDismissedDate = null;
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
+  S.qsWeightDraftSeq = 0;
+  S.cWeightDraftSeq = {};
   try {
     S.profile = migrateProfile(await S.store.get("app/profile"));
     const pendingLang = urlLangOverride || readPendingLang();
@@ -2867,6 +2869,7 @@ async function submitSetup(form){
     await updateProfile(apply);
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
+    S.qsWeightDraftSeq = 0;
     if (!prev.startDate) { clearGuidePending(); S.guideVeteranAutoHide = false; S.guideCollapsed = false; }
     else if (pendingGuide) { clearGuidePending(pendingGuide.id); }
     if (chosenLang) clearPendingLang();
@@ -3457,6 +3460,10 @@ function isStandaloneDisplay(){
   } catch {}
   return false;
 }
+function nextWeightDraftSeq(){
+  S._weightDraftSeq = (S._weightDraftSeq || 0) + 1;
+  return S._weightDraftSeq;
+}
 function qsDefaultWeightVal(){
   if (S.qsWeightTouched && S.qsWeightDraft !== undefined) return String(S.qsWeightDraft);
   const cfW = S.cfill?.[todayStr()]?.weight;
@@ -3471,6 +3478,7 @@ function syncQuickstartWeightFromDom(){
     const v = String(el.value);
     const domEdited = el.defaultValue !== undefined && v !== String(el.defaultValue);
     if (S.qsWeightTouched || domEdited) {
+      if (!S.qsWeightTouched || S.qsWeightDraft !== v) S.qsWeightDraftSeq = nextWeightDraftSeq();
       S.qsWeightTouched = true;
       S.qsWeightDraft = v;
       return v;
@@ -6035,8 +6043,13 @@ document.addEventListener("click", async ev => {
       }
       const rounded = Math.round(w * 10) / 10;
       const td = todayStr();
-      const hadConsumedCfillW = hasOwn(S.cfill?.[td] || {}, "weight");
-      const consumedCfillW = hadConsumedCfillW ? S.cfill[td].weight : undefined;
+      const hadCfillW = hasOwn(S.cfill?.[td] || {}, "weight");
+      const cfillWAtClick = hadCfillW ? S.cfill[td].weight : undefined;
+      const cSeqAtClick = S.cWeightDraftSeq?.[td] || 0;
+      const qsSeqAtClick = S.qsWeightDraftSeq || 0;
+      const cfillWNum = numOr(String(cfillWAtClick ?? "").trim());
+      const cfillMatchesSaved = cfillWNum != null && Number.isFinite(cfillWNum) && (Math.round(cfillWNum * 10) / 10) === rounded;
+      const shouldConsumeCfillW = hadCfillW && (!S.qsWeightTouched || qsSeqAtClick >= cSeqAtClick || cfillMatchesSaved);
       S.busy.qsCheckin = true;
       render();
       try {
@@ -6045,8 +6058,10 @@ document.addEventListener("click", async ev => {
         }, { quiet: true });
         delete S.qsWeightDraft;
         S.qsWeightTouched = false;
-        if (hadConsumedCfillW && S.cfill?.[td] && hasOwn(S.cfill[td], "weight") && S.cfill[td].weight === consumedCfillW) {
+        S.qsWeightDraftSeq = 0;
+        if (shouldConsumeCfillW && S.cfill?.[td] && hasOwn(S.cfill[td], "weight") && S.cfill[td].weight === cfillWAtClick && (S.cWeightDraftSeq?.[td] || 0) === cSeqAtClick) {
           delete S.cfill[td].weight;
+          if (S.cWeightDraftSeq) delete S.cWeightDraftSeq[td];
           if (!Object.keys(S.cfill[td]).length) delete S.cfill[td];
         }
         S.date = td;
@@ -6438,10 +6453,16 @@ document.addEventListener("click", async ev => {
         if (date === todayStr() && applyFields.weight != null) {
           delete S.qsWeightDraft;
           S.qsWeightTouched = false;
+          S.qsWeightDraftSeq = 0;
         }
         const cf = S.cfill?.[date];
         if (cf) {
-          for (const [k, raw] of Object.entries(cfillSnap)) if (cf[k] === raw) delete cf[k];
+          for (const [k, raw] of Object.entries(cfillSnap)) {
+            if (cf[k] === raw) {
+              delete cf[k];
+              if (k === "weight" && S.cWeightDraftSeq) delete S.cWeightDraftSeq[date];
+            }
+          }
           if (!Object.keys(cf).length) delete S.cfill[date];
         }
         render();
@@ -6560,6 +6581,8 @@ function clearUserLocal(id = S.uid || storageUser){
   S.returnDismissedDate = null;
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
+  S.qsWeightDraftSeq = 0;
+  S.cWeightDraftSeq = {};
   inFlightGuideOps.clear();
   if (!id) return;
   resetRestTimerState(id);
@@ -6713,6 +6736,8 @@ async function logout(btn){
     S.returnDismissedDate = null;
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
+    S.qsWeightDraftSeq = 0;
+    S.cWeightDraftSeq = {};
     clearUserLocal(id);
     try { await window.ritual?.logout?.(); } catch {}
     const loc = typeof location !== "undefined" ? location : window?.location;
@@ -6761,23 +6786,31 @@ document.addEventListener("input", ev => {
       }
     }
   }
-  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; }
+  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; S.qsWeightDraftSeq = nextWeightDraftSeq(); }
   else if (/^c-(weight|steps|sleep|bf|waist)$/.test(el.id)) {
     const k = el.id.slice(2);
     S.cfill = {...(S.cfill || {}), [S.date]: {...(S.cfill?.[S.date] || {}), [k]: el.value}};
-    if (k === "weight" && S.date === todayStr() && !S.qsWeightTouched) {
-      const qsEl = $("#qs-weight");
-      if (qsEl) {
-        const nextVal = qsDefaultWeightVal();
-        qsEl.value = nextVal;
-        qsEl.defaultValue = nextVal;
+    if (k === "weight") {
+      S.cWeightDraftSeq = {...(S.cWeightDraftSeq || {}), [S.date]: nextWeightDraftSeq()};
+      if (S.date === todayStr() && !S.qsWeightTouched) {
+        const qsEl = $("#qs-weight");
+        if (qsEl) {
+          const nextVal = qsDefaultWeightVal();
+          qsEl.value = nextVal;
+          qsEl.defaultValue = nextVal;
+        }
       }
     }
   }
 });
 document.addEventListener("change", async ev => {
   const el = ev.target;
-  if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; return; }
+  if (el.id === "qs-weight") {
+    if (!S.qsWeightTouched || S.qsWeightDraft !== el.value) S.qsWeightDraftSeq = nextWeightDraftSeq();
+    S.qsWeightDraft = el.value;
+    S.qsWeightTouched = true;
+    return;
+  }
   if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
   if (el.id === "lift-sel") { S.liftSel = el.value; lsSet("bj-lift", el.value); render(); return; }
   if (el.id === "cg-terms" || el.id === "cg-sensitive") {
