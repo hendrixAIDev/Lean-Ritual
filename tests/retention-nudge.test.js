@@ -1,0 +1,636 @@
+"use strict";
+
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { DatabaseSync } = require("node:sqlite");
+
+const { createMailer, renderEmail, DEFAULT_REPLY_TO } = require("../lib/mail");
+const { syntheticPhoneEmail } = require("../lib/phone");
+const {
+  sha256Email,
+  calendarDaysBetween,
+  conservativeRefDate,
+  ensureRetentionNudgesTable,
+  evaluateRetentionCandidates,
+  getRetentionNudgeStatus,
+  sendPendingRetentionNudges
+} = require("../lib/retention-nudge");
+const { collectDailySummary, formatSummaryText } = require("../lib/daily-summary");
+
+const ROOT = path.join(__dirname, "..");
+const CLI_SCRIPT = path.join(ROOT, "scripts", "retention-nudge-admin.js");
+const CJK_RE = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/;
+
+function createDatabases(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-retention-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const bojinDb = new DatabaseSync(path.join(dir, "bojin.db"));
+  bojinDb.exec(`
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    CREATE TABLE deletion_jobs (uid TEXT PRIMARY KEY, requested TEXT NOT NULL, completed TEXT, photos TEXT NOT NULL);
+  `);
+
+  const authDb = new DatabaseSync(path.join(dir, "auth.sqlite"));
+  authDb.exec(`
+    CREATE TABLE user (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      emailVerified INTEGER NOT NULL DEFAULT 0,
+      phoneNumber TEXT,
+      role TEXT,
+      banned INTEGER DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+  `);
+
+  t.after(() => {
+    try { bojinDb.close(); } catch {}
+    try { authDb.close(); } catch {}
+  });
+
+  function addUser({
+    id,
+    name = "Beta User",
+    email,
+    emailVerified = 1,
+    phoneNumber = null,
+    role = null,
+    banned = 0,
+    createdAt
+  }) {
+    authDb.prepare(
+      "INSERT INTO user (id, name, email, emailVerified, phoneNumber, role, banned, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(id, name, email, emailVerified, phoneNumber, role, banned, createdAt, createdAt);
+  }
+
+  function addProfile(uid, profile = { lang: "zh", weight: 70 }, updated = "2026-11-19T00:00:00.000Z") {
+    const docPath = `data/users/${uid}/app/app/profile`;
+    bojinDb.prepare(
+      "INSERT OR REPLACE INTO docs (path, uid, parent, data, updated) VALUES (?, ?, ?, ?, ?)"
+    ).run(docPath, uid, `data/users/${uid}/app/app`, JSON.stringify(profile), updated);
+  }
+
+  function addDay(uid, date, doc, updated = `${date}T12:00:00.000Z`) {
+    const docPath = `data/users/${uid}/app/days/${date}`;
+    bojinDb.prepare(
+      "INSERT OR REPLACE INTO docs (path, uid, parent, data, updated) VALUES (?, ?, ?, ?, ?)"
+    ).run(docPath, uid, `data/users/${uid}/app/days`, JSON.stringify(doc), updated);
+  }
+
+  function markDeleted(uid) {
+    bojinDb.prepare(
+      "INSERT INTO deletion_jobs (uid, requested, completed, photos) VALUES (?, ?, ?, '[]')"
+    ).run(uid, "2026-11-22T00:00:00.000Z", "2026-11-22T00:01:00.000Z");
+  }
+
+  return { dir, bojinDb, authDb, addUser, addProfile, addDay, markDeleted };
+}
+
+test("1. Eligibility filtering: never_logged, lapsed, too-new, recently-active, unverified, phone-only, pre-trial, owner/test/smoke, deleted, disabled", t => {
+  const fx = createDatabases(t);
+  // Reference instant: 2026-11-25T16:00:00Z -> UTC-12 conservative refDate is 2026-11-25
+  const nowIso = "2026-11-25T16:00:00.000Z";
+  const nowMs = Date.parse(nowIso);
+  assert.equal(conservativeRefDate(nowMs), "2026-11-25");
+  assert.equal(calendarDaysBetween("2026-11-22", "2026-11-25"), 3);
+
+  // Eligible #1: never_logged (>= 3 days old, profile exists, only empty/malformed placeholder day doc)
+  fx.addUser({ id: "u_never1", name: "小王", email: "wang@qq.com", createdAt: "2026-11-20T10:00:00.000Z" });
+  fx.addProfile("u_never1", { lang: "zh", weight: 72 });
+  fx.addDay("u_never1", "2026-11-24", { checkin: {}, meals: [{}], workout: { done: false }, cardio: [{}] });
+
+  // Eligible #2: lapsed via checkin (last logged 2026-11-22 -> 3 calendar days before 2026-11-25)
+  fx.addUser({ id: "u_lapsed_ck", name: "Alice", email: "alice@gmail.com", createdAt: "2026-11-19T10:00:00.000Z" });
+  fx.addProfile("u_lapsed_ck", { lang: "en", weight: 65 });
+  fx.addDay("u_lapsed_ck", "2026-11-22", { checkin: { weight: 64.8 }, meals: [] });
+
+  // Eligible #3: lapsed via cardio (last logged 2026-11-21 -> 4 days ago)
+  fx.addUser({ id: "u_lapsed_cardio", name: "Bob", email: "bob@outlook.com", createdAt: "2026-11-18T08:00:00.000Z" });
+  fx.addDay("u_lapsed_cardio", "2026-11-21", { cardio: [{ type: "run", minutes: 25, intensity: "mod" }] });
+
+  // Skipped: too new (< 3 days old, even with no logs)
+  fx.addUser({ id: "u_new", name: "Newbie", email: "newbie@gmail.com", createdAt: "2026-11-23T10:00:00.000Z" });
+
+  // Skipped: recently active via meal (logged 2026-11-23 -> only 2 days ago)
+  fx.addUser({ id: "u_active_meal", name: "Carol", email: "carol@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_active_meal", "2026-11-23", { meals: [{ id: "m1", text: "Chicken rice" }] });
+
+  // Skipped: recently active via workout (logged today 2026-11-25)
+  fx.addUser({ id: "u_active_wo", name: "Dave", email: "dave@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_active_wo", "2026-11-25", { workout: { key: "push", done: true, exercises: [] } });
+
+  // Skipped: recently active via cardio (logged 2026-11-24 -> 1 day ago)
+  fx.addUser({ id: "u_active_cardio", name: "Eve", email: "eve@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_active_cardio", "2026-11-24", { cardio: [{ type: "incline_walk", minutes: 30, intensity: "low" }] });
+
+  // Skipped: unverified email
+  fx.addUser({ id: "u_unver", name: "Unver", email: "unver@gmail.com", emailVerified: 0, createdAt: "2026-11-19T10:00:00.000Z" });
+
+  // Skipped: phone-only user
+  fx.addUser({
+    id: "u_phone",
+    name: "Phone",
+    email: syntheticPhoneEmail("u_phone"),
+    emailVerified: 0,
+    phoneNumber: "+8613800138000",
+    createdAt: "2026-11-19T10:00:00.000Z"
+  });
+
+  // Excluded: pre-TRIAL_START (2026-11-17)
+  fx.addUser({ id: "u_pretrial", name: "Old", email: "old@gmail.com", createdAt: "2026-11-17T23:59:59.000Z" });
+
+  // Excluded: owner / reply-to / plus-tag / role / smoke / test / SUMMARY_EXCLUDE_EMAILS / --exclude-email
+  fx.addUser({ id: "u_owner1", name: "Jay", email: DEFAULT_REPLY_TO, createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_owner2", name: "Jay2", email: "hendrix.ai.dev+beta@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_owner_role", name: "Admin", email: "ops-person@gmail.com", role: "owner", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_smoke_dom", name: "Smoke", email: "journey-1@example.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_smoke_local", name: "Smoke2", email: "smoke-check@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_env_excl", name: "Excl1", email: "friend-exclude@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_cli_excl", name: "Excl2", email: "cli-exclude@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+
+  // Excluded: deleted & banned
+  fx.addUser({ id: "u_deleted", name: "Del", email: "del@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.markDeleted("u_deleted");
+  fx.addUser({ id: "u_banned", name: "Ban", email: "ban@gmail.com", banned: 1, createdAt: "2026-11-19T00:00:00.000Z" });
+
+  const { summary, eligible } = evaluateRetentionCandidates({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    env: { SUMMARY_EXCLUDE_EMAILS: "friend-exclude@gmail.com" },
+    excludeEmails: ["cli-exclude@gmail.com"],
+    inactiveDays: 3,
+    trialStart: "2026-11-18",
+    nowMs
+  });
+
+  assert.deepEqual(
+    eligible.map(e => ({ userId: e.userId, segment: e.segment, lang: e.lang })),
+    [
+      { userId: "u_lapsed_cardio", segment: "lapsed", lang: "zh" },
+      { userId: "u_lapsed_ck", segment: "lapsed", lang: "en" },
+      { userId: "u_never1", segment: "never_logged", lang: "zh" }
+    ]
+  );
+  assert.equal(summary.eligibleCount, 3);
+  assert.equal(summary.skippedTooNewCount, 1);
+  assert.equal(summary.skippedRecentlyActiveCount, 3);
+  assert.equal(summary.skippedNoVerifiedEmailCount, 2);
+  assert.equal(summary.excludedPreTrialCount, 1);
+  assert.equal(summary.excludedOwnerOrTestCount, 7);
+  assert.equal(summary.excludedDeletedCount, 1);
+  assert.equal(summary.excludedDisabledCount, 1);
+});
+
+test("2. At-most-once durability, crash-safe sending/uncertain/failed state machine, duplicate email_sha256 protection, and --dry-run", async t => {
+  const fx = createDatabases(t);
+  const nowMs = Date.parse("2026-11-25T16:00:00.000Z");
+
+  fx.addUser({ id: "u_ok", name: "Alice", email: "alice@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addProfile("u_ok", { lang: "en" });
+
+  fx.addUser({ id: "u_fail_retry", name: "Bob", email: "bob@qq.com", createdAt: "2026-11-19T01:00:00.000Z" });
+  fx.addUser({ id: "u_uncertain", name: "Carol", email: "carol@outlook.com", createdAt: "2026-11-19T02:00:00.000Z" });
+
+  // 2a. --dry-run mutates NOTHING (table not even created) and sends nothing
+  let sendCalls = 0;
+  const dryRes = await sendPendingRetentionNudges({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    dryRun: true,
+    limit: 2,
+    now: () => nowMs,
+    mailer: {
+      async sendRetentionNudgeEmail() {
+        sendCalls++;
+      }
+    }
+  });
+  assert.equal(dryRes.ok, true);
+  assert.equal(dryRes.dryRun, true);
+  assert.equal(dryRes.eligibleCount, 3);
+  assert.equal(dryRes.wouldSendCount, 2);
+  assert.deepEqual(dryRes.wouldSendUserIds, ["u_ok", "u_fail_retry"]);
+  assert.equal(dryRes.sentCount, 0);
+  assert.equal(sendCalls, 0);
+  assert.equal(
+    fx.bojinDb.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='retention_nudges'").get(),
+    undefined,
+    "dry-run must not create retention_nudges table"
+  );
+
+  // 2b. Live run #1: u_ok succeeds (verify 'sending' persisted BEFORE SMTP completes),
+  //     u_fail_retry hits definite pre-send ECONNREFUSED -> 'failed' (retryable),
+  //     u_uncertain hits ambiguous ETIMEDOUT -> 'uncertain' (never re-sent!).
+  const delivered = [];
+  let sawSendingInDb = false;
+  const run1 = await sendPendingRetentionNudges({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    now: () => nowMs,
+    mailer: {
+      async sendRetentionNudgeEmail(msg) {
+        if (msg.to === "alice@gmail.com") {
+          const inFlight = fx.bojinDb.prepare("SELECT status FROM retention_nudges WHERE user_id = ?").get("u_ok");
+          sawSendingInDb = inFlight?.status === "sending";
+          delivered.push(msg);
+          return;
+        }
+        if (msg.to === "bob@qq.com") {
+          const err = new Error("connect ECONNREFUSED");
+          err.code = "ECONNREFUSED";
+          throw err;
+        }
+        if (msg.to === "carol@outlook.com") {
+          const err = new Error("socket timeout");
+          err.code = "ETIMEDOUT";
+          throw err;
+        }
+      }
+    }
+  });
+
+  assert.equal(sawSendingInDb, true, "status='sending' must be committed before SMTP call");
+  assert.equal(run1.ok, false);
+  assert.equal(run1.sentCount, 1);
+  assert.deepEqual(run1.sentUserIds, ["u_ok"]);
+  assert.equal(run1.failedCount, 2);
+  assert.equal(run1.uncertainCount, 1);
+  assert.deepEqual(run1.uncertainUserIds, ["u_uncertain"]);
+
+  const rowOk = fx.bojinDb.prepare("SELECT * FROM retention_nudges WHERE user_id = ?").get("u_ok");
+  assert.equal(rowOk.status, "sent");
+  assert.equal(rowOk.email_sha256, sha256Email("alice@gmail.com"));
+  assert.equal(rowOk.lang, "en");
+  assert.equal(rowOk.segment, "never_logged");
+  assert.ok(rowOk.sent_at);
+
+  const rowFail = fx.bojinDb.prepare("SELECT * FROM retention_nudges WHERE user_id = ?").get("u_fail_retry");
+  assert.equal(rowFail.status, "failed");
+  assert.equal(rowFail.error, "ECONNREFUSED");
+
+  const rowUnc = fx.bojinDb.prepare("SELECT * FROM retention_nudges WHERE user_id = ?").get("u_uncertain");
+  assert.equal(rowUnc.status, "uncertain");
+  assert.equal(rowUnc.error, "ETIMEDOUT");
+
+  // 2c. Live run #2 (10 days later, even if u_ok logged once and lapsed again!):
+  //     - u_ok MUST NOT re-send (already 'sent')
+  //     - u_uncertain MUST NOT re-send (stays 'uncertain' & surfaces in uncertainCount)
+  //     - u_fail_retry IS retried and succeeds!
+  fx.addDay("u_ok", "2026-11-27", { checkin: { weight: 69 } });
+  const laterMs = Date.parse("2026-12-05T16:00:00.000Z");
+  const run2Delivered = [];
+  const run2 = await sendPendingRetentionNudges({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    now: () => laterMs,
+    mailer: {
+      async sendRetentionNudgeEmail(msg) {
+        run2Delivered.push(msg.to);
+      }
+    }
+  });
+  assert.equal(run2.ok, true);
+  assert.deepEqual(run2Delivered, ["bob@qq.com"]);
+  assert.equal(run2.sentCount, 1);
+  assert.deepEqual(run2.sentUserIds, ["u_fail_retry"]);
+  assert.equal(run2.alreadyNudgedCount, 1);
+  assert.equal(run2.uncertainCount, 1);
+  assert.deepEqual(run2.uncertainUserIds, ["u_uncertain"]);
+
+  // 2d. Duplicate email_sha256 across different user_id (e.g., deleted + re-registered with same email) is blocked
+  fx.authDb.prepare("DELETE FROM user WHERE id = ?").run("u_ok");
+  fx.addUser({ id: "u_ok_reregistered", name: "Alice Again", email: "ALICE@GMAIL.COM", createdAt: "2026-11-26T00:00:00.000Z" });
+  const run3Delivered = [];
+  const run3 = await sendPendingRetentionNudges({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    now: () => laterMs,
+    mailer: {
+      async sendRetentionNudgeEmail(msg) {
+        run3Delivered.push(msg.to);
+      }
+    }
+  });
+  assert.deepEqual(run3Delivered, []);
+  assert.equal(run3.sentCount, 0);
+  assert.equal(run3.alreadyNudgedCount, 2, "re-registered user sharing email_sha256 must be blocked as already nudged");
+
+  // 2e. Pre-existing stuck 'sending' row also blocks sending and surfaces in uncertainCount
+  fx.addUser({ id: "u_stuck", name: "Stuck", email: "stuck@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.bojinDb.prepare(`
+    INSERT INTO retention_nudges (user_id, email_sha256, lang, segment, status, created_at, updated_at, sent_at, error)
+    VALUES (?, ?, 'zh', 'never_logged', 'sending', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z', NULL, NULL)
+  `).run("u_stuck", sha256Email("stuck@gmail.com"));
+  const st = getRetentionNudgeStatus({ bojinDb: fx.bojinDb, authDb: fx.authDb, nowMs: laterMs });
+  assert.equal(st.eligibleCount, 0);
+  assert.equal(st.uncertainCount, 2);
+  assert.ok(st.uncertainUserIds.includes("u_stuck"));
+  assert.ok(st.uncertainUserIds.includes("u_uncertain"));
+});
+
+test("3. Retention nudge email templates (zh & en) include Reply-To, app URL, sanitized names, and zero CJK in English", async t => {
+  const appUrl = "https://leanritual.app/app/";
+
+  // zh never_logged & lapsed + hostile display name sanitization
+  const zhNever = renderEmail({
+    kind: "retention_nudge",
+    url: appUrl,
+    lang: "zh",
+    name: "<b>阿明</b>\r\nBcc: evil@attacker.invalid",
+    segment: "never_logged",
+    replyTo: DEFAULT_REPLY_TO,
+    allowedOrigin: "https://leanritual.app"
+  });
+  assert.equal(zhNever.lang, "zh");
+  assert.equal(zhNever.subject, "薄肌日课小问候：不用补账，随时从今天重新开始");
+  assert.ok(zhNever.text.includes(appUrl));
+  assert.ok(zhNever.text.includes("不用补前几天的账"));
+  assert.ok(zhNever.text.includes("一键确认体重打卡"));
+  assert.ok(zhNever.text.includes("我的 → 意见反馈"));
+  assert.ok(zhNever.text.includes("Jay · 薄肌日课"));
+  assert.ok(zhNever.text.includes(DEFAULT_REPLY_TO));
+  assert.ok(!zhNever.html.includes("<b>阿明</b>"), "HTML must escape angle brackets in display name");
+  assert.ok(zhNever.html.includes("&lt;b&gt;阿明&lt;/b&gt;"));
+
+  const zhBlank = renderEmail({
+    kind: "retention_nudge",
+    url: appUrl,
+    lang: "zh",
+    name: "   \r\n\t ",
+    segment: "lapsed",
+    replyTo: DEFAULT_REPLY_TO,
+    allowedOrigin: "https://leanritual.app"
+  });
+  assert.ok(zhBlank.text.startsWith("你好！\n"), "blank zh name falls back to 你好！");
+  assert.ok(zhBlank.text.includes("已经记录过"));
+
+  // en never_logged & lapsed (zero CJK leakage)
+  for (const segment of ["never_logged", "lapsed"]) {
+    const enMail = renderEmail({
+      kind: "retention_nudge",
+      url: appUrl,
+      lang: "en",
+      name: segment === "lapsed" ? "Taylor" : "",
+      segment,
+      replyTo: DEFAULT_REPLY_TO,
+      allowedOrigin: "https://leanritual.app"
+    });
+    assert.equal(enMail.lang, "en");
+    assert.equal(enMail.subject, "Quick check-in from Lean Ritual — no backfill needed, jump back in anytime");
+    assert.ok(enMail.text.includes(appUrl));
+    assert.ok(enMail.text.includes("never any need to backfill missed days"));
+    assert.ok(enMail.text.includes("Me -> Feedback"));
+    assert.ok(enMail.text.includes("Jay · Lean Ritual"));
+    assert.ok(enMail.text.includes(DEFAULT_REPLY_TO));
+    assert.ok(enMail.text.startsWith(segment === "lapsed" ? "Hi Taylor," : "Hi there,"));
+    assert.doesNotMatch(enMail.subject, CJK_RE, `en subject must not contain CJK (${segment})`);
+    assert.doesNotMatch(enMail.text, CJK_RE, `en text must not contain CJK (${segment})`);
+    assert.doesNotMatch(enMail.html, CJK_RE, `en html must not contain CJK (${segment})`);
+  }
+
+  // SMTP mailer passes exact from, replyTo, to, subject, text, html
+  const sentMessages = [];
+  const smtpMailer = createMailer(
+    {
+      MAIL_MODE: "smtp",
+      SMTP_HOST: "smtp.resend.com",
+      SMTP_PORT: "587",
+      SMTP_USER: "resend",
+      SMTP_PASS: "re_test_key",
+      MAIL_FROM: "Lean Ritual <noreply@leanritual.app>",
+      MAIL_REPLY_TO: DEFAULT_REPLY_TO
+    },
+    {
+      baseURL: "https://leanritual.app",
+      log() {},
+      warn() {},
+      transport: {
+        async sendMail(m) {
+          sentMessages.push(m);
+          return { response: "250 OK" };
+        }
+      }
+    }
+  );
+  await smtpMailer.sendRetentionNudgeEmail({
+    to: "tester@gmail.com",
+    url: appUrl,
+    lang: "en",
+    name: "Sam",
+    segment: "lapsed"
+  });
+  assert.equal(sentMessages.length, 1);
+  assert.equal(sentMessages[0].from, "Lean Ritual <noreply@leanritual.app>");
+  assert.equal(sentMessages[0].replyTo, DEFAULT_REPLY_TO);
+  assert.equal(sentMessages[0].to, "tester@gmail.com");
+  assert.ok(sentMessages[0].text.includes("https://leanritual.app/app/"));
+  assert.ok(sentMessages[0].html.includes("https://leanritual.app/app/"));
+});
+
+test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-pending, status, and zero-PII stdout/stderr", t => {
+  const fx = createDatabases(t);
+  fx.addUser({ id: "u_cli_zh", name: "SecretZhName", email: "secret-zh@qq.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addProfile("u_cli_zh", { lang: "zh" });
+  fx.addUser({ id: "u_cli_en", name: "SecretEnName", email: "secret-en@gmail.com", createdAt: "2026-11-19T02:00:00.000Z" });
+  fx.addProfile("u_cli_en", { lang: "en" });
+  fx.addDay("u_cli_en", "2026-11-21", { checkin: { weight: 71.2 } });
+  fx.addUser({
+    id: "u_cli_phone",
+    name: "SecretPhoneName",
+    email: syntheticPhoneEmail("u_cli_phone"),
+    emailVerified: 0,
+    phoneNumber: "+8613911112222",
+    createdAt: "2026-11-19T03:00:00.000Z"
+  });
+
+  const envFilePath = path.join(fx.dir, "bojin.env");
+  fs.writeFileSync(
+    envFilePath,
+    [
+      `DATA_DIR=${fx.dir}`,
+      "AUTH_BASE_URL=http://localhost:8080",
+      "MAIL_MODE=file",
+      'MAIL_FROM="Lean Ritual <noreply@leanritual.app>"',
+      `MAIL_REPLY_TO=${DEFAULT_REPLY_TO}`,
+      "TRIAL_START=2026-11-18"
+    ].join("\n") + "\n",
+    { mode: 0o600 }
+  );
+
+  const piiSecrets = [
+    "secret-zh@qq.com",
+    "secret-en@gmail.com",
+    "SecretZhName",
+    "SecretEnName",
+    "SecretPhoneName",
+    "13911112222"
+  ];
+  const assertNoPii = (res, label) => {
+    const combined = `${res.stdout}\n${res.stderr}`;
+    for (const secret of piiSecrets) {
+      assert.ok(!combined.includes(secret), `${label} leaked PII (${secret}) in output`);
+    }
+  };
+
+  // 4a. status --json
+  const stRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--env-file", envFilePath, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(stRes.status, 0, stRes.stderr);
+  assertNoPii(stRes, "status --json");
+  const stJson = JSON.parse(stRes.stdout);
+  assert.equal(stJson.eligibleCount, 2);
+  assert.equal(stJson.skippedNoVerifiedEmailCount, 1);
+  assert.deepEqual(stJson.eligibleUserIds, ["u_cli_zh", "u_cli_en"]);
+
+  // 4b. send-pending --dry-run --json
+  const dryRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--now", "2026-11-25T16:00:00.000Z", "--dry-run", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(dryRes.status, 0, dryRes.stderr);
+  assertNoPii(dryRes, "send-pending --dry-run --json");
+  const dryJson = JSON.parse(dryRes.stdout);
+  assert.equal(dryJson.dryRun, true);
+  assert.equal(dryJson.wouldSendCount, 2);
+  assert.equal(dryJson.sentCount, 0);
+  assert.equal(fs.existsSync(path.join(fx.dir, "mail")), false, "dry-run must not write mail files");
+
+  // 4c. Live send-pending --json
+  const sendRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(sendRes.status, 0, sendRes.stderr);
+  assertNoPii(sendRes, "send-pending --json");
+  const sendJson = JSON.parse(sendRes.stdout);
+  assert.equal(sendJson.ok, true);
+  assert.equal(sendJson.dryRun, false);
+  assert.equal(sendJson.sentCount, 2);
+  assert.deepEqual(sendJson.sentUserIds, ["u_cli_zh", "u_cli_en"]);
+
+  // Verify the 2 delivered mail files (zh + en, Reply-To set)
+  const mailDir = path.join(fx.dir, "mail");
+  const mailFiles = fs.readdirSync(mailDir).filter(f => f.endsWith(".json")).sort();
+  assert.equal(mailFiles.length, 2);
+  const mails = mailFiles.map(f => JSON.parse(fs.readFileSync(path.join(mailDir, f), "utf8")));
+  const zhMail = mails.find(m => m.to === "secret-zh@qq.com");
+  const enMail = mails.find(m => m.to === "secret-en@gmail.com");
+  assert.ok(zhMail && enMail);
+  assert.equal(zhMail.lang, "zh");
+  assert.equal(zhMail.segment, "never_logged");
+  assert.equal(zhMail.replyTo, DEFAULT_REPLY_TO);
+  assert.equal(enMail.lang, "en");
+  assert.equal(enMail.segment, "lapsed");
+  assert.equal(enMail.replyTo, DEFAULT_REPLY_TO);
+
+  // 4d. Second live run sends 0 and text output stays zero-PII
+  const againRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--now", "2026-11-30T16:00:00.000Z"],
+    { encoding: "utf8" }
+  );
+  assert.equal(againRes.status, 0, againRes.stderr);
+  assertNoPii(againRes, "second send-pending text");
+  assert.match(againRes.stdout, /Sent:\s+0/);
+  assert.match(againRes.stdout, /Already nudged:\s+2/);
+});
+
+test("5. daily-summary.js gracefully handles snapshots both without and with retention_nudges table", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-rn-summary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const snapshotDir = path.join(root, "snapshot-20261125T040000Z");
+  fs.mkdirSync(snapshotDir, { recursive: true });
+
+  const sha256File = p => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+  const writeManifest = () => {
+    const files = ["bojin.db", "auth.sqlite"].map(name => {
+      const full = path.join(snapshotDir, name);
+      return { name, size: fs.statSync(full).size, sha256: sha256File(full) };
+    });
+    fs.writeFileSync(
+      path.join(snapshotDir, "manifest.json"),
+      JSON.stringify({ version: 1, created: "2026-11-25T04:00:00.000Z", files }, null, 2)
+    );
+  };
+
+  const authDb = new DatabaseSync(path.join(snapshotDir, "auth.sqlite"));
+  authDb.exec(`
+    PRAGMA journal_mode = DELETE;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_1', 'A', 'a@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+  `);
+  authDb.close();
+
+  const bojinDb = new DatabaseSync(path.join(snapshotDir, "bojin.db"));
+  bojinDb.exec(`
+    PRAGMA journal_mode = DELETE;
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    CREATE TABLE blobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created TEXT NOT NULL);
+    CREATE TABLE ai_usage (uid TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(uid, day));
+  `);
+  bojinDb.close();
+  writeManifest();
+
+  // 5a. Snapshot WITHOUT retention_nudges table
+  const withoutTable = collectDailySummary({
+    snapshotDir,
+    sinceMs: Date.parse("2026-11-18T00:00:00.000Z"),
+    nowMs: Date.parse("2026-11-25T10:00:00.000Z"),
+    noJournal: true,
+    noSystemd: true
+  });
+  assert.equal(withoutTable.retentionNudges.snapshotAvailable, true);
+  assert.equal(withoutTable.retentionNudges.tablePresent, false);
+  assert.equal(withoutTable.retentionNudges.total, 0);
+  const textWithout = formatSummaryText(withoutTable);
+  assert.ok(!textWithout.includes("回访轻提醒"));
+
+  // 5b. Snapshot WITH retention_nudges table
+  const bojinDb2 = new DatabaseSync(path.join(snapshotDir, "bojin.db"));
+  ensureRetentionNudgesTable(bojinDb2);
+  bojinDb2.prepare(`
+    INSERT INTO retention_nudges (user_id, email_sha256, lang, segment, status, created_at, updated_at, sent_at, error)
+    VALUES
+      ('u_1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'zh', 'never_logged', 'sent', '2026-11-24T20:00:00.000Z', '2026-11-24T20:00:01.000Z', '2026-11-24T20:00:01.000Z', NULL),
+      ('u_2', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'en', 'lapsed', 'sent', '2026-11-22T10:00:00.000Z', '2026-11-22T10:00:01.000Z', '2026-11-22T10:00:01.000Z', NULL),
+      ('u_3', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'zh', 'lapsed', 'failed', '2026-11-24T22:00:00.000Z', '2026-11-24T22:00:01.000Z', NULL, 'ECONNREFUSED'),
+      ('u_4', 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'zh', 'never_logged', 'uncertain', '2026-11-24T23:00:00.000Z', '2026-11-24T23:00:01.000Z', NULL, 'ETIMEDOUT')
+  `).run();
+  bojinDb2.close();
+  writeManifest();
+
+  const withTable = collectDailySummary({
+    snapshotDir,
+    sinceMs: Date.parse("2026-11-18T00:00:00.000Z"),
+    nowMs: Date.parse("2026-11-25T10:00:00.000Z"),
+    noJournal: true,
+    noSystemd: true
+  });
+  assert.equal(withTable.retentionNudges.tablePresent, true);
+  assert.equal(withTable.retentionNudges.total, 4);
+  assert.equal(withTable.retentionNudges.byStatus.sent, 2);
+  assert.equal(withTable.retentionNudges.byStatus.failed, 1);
+  assert.equal(withTable.retentionNudges.byStatus.uncertain, 1);
+  assert.equal(withTable.retentionNudges.sentBySegment.never_logged, 1);
+  assert.equal(withTable.retentionNudges.sentBySegment.lapsed, 1);
+  assert.equal(withTable.retentionNudges.last24hSent, 1);
+  assert.equal(withTable.retentionNudges.trialToDateSent, 2);
+
+  const textWith = formatSummaryText(withTable);
+  assert.match(textWith, /回访轻提醒 \(Retention Nudges\): 累计已发 2 \(近24h 1; never_logged 1, lapsed 1; 失败 1, 待核查 1\)/);
+  assert.ok(!textWith.includes("aaaaaaa"), "summary must never emit email hashes");
+  assert.ok(!textWith.includes("u_1"), "summary must never emit raw user IDs");
+});
