@@ -20,6 +20,7 @@ const {
   getRetentionNudgeStatus,
   sendPendingRetentionNudges
 } = require("../lib/retention-nudge");
+const { openLiveAuthSqlite } = require("../scripts/retention-nudge-admin");
 const { collectDailySummary, formatSummaryText } = require("../lib/daily-summary");
 
 const ROOT = path.join(__dirname, "..");
@@ -877,4 +878,160 @@ test("9. P2 regression: status (--snapshot and --data-dir) and send-pending --dr
   assert.equal(walStatus.status, 0, walStatus.stderr);
   assert.equal(JSON.parse(walStatus.stdout).eligibleCount, 1);
   assert.deepEqual(fs.readdirSync(walFx.dir).sort(), walFx.beforeEntries, "WAL read-only status must create zero files");
+});
+
+test("10. Round 2 P2 regression: status and --dry-run create zero -wal/-shm/.access sidecars in writable 0755 WAL dirs and read uncheckpointed WAL frames", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-wal-writable-"));
+  fs.chmodSync(dir, 0o755);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const authPath = path.join(dir, "auth.sqlite");
+  const bojinPath = path.join(dir, "bojin.db");
+
+  const authDb = new DatabaseSync(authPath);
+  authDb.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_wal_1', 'WAL User', 'wal-user@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+    PRAGMA wal_checkpoint(TRUNCATE);
+  `);
+  authDb.close();
+
+  const bojinDb = new DatabaseSync(bojinPath);
+  bojinDb.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    PRAGMA wal_checkpoint(TRUNCATE);
+  `);
+  bojinDb.close();
+
+  const beforeFiles = fs.readdirSync(dir).sort();
+  assert.deepEqual(beforeFiles, ["auth.sqlite", "bojin.db"], "fixture starts checkpointed with zero sidecars");
+
+  // 10a. status --json on writable 0755 WAL dir leaves zero sidecars
+  const stRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--data-dir", dir, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(stRes.status, 0, stRes.stderr);
+  assert.equal(JSON.parse(stRes.stdout).eligibleCount, 1);
+  assert.deepEqual(fs.readdirSync(dir).sort(), beforeFiles, "status on writable WAL dir must create zero -wal/-shm/.access files");
+
+  // 10b. send-pending --dry-run --json on writable 0755 WAL dir leaves zero sidecars
+  const dryRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--data-dir", dir, "--dry-run", "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(dryRes.status, 0, dryRes.stderr);
+  assert.equal(JSON.parse(dryRes.stdout).wouldSendCount, 1);
+  assert.deepEqual(fs.readdirSync(dir).sort(), beforeFiles, "send-pending --dry-run on writable WAL dir must create zero -wal/-shm/.access files");
+
+  // 10c. Uncheckpointed WAL frame is visible to staged status --json without mutating source dir
+  const liveWriter = new DatabaseSync(bojinPath);
+  t.after(() => { try { liveWriter.close(); } catch {} });
+  liveWriter.exec("PRAGMA wal_autocheckpoint = 0;");
+  liveWriter.prepare(
+    "INSERT INTO docs (path, uid, parent, data, updated) VALUES (?, ?, ?, ?, ?)"
+  ).run(
+    "data/users/u_wal_1/app/days/2026-11-25",
+    "u_wal_1",
+    "data/users/u_wal_1/app/days",
+    JSON.stringify({ checkin: { weight: 71.0 } }),
+    "2026-11-25T15:00:00.000Z"
+  );
+  assert.equal(fs.existsSync(`${bojinPath}-wal`), true, "uncheckpointed check-in should live in bojin.db-wal");
+
+  const walStRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--data-dir", dir, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(walStRes.status, 0, walStRes.stderr);
+  const walStJson = JSON.parse(walStRes.stdout);
+  assert.equal(walStJson.eligibleCount, 0, "uncheckpointed WAL check-in must be visible to status");
+  assert.equal(walStJson.skippedRecentlyActiveCount, 1);
+  assert.equal(fs.existsSync(path.join(dir, ".access")), false, "status must still create no .access");
+});
+
+test("11. Round 2 P1 regression: live send-pending opens auth.sqlite directly (fails closed without copy/immutable fallback and sees live WAL commits mid-batch)", async t => {
+  // 11a. Fail-closed: openLiveAuthSqlite MUST throw on a WAL DB in a 0555 directory (never falling back to copy/immutable)
+  const roDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-live-failclosed-"));
+  t.after(() => {
+    try { fs.chmodSync(roDir, 0o755); } catch {}
+    try {
+      for (const f of fs.readdirSync(roDir)) {
+        try { fs.chmodSync(path.join(roDir, f), 0o644); } catch {}
+      }
+    } catch {}
+    fs.rmSync(roDir, { recursive: true, force: true });
+  });
+  const roAuthPath = path.join(roDir, "auth.sqlite");
+  const initAuth = new DatabaseSync(roAuthPath);
+  initAuth.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_fc', 'FC', 'fc@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+  `);
+  initAuth.close();
+  fs.chmodSync(roAuthPath, 0o444);
+  fs.chmodSync(roDir, 0o555);
+
+  assert.throws(
+    () => openLiveAuthSqlite(roAuthPath),
+    /readonly|unable to open|permission|access/i,
+    "openLiveAuthSqlite must fail closed without falling back to copy or immutable URI"
+  );
+
+  // 11b. Live WAL visibility across external writer connection during a multi-recipient batch
+  const liveDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-live-wal-"));
+  t.after(() => fs.rmSync(liveDir, { recursive: true, force: true }));
+  const liveAuthPath = path.join(liveDir, "auth.sqlite");
+  const liveBojinPath = path.join(liveDir, "bojin.db");
+
+  const externalAuthWriter = new DatabaseSync(liveAuthPath);
+  t.after(() => { try { externalAuthWriter.close(); } catch {} });
+  externalAuthWriter.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+    INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES
+      ('u_live_1', 'Live1', 'live1@gmail.com', 1, '2026-11-19T00:00:00.000Z'),
+      ('u_live_2', 'Live2', 'live2@gmail.com', 1, '2026-11-19T01:00:00.000Z');
+  `);
+
+  const liveBojinDb = new DatabaseSync(liveBojinPath);
+  t.after(() => { try { liveBojinDb.close(); } catch {} });
+  liveBojinDb.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+  `);
+
+  const liveAuthReader = openLiveAuthSqlite(liveAuthPath);
+  t.after(() => { try { liveAuthReader.close(); } catch {} });
+
+  const emailed = [];
+  const res = await sendPendingRetentionNudges({
+    bojinDb: liveBojinDb,
+    authDb: liveAuthReader,
+    now: () => Date.parse("2026-11-25T16:00:00.000Z"),
+    mailer: {
+      async sendRetentionNudgeEmail(msg) {
+        emailed.push(msg.to);
+        if (msg.to === "live1@gmail.com") {
+          // Concurrent external SQLite connection un-verifies u_live_2 while u_live_1 is sending
+          externalAuthWriter.prepare("UPDATE user SET emailVerified = 0 WHERE id = ?").run("u_live_2");
+        }
+      }
+    }
+  });
+
+  assert.equal(res.ok, true);
+  assert.deepEqual(emailed, ["live1@gmail.com"]);
+  assert.equal(res.sentCount, 1);
+  assert.deepEqual(res.sentUserIds, ["u_live_1"]);
+  assert.equal(res.skippedBecameIneligibleCount, 1);
+  assert.deepEqual(res.skippedBecameIneligibleUserIds, ["u_live_2"]);
+  const rows = liveBojinDb.prepare("SELECT user_id, status FROM retention_nudges ORDER BY user_id").all();
+  assert.deepEqual(rows.map(r => ({ user_id: r.user_id, status: r.status })), [{ user_id: "u_live_1", status: "sent" }]);
 });

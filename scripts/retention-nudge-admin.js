@@ -5,7 +5,6 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
 const { DatabaseSync } = require("node:sqlite");
 const { createMailer } = require("../lib/mail");
 const { loadEnvFile } = require("../lib/invite-requests");
@@ -189,47 +188,50 @@ function verifySnapshotManifestIfPresent(dirPath) {
   }
 }
 
-function openReadOnlySqlite(dbPath, tempDirs) {
-  let db = null;
+// Live mutating send-pending MUST open live auth.sqlite directly so concurrent commits
+// (e.g. emailVerified=0 or user deletion mid-batch) remain immediately visible at claim time.
+// Never fall back to a temp copy or immutable=1 URI on the live send path.
+function openLiveAuthSqlite(authDbPath) {
+  const db = new DatabaseSync(authDbPath, { readOnly: true });
   try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
     db.exec("PRAGMA busy_timeout = 5000");
     db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
     return db;
   } catch (err) {
-    if (db) {
-      try { db.close(); } catch {}
-      db = null;
-    }
-    const msg = String(err?.message || "");
-    const mayBeWalInReadOnlyDir = /readonly|unable to open|permission|access/i.test(msg);
-    if (!mayBeWalInReadOnlyDir) throw err;
+    try { db.close(); } catch {}
+    throw err;
+  }
+}
 
-    const walPath = `${dbPath}-wal`;
-    if (!fs.existsSync(walPath)) {
-      const uri = `${pathToFileURL(dbPath).href}?immutable=1`;
-      const immDb = new DatabaseSync(uri, { readOnly: true });
-      try {
-        immDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
-        return immDb;
-      } catch (immErr) {
-        try { immDb.close(); } catch {}
-        throw immErr;
-      }
-    }
+// Strictly zero-write reader for status and send-pending --dry-run ONLY.
+// Always stages <db> (and <db>-wal if present) into a private 0700 temp directory
+// so SQLite never creates -wal, -shm, or .access files in the source directory,
+// whether the source directory is writable (0755) or read-only (0555).
+function openStagedReadOnlySqlite(dbPath, tempDirs) {
+  const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "bojin-ro-"));
+  tempDirs.push(stageDir);
+  fs.chmodSync(stageDir, 0o700);
 
-    // Read-only directory containing an uncheckpointed WAL sidecar: stage a private temp copy without writing to source dir.
-    const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-nudge-ro-"));
-    fs.chmodSync(stageDir, 0o700);
-    tempDirs.push(stageDir);
-    const baseName = path.basename(dbPath);
-    const stagedPath = path.join(stageDir, baseName);
-    fs.copyFileSync(dbPath, stagedPath);
-    fs.copyFileSync(walPath, `${stagedPath}-wal`);
-    const stagedDb = new DatabaseSync(stagedPath, { readOnly: true });
-    stagedDb.exec("PRAGMA busy_timeout = 5000");
-    stagedDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
-    return stagedDb;
+  const baseName = path.basename(dbPath);
+  const stagedPath = path.join(stageDir, baseName);
+  fs.copyFileSync(dbPath, stagedPath);
+  fs.chmodSync(stagedPath, 0o600);
+
+  const walPath = `${dbPath}-wal`;
+  if (fs.existsSync(walPath)) {
+    const stagedWalPath = `${stagedPath}-wal`;
+    fs.copyFileSync(walPath, stagedWalPath);
+    fs.chmodSync(stagedWalPath, 0o600);
+  }
+
+  const db = new DatabaseSync(stagedPath, { readOnly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    return db;
+  } catch (err) {
+    try { db.close(); } catch {}
+    throw err;
   }
 }
 
@@ -327,18 +329,19 @@ async function main() {
   let authDb = null;
   try {
     if (isMutating) {
+      // Open live auth.sqlite directly first (fail closed if unreadable as a live WAL reader).
+      if (fs.existsSync(authDbPath)) {
+        authDb = openLiveAuthSqlite(authDbPath);
+      }
       bojinDb = new DatabaseSync(bojinDbPath);
       bojinDb.exec("PRAGMA busy_timeout = 5000");
-      if (fs.existsSync(authDbPath)) {
-        authDb = openReadOnlySqlite(authDbPath, tempDirs);
-      }
     } else {
-      // Strictly read-only path for status and send-pending --dry-run: zero writes to targetDir.
+      // Strictly zero-write staged read-only path for status and send-pending --dry-run.
       if (fs.existsSync(bojinDbPath)) {
-        bojinDb = openReadOnlySqlite(bojinDbPath, tempDirs);
+        bojinDb = openStagedReadOnlySqlite(bojinDbPath, tempDirs);
       }
       if (fs.existsSync(authDbPath)) {
-        authDb = openReadOnlySqlite(authDbPath, tempDirs);
+        authDb = openStagedReadOnlySqlite(authDbPath, tempDirs);
       }
     }
 
@@ -396,4 +399,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, formatStatusText, formatSendText };
+module.exports = {
+  parseArgs,
+  formatStatusText,
+  formatSendText,
+  openLiveAuthSqlite,
+  openStagedReadOnlySqlite
+};
