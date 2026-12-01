@@ -2500,6 +2500,15 @@ function resolveExForProfile(ex, p){
 }
 // 加练：任何一练（推/拉/腿）都能在后面追加动作，存在 day.extra.ex；保存训练时并入 workout.plan（带 extra:true）
 const extraEx = day => (day.extra?.ex || []).map(e => ({name:e.name || "未命名动作", sets:+e.sets || 3, lo:e.lo === "" ? "" : (+e.lo || ""), hi:e.hi === "" ? "" : (+e.hi || ""), rest:"1–2 分钟", inc:0, orig:e.name || "未命名动作", why:"加练", extra:true}));
+function resolveDayExEdit(day, orig, p = S.profile){
+  const de = (day?.exEdits || {})[orig];
+  if (!de) return null;
+  if (de.fromLong) {
+    const pe = (p?.exEdits || {})[orig];
+    if (!pe || pe.name !== de.name || pe.sets !== de.sets || pe.lo !== de.lo || pe.hi !== de.hi) return null;
+  }
+  return de;
+}
 function planFor(date){
   const p = S.profile, day = S.days[date] || {};
   const dow = parseD(date).getDay();
@@ -2515,8 +2524,16 @@ function planFor(date){
     return {key, isTrainDay, deload:false, slot, ex:cex, title:"自选训练", custom:true};
   }
   if (!PROGRAM[key]) return {key:null, isTrainDay, deload, slot};
-  const dayEd = day.exEdits || {};
-  const ex = PROGRAM[key].ex.map(resolveEx).map(e => dayEd[e.orig] ? {...e, ...dayEd[e.orig], why:"只今天替换"} : e).map(e => deload ? {...e, sets:Math.ceil(e.sets/2)} : e).concat(extraEx(day));
+  const ex = PROGRAM[key].ex
+    .map(resolveEx)
+    .map(e => deload ? {...e, sets:Math.ceil(e.sets/2)} : e)
+    .map(e => {
+      const de = resolveDayExEdit(day, e.orig, p);
+      if (!de) return e;
+      const {fromLong: _fl, ...rest} = de;
+      return {...e, ...rest, why:rest.why || "只今天替换"};
+    })
+    .concat(extraEx(day));
   return {key, isTrainDay, deload, slot, ex, title:PROGRAM[key].title};
 }
 // 已完成的训练永远按当时保存的动作显示，改计划不会改写历史
@@ -3588,10 +3605,29 @@ function editor(e){
     <p class="small muted">${esc(ed.rec ? t("ed.recHint") : t("ed.planHint"))}</p>
   </div>`;
 }
+function syncEditorInputsFromDom(){
+  const ed = S.ed;
+  if (!ed) return null;
+  for (const [id, key] of [["#ed-name","name"],["#ed-sets","sets"],["#ed-lo","lo"],["#ed-hi","hi"],["#ed-why","why"]]) {
+    const el = $(id);
+    if (!el || el.value === undefined) continue;
+    if (key === "sets" && String(el.value) !== String(ed.sets ?? "")) ed.setsTouched = true;
+    ed[key] = el.value;
+  }
+  return ed;
+}
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const longTerm = !!(S.profile.exEdits || {})[e.orig];
-  S.ed = {date:S.date, i, orig:e.orig, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi, why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved};
+  const hasActiveDayEd = !!resolveDayExEdit(S.days[S.date], e.orig, S.profile);
+  const progEx = !plan.saved && !plan.custom ? (PROGRAM[plan.key]?.ex || []).find(x => x.name === e.orig) : null;
+  const baseEx = progEx ? resolveEx(progEx) : null;
+  const deloadHalved = !!(plan.deload && !plan.saved && !hasActiveDayEd && baseEx && baseEx.sets !== e.sets);
+  S.ed = {
+    date:S.date, i, orig:e.orig, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
+    why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
+    origSets:e.sets, baseSets:baseEx ? baseEx.sets : e.sets, deloadHalved, setsTouched:false
+  };
 }
 function buildSuggestPrompt(ed = S.ed, p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i], lang = getLang()){
   const others = plan.ex.filter((_,k)=>k!==ed.i);
@@ -3620,7 +3656,9 @@ Reply ONLY with a JSON array: [{"name":"Exercise Name","sets":3,"lo":8,"hi":12,"
 只回复一个 JSON 数组：[{"name":"动作名","sets":3,"lo":8,"hi":12,"why":"一句话理由"}]`;
 }
 async function aiSuggest(){
-  const ed = S.ed, p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i];
+  const ed = syncEditorInputsFromDom();
+  if (!ed) return;
+  const p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i];
   ed.aiBusy = true; ed.aiErr = null; render();
   const prompt = buildSuggestPrompt(ed, p, plan, e);
   try {
@@ -3632,25 +3670,38 @@ async function aiSuggest(){
   ed.aiBusy = false; render();
 }
 async function saveEdit(reset){
-  const ed = S.ed;
+  const ed = syncEditorInputsFromDom();
+  if (!ed) return;
   if (ed.rec && !reset) return saveRecordEdit();
   const name = canonExName(ed.name), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
   if (!reset && (!name || !(sets >= 1 && sets <= 8) || !(lo >= 1) || !(hi >= lo))) { toast(t("ed.errInvalid")); return; }
   const meta = exMeta(name);
   const val = {name, sets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
   const today = todayStr(), hadLong = !!(S.profile.exEdits || {})[ed.orig];
+  const deloadOnDate = !!isDeload(ed.date);
+  const keepBaseSets = !reset && ed.scope === "always" && deloadOnDate && ed.deloadHalved && !ed.setsTouched && sets === Math.round(+ed.origSets);
+  const longVal = keepBaseSets ? {...val, sets: ed.baseSets} : val;
+  const keepTodayOverride = !reset && ed.scope === "always" && deloadOnDate && !keepBaseSets;
   S.ed = null;
   try {
-    await updateDay(ed.date, day => { day.exEdits = {...(day.exEdits || {})}; if (reset || ed.scope === "always") delete day.exEdits[ed.orig]; else day.exEdits[ed.orig] = clone(val); });
+    if (!reset && ed.scope === "always") {
+      await updateProfile(p => { p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(longVal)}; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${longVal.sets}×${lo}–${hi}`}); });
+    }
+    await updateDay(ed.date, day => {
+      day.exEdits = {...(day.exEdits || {})};
+      if (reset || (ed.scope === "always" && !keepTodayOverride)) delete day.exEdits[ed.orig];
+      else day.exEdits[ed.orig] = keepTodayOverride ? {...clone(val), why:"你设定的长期调整", fromLong:true} : clone(val);
+      if (!Object.keys(day.exEdits).length) delete day.exEdits;
+    });
     if (reset && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
-    if (!reset && ed.scope === "always") await updateProfile(p => { p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(val)}; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${sets}×${lo}–${hi}`}); });
     toast(reset ? t("toast.resetDefault") : ed.scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
   } catch {}
 }
 
 // 改已保存的训练记录里的某个动作：只改名字和计划快照，填过的组一个不删
 async function saveRecordEdit(){
-  const ed = S.ed;
+  const ed = syncEditorInputsFromDom();
+  if (!ed) return;
   const name = canonExName(ed.name), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
   if (!name || !(sets >= 1 && sets <= 8) || !(lo >= 1) || !(hi >= lo)) { toast(t("ed.errInvalidRec")); return; }
   const meta = exMeta(name), date = ed.date, i = ed.i, today = todayStr();
@@ -3665,10 +3716,11 @@ async function saveRecordEdit(){
       pl[i] = {...pl[i], name, sets, lo, hi, inc: meta?.inc ?? pl[i].inc, rest: meta?.rest || pl[i].rest, orig, why:"记录后手动改过"};
       w.plan = pl;
       const ex = w.exercises[i]; ex.name = name;
+      ex.sets = Array.isArray(ex.sets) ? ex.sets : [];
       while (ex.sets.length < sets) ex.sets.push({w:"", r:""});
-      if (ex.sets.length > sets && ex.sets.slice(sets).every(x => x.w === "" && x.r === "")) ex.sets.length = sets;
+      if (ex.sets.length > sets && ex.sets.slice(sets).every(x => (x.w ?? "") === "" && (x.r ?? "") === "")) ex.sets.length = sets;
       saved = clone(w);
-    });
+    }, {quiet:true});
     if (saved) backupWorkout(date, saved);
     Object.keys(S.drafts).filter(k => k.startsWith(date)).forEach(k => delete S.drafts[k]); persistDrafts();
     if (ed.scope === "always" && orig) await updateProfile(p => { p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}}; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${sets}×${lo}–${hi}`}); });
@@ -5032,7 +5084,8 @@ async function applyAction(payload){
           const cur = prevDayEdit ? {...(base || {}), ...prevDayEdit} : base;
           const name = canonExName(a.to || cur?.name || a.from);
           const meta = exMeta(name);
-          const sets = a.hasNums ? a.sets : (cur?.sets ?? meta?.sets ?? 3);
+          const rawSets = cur?.sets ?? meta?.sets ?? 3;
+          const sets = a.hasNums ? a.sets : (!prevDayEdit && isDeload(dayDate) ? Math.ceil(rawSets / 2) : rawSets);
           const lo = a.hasNums ? a.lo : (cur?.lo ?? meta?.lo ?? 8);
           const hi = a.hasNums ? a.hi : (cur?.hi ?? meta?.hi ?? 12);
           const val = {
@@ -5133,7 +5186,7 @@ async function applyAction(payload){
     else if (a.kind === "stage") toast(t("toast.adoptedStage", {stage:stageLabel(a.stage)}));
     else {
       const todaySaved = !!S.days[today]?.workout?.done;
-      const todayHasEx = !todaySaved && S.profile && (planFor(today).ex || []).some(e => !e.extra && e.orig === a.from && !(S.days[today]?.exEdits || {})[a.from]);
+      const todayHasEx = !todaySaved && S.profile && (planFor(today).ex || []).some(e => !e.extra && e.orig === a.from && !(S.days[today]?.exEdits?.[a.from] && !S.days[today].exEdits[a.from].fromLong));
       toast(todayHasEx ? t("toast.adoptedLongToday") : t("toast.adoptedLongNext"));
     }
   } catch (e) { saveErr(e); }
@@ -6201,10 +6254,34 @@ document.addEventListener("click", async ev => {
     }
     case "ed-open": openEditor(+v); render(); focusEl($("#ed-name")); break;
     case "ed-cancel": { const i = S.ed?.i; S.ed = null; render(); if (i != null) focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); break; }
-    case "ed-pick": { const m = exMeta(v); Object.assign(S.ed, {name:exName(v)}, m ? {sets:m.sets ?? S.ed.sets, lo:m.lo, hi:m.hi} : {}); render(); break; }
+    case "ed-pick": {
+      syncEditorInputsFromDom();
+      if (!S.ed) break;
+      const m = exMeta(v);
+      const next = {name:exName(v)};
+      if (m) {
+        if (!S.ed.setsTouched && m.sets != null) {
+          next.sets = m.sets;
+          if (Math.round(+m.sets) !== Math.round(+S.ed.origSets)) S.ed.setsTouched = true;
+        }
+        next.lo = m.lo;
+        next.hi = m.hi;
+      }
+      Object.assign(S.ed, next);
+      render();
+      break;
+    }
     case "ed-ai": aiSuggest(); break;
-    case "ed-ai-pick": { const a = S.ed.ai[+v]; Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi}); render(); break; }
-    case "ed-scope": S.ed.scope = v; render(); break;
+    case "ed-ai-pick": {
+      syncEditorInputsFromDom();
+      if (!S.ed) break;
+      const a = S.ed.ai?.[+v];
+      if (!a) break;
+      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true});
+      render();
+      break;
+    }
+    case "ed-scope": { syncEditorInputsFromDom(); if (!S.ed) break; S.ed.scope = v; render(); break; }
     case "ed-save": await saveEdit(false); break;
     case "ed-reset": await saveEdit(true); break;
     case "del-exedit": await revertSingleExEdit(v); break;
@@ -6389,7 +6466,7 @@ function syncDraft(date, key){
 }
 document.addEventListener("input", ev => {
   const el = ev.target;
-  if (el.dataset.ed && S.ed) { S.ed[el.dataset.ed] = el.value; return; }
+  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === "sets") S.ed.setsTouched = true; return; }
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
@@ -6421,6 +6498,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", async ev => {
   const el = ev.target;
+  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === "sets") S.ed.setsTouched = true; return; }
   if (el.id === "lift-sel") { S.liftSel = el.value; lsSet("bj-lift", el.value); render(); return; }
   if (el.id === "cg-terms" || el.id === "cg-sensitive") {
     S.consentDraft = { terms: !!$("#cg-terms")?.checked, sensitive: !!$("#cg-sensitive")?.checked };
