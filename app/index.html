@@ -2500,7 +2500,9 @@ function resolveExForProfile(ex, p){
 }
 // 加练：任何一练（推/拉/腿）都能在后面追加动作，存在 day.extra.ex；保存训练时并入 workout.plan（带 extra:true）
 const extraEx = day => (day.extra?.ex || []).map(e => ({name:e.name || "未命名动作", sets:+e.sets || 3, lo:e.lo === "" ? "" : (+e.lo || ""), hi:e.hi === "" ? "" : (+e.hi || ""), rest:"1–2 分钟", inc:0, orig:e.name || "未命名动作", why:"加练", extra:true}));
-function baseSlotSets(orig, p = S.profile, key = null){
+function fullBaselineSetsForSlot(orig, p = S.profile, key = null){
+  const pe = (p?.exEdits || {})[orig];
+  if (pe && pe.sets != null) return pe.sets;
   const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
   const progEx = list.find(x => x.name === orig);
   return progEx ? resolveExForProfile(progEx, p).sets : null;
@@ -2510,7 +2512,8 @@ function resolveDayExEdit(day, orig, p = S.profile){
   if (!de) return null;
   if (de.fromLong) {
     const pe = (p?.exEdits || {})[orig];
-    if (!pe || pe.name !== de.name || pe.sets !== de.sets || pe.lo !== de.lo || pe.hi !== de.hi) return null;
+    const ref = typeof de.fromLong === "object" ? de.fromLong : de;
+    if (!pe || pe.name !== ref.name || pe.sets !== ref.sets || pe.lo !== ref.lo || pe.hi !== ref.hi) return null;
   }
   return de;
 }
@@ -3629,15 +3632,10 @@ function syncEditorInputsFromDom(){
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const longTerm = !!(S.profile.exEdits || {})[e.orig];
-  const activeDayEd = resolveDayExEdit(S.days[S.date], e.orig, S.profile);
-  const hasExactDayEd = !!(activeDayEd && activeDayEd.exactSets);
-  const fullBaseSets = !plan.custom ? baseSlotSets(e.orig, S.profile, plan.key) : null;
-  const deloadHalved = !!(plan.deload && !plan.saved && !hasExactDayEd && fullBaseSets != null && fullBaseSets !== e.sets);
   S.ed = {
-    date:S.date, i, orig:e.orig, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
+    date:S.date, i, orig:e.orig, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
     why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
-    origSets:e.sets, baseSets:fullBaseSets ?? e.sets, deloadHalved, wasDeload:!!plan.deload,
-    hasActiveDayEd:!!activeDayEd, setsTouched:false, loTouched:false, hiTouched:false
+    setsTouched:false, loTouched:false, hiTouched:false
   };
 }
 function buildSuggestPrompt(ed = S.ed, p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i], lang = getLang()){
@@ -3690,21 +3688,45 @@ async function saveEdit(reset){
   const val = {name, sets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
   const today = todayStr(), hadLong = !!(S.profile.exEdits || {})[ed.orig];
   const deloadOnDate = !!isDeload(ed.date);
-  const keepBaseSets = !reset && ed.scope === "always" && deloadOnDate && ed.deloadHalved && !ed.setsTouched && sets === Math.round(+ed.origSets);
-  const longVal = keepBaseSets ? {...val, sets: ed.baseSets} : val;
-  const keepTodayOverride = !reset && ed.scope === "always" && deloadOnDate && !keepBaseSets;
   const exactToday = deloadOnDate || ed.setsTouched;
+  const prevActiveDay = !reset && ed.scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile) : null;
   S.ed = null;
   try {
+    let savedLong = null;
     if (!reset && ed.scope === "always") {
-      await updateProfile(p => { p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(longVal)}; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${longVal.sets}×${lo}–${hi}`}); });
+      await updateProfile(p => {
+        const longSets = !ed.setsTouched
+          ? (fullBaselineSetsForSlot(ed.orig, p, ed.planKey) ?? sets)
+          : sets;
+        savedLong = {...val, sets: longSets};
+        p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
+        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${longSets}×${lo}–${hi}`});
+      });
     }
+    const longRef = savedLong ? {name:savedLong.name, sets:savedLong.sets, lo:savedLong.lo, hi:savedLong.hi} : null;
+    const keepDayOverride = !reset && ed.scope === "always" && (
+      (ed.setsTouched && deloadOnDate)
+      || (!ed.setsTouched && prevActiveDay && (prevActiveDay.exactSets || prevActiveDay.sets !== savedLong?.sets))
+    );
     await updateDay(ed.date, day => {
       day.exEdits = {...(day.exEdits || {})};
-      if (reset || (ed.scope === "always" && !keepTodayOverride)) delete day.exEdits[ed.orig];
-      else day.exEdits[ed.orig] = keepTodayOverride
-        ? {...clone(val), why:"你设定的长期调整", fromLong:true, exactSets:true}
-        : {...clone(val), ...(exactToday ? {exactSets:true} : {})};
+      if (reset || (ed.scope === "always" && !keepDayOverride)) {
+        delete day.exEdits[ed.orig];
+      } else if (keepDayOverride) {
+        if (ed.setsTouched) {
+          day.exEdits[ed.orig] = {...clone(val), why:"你设定的长期调整", fromLong:clone(longRef), exactSets:true};
+        } else {
+          day.exEdits[ed.orig] = {
+            ...clone(val),
+            sets: prevActiveDay.sets,
+            ...(prevActiveDay.exactSets ? {exactSets:true} : {}),
+            why: prevActiveDay.why || "只今天替换",
+            fromLong: clone(longRef)
+          };
+        }
+      } else {
+        day.exEdits[ed.orig] = {...clone(val), ...(exactToday ? {exactSets:true} : {})};
+      }
       if (!Object.keys(day.exEdits).length) delete day.exEdits;
     });
     if (reset && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
@@ -3722,7 +3744,6 @@ async function saveRecordEdit(){
   const curW = S.days[date]?.workout || {};
   const base = savedPlan(curW)[i] || {};
   const orig = base.orig || ed.orig;
-  const isDeloadRec = !!(curW.deload || ed.wasDeload);
   S.ed = null;
   let saved = null;
   try {
@@ -3741,8 +3762,8 @@ async function saveRecordEdit(){
     Object.keys(S.drafts).filter(k => k.startsWith(date)).forEach(k => delete S.drafts[k]); persistDrafts();
     if (ed.scope === "always" && orig) {
       await updateProfile(p => {
-        const longSets = !ed.setsTouched && isDeloadRec
-          ? ((p.exEdits || {})[orig]?.sets ?? baseSlotSets(orig, p, saved?.key || curW.key) ?? meta?.sets ?? sets)
+        const longSets = !ed.setsTouched
+          ? (fullBaselineSetsForSlot(orig, p, saved?.key || curW.key) ?? sets)
           : sets;
         p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
         (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${longSets}×${lo}–${hi}`});
@@ -6288,20 +6309,6 @@ document.addEventListener("click", async ev => {
       const m = exMeta(v);
       const next = {name:exName(v)};
       if (m) {
-        if (!S.ed.setsTouched) {
-          const longSets = (S.profile.exEdits || {})[S.ed.orig]?.sets;
-          if (S.ed.wasDeload || isDeload(S.ed.date)) {
-            if (S.ed.deloadHalved) {
-              const fullBase = longSets ?? m.sets ?? S.ed.baseSets;
-              if (fullBase != null) {
-                next.sets = Math.max(1, Math.ceil(fullBase / 2));
-                if (!longSets && m.sets != null) { next.baseSets = m.sets; next.origSets = next.sets; }
-              }
-            }
-          } else if (!longSets && !S.ed.hasActiveDayEd && m.sets != null) {
-            next.sets = m.sets;
-          }
-        }
         if (!S.ed.loTouched && m.lo != null) next.lo = m.lo;
         if (!S.ed.hiTouched && m.hi != null) next.hi = m.hi;
       }

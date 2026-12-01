@@ -445,7 +445,7 @@ test('Codex P1 #1: today-only name swap after superseded fromLong edit uses acti
   await app.click('ed-save');
   assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
   const rawSuperseded = JSON.parse(JSON.stringify(app.docs.get('days/' + date).exEdits[OHP_ORIG]));
-  assert.equal(rawSuperseded.fromLong, true);
+  assert.deepEqual(rawSuperseded.fromLong, { name: SEATED_DB_OHP, sets: 4, lo: 4, hi: 6 });
   assert.equal(rawSuperseded.sets, 4);
 
   // 2. Adopt long-term AI prescription of 6 sets -> fromLong record becomes inactive; deload card now shows ceil(6/2) = 3 sets
@@ -618,6 +618,155 @@ test('Codex P2 #4: legacy day.exEdits without exactSets still halves on deload d
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
   assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 8–12' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
+});
+
+test('Codex Round 2 P1 (deload day): name-only 以后都改 after 只改今天 keeps 6-set long-term baseline and keeps 4-set day override scoped to today', async () => {
+  const date = '2026-12-01';
+  const normalFuture = '2026-12-10';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      deloadFrom: '2026-11-30',
+      injuries: ['lowback'],
+      exEdits: { [OHP_ORIG]: { name: SEATED_DB_OHP, sets: 6, lo: 4, hi: 6, inc: 2.5, rest: '3 分钟' } }
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      [normalFuture]: { date: normalFuture, override: 'push', meals: [] }
+    }
+  });
+
+  // Deload halves 6 -> 3 initially
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+
+  // 1. Save 4 sets with 只改今天
+  await app.click('ed-open', '2');
+  app.input('#ed-sets', '4');
+  await app.click('ed-scope', 'once');
+  await app.click('ed-save');
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 6);
+
+  // 2. Reopen editor (displays 4 sets), pick 地雷架单臂推举 chip, switch to 以后都改, save WITHOUT touching #ed-sets
+  await app.click('ed-open', '2');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '4');
+  await app.click('ed-pick', '地雷架单臂推举');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '4');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+
+  // Normal weeks STILL prescribe 6 sets of 地雷架单臂推举 (NOT overwritten with 4!)
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].name, '地雷架单臂推举');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 6);
+  const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
+  assert.equal(futureEx.name, '地雷架单臂推举');
+  assert.equal(futureEx.sets, 6);
+
+  // Today keeps its day-scoped 4 sets of 地雷架单臂推举
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
+
+  // Reloading preserves both today's 4 sets and normal future's 6 sets
+  await app.reload(date);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2].sets`, app.ctx), 6);
+
+  // Reverting long-term edit in 我的 tab supersedes the fromLong companion cleanly -> today returns to deload default 2
+  await app.click('del-exedit', OHP_ORIG);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+});
+
+test('Codex Round 2 P1 (normal day): name-only 以后都改 after 只改今天 preserves 6-set long-term baseline while keeping 4-set override on today', async () => {
+  const date = '2026-12-01';
+  const normalFuture = '2026-12-10';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      injuries: ['lowback'],
+      exEdits: { [OHP_ORIG]: { name: SEATED_DB_OHP, sets: 6, lo: 4, hi: 6, inc: 2.5, rest: '3 分钟' } }
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      [normalFuture]: { date: normalFuture, override: 'push', meals: [] }
+    }
+  });
+
+  assert.equal(vm.runInContext(`isDeload(${JSON.stringify(date)})`, app.ctx), false);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '6 × 4–6' });
+
+  // Save 4 sets with 只改今天
+  await app.click('ed-open', '2');
+  app.input('#ed-sets', '4');
+  await app.click('ed-scope', 'once');
+  await app.click('ed-save');
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+
+  // Reopen editor (4 sets), pick 地雷架单臂推举, save 以后都改 without touching sets
+  await app.click('ed-open', '2');
+  await app.click('ed-pick', '地雷架单臂推举');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+
+  // Today keeps 4 sets; future weeks keep 6 sets
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 6);
+  const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
+  assert.equal(futureEx.name, '地雷架单臂推举');
+  assert.equal(futureEx.sets, 6);
+});
+
+test('Codex Round 2 P1 (PROGRAM slot vs chip catalog): ed-pick without touching sets preserves base PROGRAM slot sets on both deload and normal days', async () => {
+  const date = '2026-12-01';
+  const normalFuture = '2026-12-10';
+  const app = createApp({
+    today: date,
+    profileOverrides: { deloadFrom: '2026-11-30', injuries: ['lowback'], exEdits: {} },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      [normalFuture]: { date: normalFuture, override: 'push', meals: [] }
+    }
+  });
+
+  // Simulate a base PROGRAM slot whose full-volume sets (4) differs from a picked chip's catalog sets (3, e.g. from another slot/variation)
+  vm.runInContext(`
+    PROGRAM.push.ex[2].sets = 4;
+    // Give 地雷架单臂推举 an explicit 3-set catalog meta via legs[2] (which stays sets:3) while push[2] is 4 sets
+    PROGRAM.push.ex[2].subs.shoulder = { name: "地雷架单臂推举", sets: 3, lo: 4, hi: 6 };
+    render();
+  `, app.ctx);
+
+  // Deload halves base 4 -> 2; verify exMeta("地雷架单臂推举").sets === 3 !== base 4
+  assert.equal(vm.runInContext('exMeta("地雷架单臂推举").sets', app.ctx), 3);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+
+  // Open editor, pick 地雷架单臂推举 (meta.sets=3), save 以后都改 WITHOUT touching #ed-sets
+  await app.click('ed-open', '2');
+  await app.click('ed-pick', '地雷架单臂推举');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '2');
+  assert.equal(vm.runInContext('S.ed.setsTouched', app.ctx), false);
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+
+  // Base PROGRAM slot's 4 sets is preserved in p.exEdits (NOT replaced with chip's catalog 3 sets!)
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].name, '地雷架单臂推举');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2 × 4–6' });
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2].sets`, app.ctx), 4);
+
+  // Same check on normal day with no p.exEdits: picking 3-set chip preserves 4-set PROGRAM slot
+  vm.runInContext(`S.profile.exEdits = {}; S.profile.deloadFrom = null; S.days[${JSON.stringify(date)}].exEdits = {}; render();`, app.ctx);
+  app.docs.set('app/profile', vm.runInContext('clone(S.profile)', app.ctx));
+  app.docs.set('days/' + date, vm.runInContext(`clone(S.days[${JSON.stringify(date)}])`, app.ctx));
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+
+  await app.click('ed-open', '2');
+  await app.click('ed-pick', '地雷架单臂推举');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '4');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
 });
 
 function resolvePlaywright() {
