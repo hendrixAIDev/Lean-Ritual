@@ -107,14 +107,14 @@ test("1. Eligibility filtering: never_logged, lapsed, too-new, recently-active, 
   fx.addProfile("u_never1", { lang: "zh", weight: 72 });
   fx.addDay("u_never1", "2026-11-24", { checkin: {}, meals: [{}], workout: { done: false }, cardio: [{}] });
 
-  // Eligible #2: lapsed via checkin (last logged 2026-11-22 -> 3 calendar days before 2026-11-25)
+  // Eligible #2: lapsed via checkin (last logged 2026-11-22T10:00:00Z -> >72h and 3 calendar days before 2026-11-25T16:00:00Z)
   fx.addUser({ id: "u_lapsed_ck", name: "Alice", email: "alice@gmail.com", createdAt: "2026-11-19T10:00:00.000Z" });
   fx.addProfile("u_lapsed_ck", { lang: "en", weight: 65 });
-  fx.addDay("u_lapsed_ck", "2026-11-22", { checkin: { weight: 64.8 }, meals: [] });
+  fx.addDay("u_lapsed_ck", "2026-11-22", { checkin: { weight: 64.8 }, meals: [] }, "2026-11-22T10:00:00.000Z");
 
-  // Eligible #3: lapsed via cardio (last logged 2026-11-21 -> 4 days ago)
+  // Eligible #3: lapsed via cardio (last logged 2026-11-21T10:00:00Z -> >4 days ago)
   fx.addUser({ id: "u_lapsed_cardio", name: "Bob", email: "bob@outlook.com", createdAt: "2026-11-18T08:00:00.000Z" });
-  fx.addDay("u_lapsed_cardio", "2026-11-21", { cardio: [{ type: "run", minutes: 25, intensity: "mod" }] });
+  fx.addDay("u_lapsed_cardio", "2026-11-21", { cardio: [{ type: "run", minutes: 25, intensity: "mod" }] }, "2026-11-21T10:00:00.000Z");
 
   // Skipped: too new (< 3 days old, even with no logs)
   fx.addUser({ id: "u_new", name: "Newbie", email: "newbie@gmail.com", createdAt: "2026-11-23T10:00:00.000Z" });
@@ -435,20 +435,26 @@ test("3. Retention nudge email templates (zh & en) include Reply-To, app URL, sa
   assert.ok(sentMessages[0].html.includes("https://leanritual.app/app/"));
 });
 
-test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-pending, status, and zero-PII stdout/stderr", t => {
+test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-pending (real clock), status, and zero-PII stdout/stderr", t => {
   const fx = createDatabases(t);
-  fx.addUser({ id: "u_cli_zh", name: "SecretZhName", email: "secret-zh@qq.com", createdAt: "2026-11-19T00:00:00.000Z" });
-  fx.addProfile("u_cli_zh", { lang: "zh" });
-  fx.addUser({ id: "u_cli_en", name: "SecretEnName", email: "secret-en@gmail.com", createdAt: "2026-11-19T02:00:00.000Z" });
-  fx.addProfile("u_cli_en", { lang: "en" });
-  fx.addDay("u_cli_en", "2026-11-21", { checkin: { weight: 71.2 } });
+  const nowMs = Date.now();
+  const sixDaysAgoIso = new Date(nowMs - 6 * 24 * 3600 * 1000).toISOString();
+  const fiveDaysAgoDate = new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const fiveDaysAgoIso = new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString();
+  const trialStartDate = new Date(nowMs - 10 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+  fx.addUser({ id: "u_cli_zh", name: "SecretZhName", email: "secret-zh@qq.com", createdAt: sixDaysAgoIso });
+  fx.addProfile("u_cli_zh", { lang: "zh" }, sixDaysAgoIso);
+  fx.addUser({ id: "u_cli_en", name: "SecretEnName", email: "secret-en@gmail.com", createdAt: new Date(nowMs - 6 * 24 * 3600 * 1000 + 60000).toISOString() });
+  fx.addProfile("u_cli_en", { lang: "en" }, sixDaysAgoIso);
+  fx.addDay("u_cli_en", fiveDaysAgoDate, { checkin: { weight: 71.2 } }, fiveDaysAgoIso);
   fx.addUser({
     id: "u_cli_phone",
     name: "SecretPhoneName",
     email: syntheticPhoneEmail("u_cli_phone"),
     emailVerified: 0,
     phoneNumber: "+8613911112222",
-    createdAt: "2026-11-19T03:00:00.000Z"
+    createdAt: new Date(nowMs - 6 * 24 * 3600 * 1000 + 120000).toISOString()
   });
 
   const envFilePath = path.join(fx.dir, "bojin.env");
@@ -460,7 +466,7 @@ test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-
       "MAIL_MODE=file",
       'MAIL_FROM="Lean Ritual <noreply@leanritual.app>"',
       `MAIL_REPLY_TO=${DEFAULT_REPLY_TO}`,
-      "TRIAL_START=2026-11-18"
+      `TRIAL_START=${trialStartDate}`
     ].join("\n") + "\n",
     { mode: 0o600 }
   );
@@ -480,37 +486,39 @@ test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-
     }
   };
 
-  // 4a. status --json
+  // 4a. status --json (zero .access created)
   const stRes = spawnSync(
     process.execPath,
-    [CLI_SCRIPT, "status", "--env-file", envFilePath, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    [CLI_SCRIPT, "status", "--env-file", envFilePath, "--json"],
     { encoding: "utf8" }
   );
   assert.equal(stRes.status, 0, stRes.stderr);
   assertNoPii(stRes, "status --json");
+  assert.equal(fs.existsSync(path.join(fx.dir, ".access")), false, "status must not create .access");
   const stJson = JSON.parse(stRes.stdout);
   assert.equal(stJson.eligibleCount, 2);
   assert.equal(stJson.skippedNoVerifiedEmailCount, 1);
   assert.deepEqual(stJson.eligibleUserIds, ["u_cli_zh", "u_cli_en"]);
 
-  // 4b. send-pending --dry-run --json
+  // 4b. send-pending --dry-run --json (zero .access and zero mail files created)
   const dryRes = spawnSync(
     process.execPath,
-    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--now", "2026-11-25T16:00:00.000Z", "--dry-run", "--json"],
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--dry-run", "--json"],
     { encoding: "utf8" }
   );
   assert.equal(dryRes.status, 0, dryRes.stderr);
   assertNoPii(dryRes, "send-pending --dry-run --json");
+  assert.equal(fs.existsSync(path.join(fx.dir, ".access")), false, "dry-run must not create .access");
   const dryJson = JSON.parse(dryRes.stdout);
   assert.equal(dryJson.dryRun, true);
   assert.equal(dryJson.wouldSendCount, 2);
   assert.equal(dryJson.sentCount, 0);
   assert.equal(fs.existsSync(path.join(fx.dir, "mail")), false, "dry-run must not write mail files");
 
-  // 4c. Live send-pending --json
+  // 4c. Live send-pending --json (uses real system clock; --now is disallowed on live send)
   const sendRes = spawnSync(
     process.execPath,
-    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--inactive-days", "3", "--limit", "20", "--json"],
     { encoding: "utf8" }
   );
   assert.equal(sendRes.status, 0, sendRes.stderr);
@@ -539,7 +547,7 @@ test("4. CLI retention-nudge-admin.js: --env-file parsing, --dry-run, live send-
   // 4d. Second live run sends 0 and text output stays zero-PII
   const againRes = spawnSync(
     process.execPath,
-    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath, "--now", "2026-11-30T16:00:00.000Z"],
+    [CLI_SCRIPT, "send-pending", "--env-file", envFilePath],
     { encoding: "utf8" }
   );
   assert.equal(againRes.status, 0, againRes.stderr);
@@ -633,4 +641,240 @@ test("5. daily-summary.js gracefully handles snapshots both without and with ret
   assert.match(textWith, /回访轻提醒 \(Retention Nudges\): 累计已发 2 \(近24h 1; never_logged 1, lapsed 1; 失败 1, 待核查 1\)/);
   assert.ok(!textWith.includes("aaaaaaa"), "summary must never emit email hashes");
   assert.ok(!textWith.includes("u_1"), "summary must never emit raw user IDs");
+});
+
+test("6. P1 regression: enforce >=72h elapsed inactivity via docs.updated, block fresh backfills, reject inactiveDays<3, and disallow --now on live sends", async t => {
+  const fx = createDatabases(t);
+
+  // 6a. Exact Codex reproduction: check-in for Nov 22 saved at Nov 22 23:50 PST (Nov 23 07:50 UTC)
+  //     At Nov 25 12:00 UTC only 52h 10m have elapsed (< 72h) -> MUST be ineligible!
+  fx.addUser({ id: "u_pst", name: "PST User", email: "pst@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_pst", "2026-11-22", { checkin: { weight: 71.0 } }, "2026-11-23T07:50:00.000Z");
+
+  // 6b. Fresh backfill of an older calendar date (Nov 18) saved 5 minutes before Nov 25 12:00 UTC -> MUST be ineligible!
+  fx.addUser({ id: "u_backfill", name: "Backfill", email: "backfill@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_backfill", "2026-11-18", { meals: [{ id: "m1", text: "Beef rice" }] }, "2026-11-25T11:55:00.000Z");
+
+  // 6c. Legacy doc with unparseable/empty docs.updated for Nov 22 -> conservative UTC-12 end-of-day (Nov 23 11:59:59.999Z)
+  fx.addUser({ id: "u_legacy", name: "Legacy", email: "legacy@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_legacy", "2026-11-22", { checkin: { weight: 70.0 } }, "");
+
+  const at52h = evaluateRetentionCandidates({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    nowMs: Date.parse("2026-11-25T12:00:00.000Z")
+  });
+  assert.equal(at52h.eligible.length, 0, "none of the 3 users have >=72h elapsed at Nov 25 12:00 UTC");
+  assert.equal(at52h.summary.skippedRecentlyActiveCount, 3);
+
+  // At Nov 26 07:50 UTC (exact 72h after Nov 23 07:50 UTC): u_pst becomes eligible; u_backfill (19h55m) and u_legacy (67h50m) stay ineligible
+  const at72hPst = evaluateRetentionCandidates({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    nowMs: Date.parse("2026-11-26T07:50:00.000Z")
+  });
+  assert.deepEqual(at72hPst.eligible.map(e => e.userId), ["u_pst"]);
+
+  // At Nov 26 12:00 UTC (>72h after Nov 23 11:59:59.999Z): u_legacy also becomes eligible; u_backfill still <72h
+  const at72hLegacy = evaluateRetentionCandidates({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    nowMs: Date.parse("2026-11-26T12:00:00.000Z")
+  });
+  assert.deepEqual(at72hLegacy.eligible.map(e => e.userId), ["u_legacy", "u_pst"]);
+
+  // 6d. Enforce inactiveDays >= 3 unconditionally in lib & CLI
+  for (const bad of [0, 1, 2, -1]) {
+    assert.throws(
+      () => evaluateRetentionCandidates({ bojinDb: fx.bojinDb, authDb: fx.authDb, inactiveDays: bad }),
+      /--inactive-days must be an integer between 3 and 365/
+    );
+  }
+  const cliBadDays = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--data-dir", fx.dir, "--inactive-days", "1", "--dry-run"],
+    { encoding: "utf8" }
+  );
+  assert.notEqual(cliBadDays.status, 0);
+  assert.match(cliBadDays.stderr, /--inactive-days must be an integer between 3 and 365/);
+
+  // 6e. Disallow --now on live send-pending (without --dry-run), allow on --dry-run and status
+  const cliLiveNow = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--data-dir", fx.dir, "--now", "2026-12-30T00:00:00.000Z"],
+    { encoding: "utf8" }
+  );
+  assert.notEqual(cliLiveNow.status, 0);
+  assert.match(cliLiveNow.stderr, /--now is only allowed with status or send-pending --dry-run/);
+});
+
+test("7. P1 regression: valid cardio-only sessions in 361-600 minute range count as logged activity", t => {
+  const fx = createDatabases(t);
+  const nowMs = Date.parse("2026-11-25T16:00:00.000Z");
+
+  // 420-minute ride saved that morning -> active, MUST NOT be classified as never_logged or eligible
+  fx.addUser({ id: "u_ride_today", name: "Rider1", email: "rider1@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_ride_today", "2026-11-25", { cardio: [{ type: "bike", minutes: 420, intensity: "mod" }] }, "2026-11-25T08:00:00.000Z");
+
+  // 600-minute walk saved 4 days ago -> recognized as valid activity -> eligible as 'lapsed' (NOT 'never_logged')
+  fx.addUser({ id: "u_walk_600", name: "Walker", email: "walker@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_walk_600", "2026-11-21", { cardio: [{ type: "incline_walk", minutes: "600", intensity: "low" }] }, "2026-11-21T10:00:00.000Z");
+
+  // 601-minute invalid cardio -> still ignored (never_logged)
+  fx.addUser({ id: "u_bad_601", name: "BadCardio", email: "badcardio@gmail.com", createdAt: "2026-11-18T10:00:00.000Z" });
+  fx.addDay("u_bad_601", "2026-11-25", { cardio: [{ type: "bike", minutes: 601, intensity: "mod" }] }, "2026-11-25T08:00:00.000Z");
+
+  const { summary, eligible } = evaluateRetentionCandidates({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    nowMs
+  });
+
+  assert.equal(summary.skippedRecentlyActiveCount, 1);
+  assert.deepEqual(
+    eligible.map(e => ({ userId: e.userId, segment: e.segment })),
+    [
+      { userId: "u_bad_601", segment: "never_logged" },
+      { userId: "u_walk_600", segment: "lapsed" }
+    ]
+  );
+});
+
+test("8. P1 regression: claim-time re-verification skips later recipients who log activity, lose verification, or request deletion mid-batch", async t => {
+  const fx = createDatabases(t);
+  let clockMs = Date.parse("2026-11-25T16:00:00.000Z");
+
+  fx.addUser({ id: "u_1", name: "First", email: "first@gmail.com", createdAt: "2026-11-19T00:00:00.000Z" });
+  fx.addUser({ id: "u_2", name: "Second", email: "second@gmail.com", createdAt: "2026-11-19T01:00:00.000Z" });
+  fx.addUser({ id: "u_3", name: "Third", email: "third@gmail.com", createdAt: "2026-11-19T02:00:00.000Z" });
+  fx.addUser({ id: "u_4", name: "Fourth", email: "fourth@gmail.com", createdAt: "2026-11-19T03:00:00.000Z" });
+
+  const emailed = [];
+  const res = await sendPendingRetentionNudges({
+    bojinDb: fx.bojinDb,
+    authDb: fx.authDb,
+    now: () => clockMs,
+    mailer: {
+      async sendRetentionNudgeEmail(msg) {
+        emailed.push(msg.to);
+        if (msg.to === "first@gmail.com") {
+          clockMs += 5000;
+          // While candidate #1's SMTP send is in flight:
+          // (a) candidate #2 saves a fresh check-in
+          fx.addDay("u_2", "2026-11-25", { checkin: { weight: 70.5 } }, new Date(clockMs).toISOString());
+          // (b) candidate #3 becomes unverified in auth.sqlite
+          fx.authDb.prepare("UPDATE user SET emailVerified = 0 WHERE id = ?").run("u_3");
+          // (c) candidate #4 requests account deletion in bojin.db
+          fx.markDeleted("u_4");
+        }
+      }
+    }
+  });
+
+  assert.equal(res.ok, true);
+  assert.deepEqual(emailed, ["first@gmail.com"]);
+  assert.equal(res.sentCount, 1);
+  assert.deepEqual(res.sentUserIds, ["u_1"]);
+  assert.equal(res.skippedBecameIneligibleCount, 3);
+  assert.deepEqual(res.skippedBecameIneligibleUserIds, ["u_2", "u_3", "u_4"]);
+
+  const ledgerRows = fx.bojinDb.prepare("SELECT user_id, status FROM retention_nudges ORDER BY user_id").all();
+  assert.deepEqual(
+    ledgerRows.map(r => ({ user_id: r.user_id, status: r.status })),
+    [{ user_id: "u_1", status: "sent" }]
+  );
+});
+
+test("9. P2 regression: status (--snapshot and --data-dir) and send-pending --dry-run perform zero writes on chmod 0555 read-only directories", t => {
+  const makeReadOnlyDir = (journalMode) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ritual-ro-${journalMode}-`));
+    t.after(() => {
+      try { fs.chmodSync(dir, 0o755); } catch {}
+      try {
+        for (const f of fs.readdirSync(dir)) {
+          try { fs.chmodSync(path.join(dir, f), 0o644); } catch {}
+        }
+      } catch {}
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const authDb = new DatabaseSync(path.join(dir, "auth.sqlite"));
+    authDb.exec(`
+      PRAGMA journal_mode = ${journalMode};
+      CREATE TABLE user (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, emailVerified INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL);
+      INSERT INTO user (id, name, email, emailVerified, createdAt) VALUES ('u_ro_1', 'RO User', 'ro-user@gmail.com', 1, '2026-11-19T00:00:00.000Z');
+    `);
+    authDb.close();
+
+    // Intentionally omit retention_nudges table to verify absent-table read-only handling without DDL
+    const bojinDb = new DatabaseSync(path.join(dir, "bojin.db"));
+    bojinDb.exec(`
+      PRAGMA journal_mode = ${journalMode};
+      CREATE TABLE docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    `);
+    bojinDb.close();
+
+    const sha256File = p => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    if (journalMode === "DELETE") {
+      const files = ["bojin.db", "auth.sqlite"].map(name => {
+        const full = path.join(dir, name);
+        return { name, size: fs.statSync(full).size, sha256: sha256File(full) };
+      });
+      fs.writeFileSync(
+        path.join(dir, "manifest.json"),
+        JSON.stringify({ version: 1, created: "2026-11-25T04:00:00.000Z", files }, null, 2)
+      );
+    }
+
+    const beforeEntries = fs.readdirSync(dir).sort();
+    for (const f of beforeEntries) fs.chmodSync(path.join(dir, f), 0o444);
+    fs.chmodSync(dir, 0o555);
+    return { dir, beforeEntries };
+  };
+
+  // 9a. DELETE-mode snapshot dir (0555 dir, 0444 files, manifest.json present, no retention_nudges table)
+  const delFx = makeReadOnlyDir("DELETE");
+  const snapStatus = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--snapshot", delFx.dir, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(snapStatus.status, 0, snapStatus.stderr);
+  const snapJson = JSON.parse(snapStatus.stdout);
+  assert.equal(snapJson.eligibleCount, 1);
+  assert.equal(snapJson.ledgerTablePresent, false);
+  assert.deepEqual(snapJson.eligibleUserIds, ["u_ro_1"]);
+  assert.deepEqual(fs.readdirSync(delFx.dir).sort(), delFx.beforeEntries, "status --snapshot must create zero files");
+
+  const dataStatus = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--data-dir", delFx.dir, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(dataStatus.status, 0, dataStatus.stderr);
+  assert.equal(JSON.parse(dataStatus.stdout).eligibleCount, 1);
+  assert.deepEqual(fs.readdirSync(delFx.dir).sort(), delFx.beforeEntries, "status --data-dir must create zero files");
+
+  const dryRunRes = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "send-pending", "--data-dir", delFx.dir, "--dry-run", "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(dryRunRes.status, 0, dryRunRes.stderr);
+  const dryJson = JSON.parse(dryRunRes.stdout);
+  assert.equal(dryJson.dryRun, true);
+  assert.equal(dryJson.wouldSendCount, 1);
+  assert.deepEqual(dryJson.wouldSendUserIds, ["u_ro_1"]);
+  assert.deepEqual(fs.readdirSync(delFx.dir).sort(), delFx.beforeEntries, "send-pending --dry-run must create zero files");
+
+  // 9b. WAL-header DBs in a 0555 read-only directory also succeed cleanly with zero writes
+  const walFx = makeReadOnlyDir("WAL");
+  const walStatus = spawnSync(
+    process.execPath,
+    [CLI_SCRIPT, "status", "--data-dir", walFx.dir, "--now", "2026-11-25T16:00:00.000Z", "--json"],
+    { encoding: "utf8" }
+  );
+  assert.equal(walStatus.status, 0, walStatus.stderr);
+  assert.equal(JSON.parse(walStatus.stdout).eligibleCount, 1);
+  assert.deepEqual(fs.readdirSync(walFx.dir).sort(), walFx.beforeEntries, "WAL read-only status must create zero files");
 });

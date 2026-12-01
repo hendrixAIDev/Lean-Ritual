@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 "use strict";
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { DatabaseSync } = require("node:sqlite");
 const { createMailer } = require("../lib/mail");
 const { loadEnvFile } = require("../lib/invite-requests");
 const {
   DEFAULT_TRIAL_START,
+  MIN_INACTIVE_DAYS,
   DEFAULT_INACTIVE_DAYS,
   MAX_INACTIVE_DAYS,
   DEFAULT_LIMIT,
@@ -21,12 +25,13 @@ const {
 
 const USAGE = [
   "Usage: node scripts/retention-nudge-admin.js",
-  "  send-pending [--env-file <path>] [--inactive-days N] [--limit N] [--trial-start YYYY-MM-DD] [--exclude-email <email>] [--dry-run] [--now <ISO>] [--json]",
-  "  | status [--env-file <path>] [--inactive-days N] [--trial-start YYYY-MM-DD] [--exclude-email <email>] [--now <ISO>] [--json]"
+  "  send-pending [--env-file <path>] [--data-dir <dir>] [--inactive-days N>=3] [--limit N] [--trial-start YYYY-MM-DD] [--exclude-email <email>] [--dry-run [--now <ISO>]] [--json]",
+  "  | status [--env-file <path>] [--snapshot <dir> | --data-dir <dir>] [--inactive-days N>=3] [--trial-start YYYY-MM-DD] [--exclude-email <email>] [--now <ISO>] [--json]"
 ].join(" ");
 
 const COMMANDS = new Set(["send-pending", "status"]);
 const TERMINAL_UNSAFE_RE = /[\x00-\x1f\x7f-\x9f\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]/g;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 function escapeTerminalText(value) {
   return String(value ?? "")
@@ -48,6 +53,8 @@ function parseArgs(argv) {
   }
   const command = argv[0];
   let envFile = null;
+  let snapshotDir = null;
+  let dataDir = null;
   let inactiveDays = DEFAULT_INACTIVE_DAYS;
   let limit = DEFAULT_LIMIT;
   let trialStart = null;
@@ -69,11 +76,24 @@ function parseArgs(argv) {
         throw new Error("--env-file requires a file path");
       }
       envFile = raw;
+    } else if (arg === "--snapshot" || arg.startsWith("--snapshot=")) {
+      if (command !== "status") throw new Error("--snapshot is only supported with status");
+      const raw = arg === "--snapshot" ? argv[++i] : arg.slice("--snapshot=".length);
+      if (typeof raw !== "string" || !raw.trim()) {
+        throw new Error("--snapshot requires a directory path");
+      }
+      snapshotDir = raw;
+    } else if (arg === "--data-dir" || arg.startsWith("--data-dir=")) {
+      const raw = arg === "--data-dir" ? argv[++i] : arg.slice("--data-dir=".length);
+      if (typeof raw !== "string" || !raw.trim()) {
+        throw new Error("--data-dir requires a directory path");
+      }
+      dataDir = raw;
     } else if (arg === "--inactive-days" || arg.startsWith("--inactive-days=")) {
       const raw = arg === "--inactive-days" ? argv[++i] : arg.slice("--inactive-days=".length);
       const n = Number(raw);
-      if (!Number.isSafeInteger(n) || n < 1 || n > MAX_INACTIVE_DAYS) {
-        throw new Error(`--inactive-days must be an integer between 1 and ${MAX_INACTIVE_DAYS}`);
+      if (!Number.isSafeInteger(n) || n < MIN_INACTIVE_DAYS || n > MAX_INACTIVE_DAYS) {
+        throw new Error(`--inactive-days must be an integer between ${MIN_INACTIVE_DAYS} and ${MAX_INACTIVE_DAYS}`);
       }
       inactiveDays = n;
     } else if (arg === "--limit" || arg.startsWith("--limit=")) {
@@ -113,10 +133,19 @@ function parseArgs(argv) {
     }
   }
 
+  if (snapshotDir && dataDir) {
+    throw new Error("--snapshot and --data-dir cannot be used together");
+  }
+  if (command === "send-pending" && !dryRun && nowMs !== null) {
+    throw new Error("--now is only allowed with status or send-pending --dry-run");
+  }
+
   return {
     help: false,
     command,
     envFile,
+    snapshotDir,
+    dataDir,
     inactiveDays,
     limit,
     trialStart,
@@ -125,6 +154,83 @@ function parseArgs(argv) {
     nowMs,
     json
   };
+}
+
+function sha256File(filePath) {
+  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+}
+
+function verifySnapshotManifestIfPresent(dirPath) {
+  const manifestPath = path.join(dirPath, "manifest.json");
+  if (!fs.existsSync(manifestPath)) return;
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  } catch (err) {
+    throw new Error(`Invalid snapshot manifest.json: ${err.message}`);
+  }
+  const files = Array.isArray(manifest?.files) ? manifest.files : [];
+  for (const dbName of ["bojin.db", "auth.sqlite"]) {
+    const entry = files.find(f => f && f.name === dbName);
+    if (!entry) continue;
+    const full = path.join(dirPath, dbName);
+    if (!fs.existsSync(full)) {
+      throw new Error(`Snapshot missing manifest file: ${dbName}`);
+    }
+    const stat = fs.statSync(full);
+    if (typeof entry.size === "number" && stat.size !== entry.size) {
+      throw new Error(`Snapshot size mismatch for ${dbName}`);
+    }
+    if (typeof entry.sha256 === "string" && SHA256_HEX_RE.test(entry.sha256)) {
+      if (sha256File(full) !== entry.sha256) {
+        throw new Error(`Snapshot checksum mismatch for ${dbName}`);
+      }
+    }
+  }
+}
+
+function openReadOnlySqlite(dbPath, tempDirs) {
+  let db = null;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    return db;
+  } catch (err) {
+    if (db) {
+      try { db.close(); } catch {}
+      db = null;
+    }
+    const msg = String(err?.message || "");
+    const mayBeWalInReadOnlyDir = /readonly|unable to open|permission|access/i.test(msg);
+    if (!mayBeWalInReadOnlyDir) throw err;
+
+    const walPath = `${dbPath}-wal`;
+    if (!fs.existsSync(walPath)) {
+      const uri = `${pathToFileURL(dbPath).href}?immutable=1`;
+      const immDb = new DatabaseSync(uri, { readOnly: true });
+      try {
+        immDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+        return immDb;
+      } catch (immErr) {
+        try { immDb.close(); } catch {}
+        throw immErr;
+      }
+    }
+
+    // Read-only directory containing an uncheckpointed WAL sidecar: stage a private temp copy without writing to source dir.
+    const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "ritual-nudge-ro-"));
+    fs.chmodSync(stageDir, 0o700);
+    tempDirs.push(stageDir);
+    const baseName = path.basename(dbPath);
+    const stagedPath = path.join(stageDir, baseName);
+    fs.copyFileSync(dbPath, stagedPath);
+    fs.copyFileSync(walPath, `${stagedPath}-wal`);
+    const stagedDb = new DatabaseSync(stagedPath, { readOnly: true });
+    stagedDb.exec("PRAGMA busy_timeout = 5000");
+    stagedDb.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+    return stagedDb;
+  }
 }
 
 function formatStatusText(res) {
@@ -149,7 +255,7 @@ function formatSendText(res) {
       ? `Would send:          ${res.wouldSendCount}${res.wouldSendUserIds.length ? ` [${res.wouldSendUserIds.map(escapeTerminalText).join(", ")}]` : ""}`
       : `Sent:                ${res.sentCount}${res.sentUserIds.length ? ` [${res.sentUserIds.map(escapeTerminalText).join(", ")}]` : ""}`,
     `Already nudged:      ${res.alreadyNudgedCount}`,
-    `Skipped:             no_verified_email=${res.skippedNoVerifiedEmailCount}, too_new=${res.skippedTooNewCount}, recently_active=${res.skippedRecentlyActiveCount}`,
+    `Skipped:             no_verified_email=${res.skippedNoVerifiedEmailCount}, too_new=${res.skippedTooNewCount}, recently_active=${res.skippedRecentlyActiveCount}${res.skippedBecameIneligibleCount ? `, became_ineligible=${res.skippedBecameIneligibleCount}` : ""}`,
     `Excluded:            pre_trial=${res.excludedPreTrialCount}, owner_or_test=${res.excludedOwnerOrTestCount}, deleted=${res.excludedDeletedCount}, disabled=${res.excludedDisabledCount}`,
     `Failed:              ${res.failedCount}${res.failedUserIds.length ? ` [${res.failedUserIds.map(f => `${escapeTerminalText(f.userId)}:${escapeTerminalText(f.code)}`).join(", ")}]` : ""}`,
     `Uncertain/in-flight: ${res.uncertainCount}${res.uncertainUserIds.length ? ` [${res.uncertainUserIds.map(escapeTerminalText).join(", ")}]` : ""}`
@@ -166,12 +272,20 @@ async function main() {
 
   const env = opts.envFile ? loadEnvFile(opts.envFile, process.env) : process.env;
   const trialStart = opts.trialStart || (env.TRIAL_START && env.TRIAL_START.trim()) || DEFAULT_TRIAL_START;
-  const dataDir = path.resolve(env.DATA_DIR || path.join(__dirname, "..", "data"));
-  const bojinDbPath = path.join(dataDir, "bojin.db");
-  const authDbPath = path.join(dataDir, "auth.sqlite");
-  const nowFn = opts.nowMs !== null ? () => opts.nowMs : Date.now;
-
+  const targetDir = path.resolve(
+    opts.snapshotDir || opts.dataDir || env.DATA_DIR || path.join(__dirname, "..", "data")
+  );
+  const bojinDbPath = path.join(targetDir, "bojin.db");
+  const authDbPath = path.join(targetDir, "auth.sqlite");
   const isMutating = opts.command === "send-pending" && !opts.dryRun;
+  const nowFn = (!isMutating && opts.nowMs !== null) ? () => opts.nowMs : Date.now;
+
+  if (opts.snapshotDir) {
+    if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
+      throw new Error(`Snapshot directory not found: ${targetDir}`);
+    }
+    verifySnapshotManifestIfPresent(targetDir);
+  }
 
   if (!fs.existsSync(authDbPath) && !fs.existsSync(bojinDbPath)) {
     const empty = opts.command === "status"
@@ -200,23 +314,32 @@ async function main() {
     return;
   }
 
-  fs.mkdirSync(dataDir, { recursive: true });
-  const releaseDataAccess = require("../lib/data-access").shared(dataDir);
-  process.once("exit", releaseDataAccess);
+  let releaseDataAccess = null;
+  if (isMutating) {
+    // Only live mutating send-pending coordinates via .access lease in DATA_DIR.
+    fs.mkdirSync(targetDir, { recursive: true });
+    releaseDataAccess = require("../lib/data-access").shared(targetDir);
+    process.once("exit", releaseDataAccess);
+  }
 
+  const tempDirs = [];
   let bojinDb = null;
   let authDb = null;
   try {
-    if (fs.existsSync(bojinDbPath)) {
-      bojinDb = new DatabaseSync(bojinDbPath, { readOnly: !isMutating });
-      bojinDb.exec("PRAGMA busy_timeout = 5000");
-    } else if (isMutating) {
+    if (isMutating) {
       bojinDb = new DatabaseSync(bojinDbPath);
       bojinDb.exec("PRAGMA busy_timeout = 5000");
-    }
-    if (fs.existsSync(authDbPath)) {
-      authDb = new DatabaseSync(authDbPath, { readOnly: true });
-      authDb.exec("PRAGMA busy_timeout = 5000");
+      if (fs.existsSync(authDbPath)) {
+        authDb = openReadOnlySqlite(authDbPath, tempDirs);
+      }
+    } else {
+      // Strictly read-only path for status and send-pending --dry-run: zero writes to targetDir.
+      if (fs.existsSync(bojinDbPath)) {
+        bojinDb = openReadOnlySqlite(bojinDbPath, tempDirs);
+      }
+      if (fs.existsSync(authDbPath)) {
+        authDb = openReadOnlySqlite(authDbPath, tempDirs);
+      }
     }
 
     if (opts.command === "status") {
@@ -246,7 +369,7 @@ async function main() {
       dryRun: opts.dryRun,
       now: nowFn,
       createMailerFn: () => createMailer(env, {
-        dataDir,
+        dataDir: targetDir,
         baseURL,
         log: msg => console.error(msg),
         warn: msg => console.error(msg)
@@ -259,7 +382,10 @@ async function main() {
   } finally {
     if (authDb) authDb.close();
     if (bojinDb) bojinDb.close();
-    releaseDataAccess();
+    if (releaseDataAccess) releaseDataAccess();
+    for (const d of tempDirs) {
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch {}
+    }
   }
 }
 
