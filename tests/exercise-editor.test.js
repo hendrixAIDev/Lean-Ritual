@@ -208,17 +208,19 @@ test('screenshot repro (deload week + 只改今天): changing sets to 3 applies 
   assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
 
-  // Open editor on slot 2 -> starts at 2 sets; tap 坐姿哑铃推举 chip (sets becomes 3) and save 只改今天
+  // Open editor on slot 2 -> starts at 2 sets; tap 坐姿哑铃推举 chip (keeps deload 2 sets), then edit 组数 to 3 and save 只改今天
   await app.click('ed-open', '2');
   assert.equal(app.liveInputs.get('#ed-sets').value, '2');
   await app.click('ed-pick', SEATED_DB_OHP);
-  assert.equal(app.liveInputs.get('#ed-sets').value, '3');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '2');
+  app.input('#ed-sets', '3');
   await app.click('ed-save');
 
   // Immediately renders 3×4–6 and 3 set input rows
   assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].sets, 3);
+  assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG], undefined);
 
   // Other deload push day without day override still keeps deloaded 2 sets
@@ -412,6 +414,210 @@ test('unsaved draft with logged sets preserves typed data when increasing/decrea
   await app.reload(date);
   assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
+});
+
+test('Codex P1 #1: today-only name swap after superseded fromLong edit uses active deload sets (not revived 4 sets) and Undo restores cleanly', async () => {
+  const date = '2026-12-01';
+  const app = createApp({
+    today: date,
+    profileOverrides: { deloadFrom: '2026-11-30', injuries: ['lowback'], stage: 'cut' },
+    days: { [date]: { date, override: 'push', meals: [] } }
+  });
+  // Seed a feedback document so applyAction/undoAdjust can operate on it
+  const fb = {
+    id: 'fb_deload_1',
+    createdAt: '2026-12-01T08:00:00.000Z',
+    ai: {
+      summary: '建议调整',
+      actions: [
+        { kind: 'edit', from: OHP_ORIG, to: SEATED_DB_OHP, sets: 6, lo: 6, hi: 8, text: '长期改为6组' },
+        { kind: 'swap', from: OHP_ORIG, to: '地雷架单臂推举', text: '今天换成地雷架单臂推举' }
+      ]
+    }
+  };
+  app.docs.set('feedback/fb_deload_1', fb);
+  vm.runInContext(`S.feedback = [${JSON.stringify(fb)}];`, app.ctx);
+
+  // 1. Save 4 sets with 以后都改 on deload day -> writes p.exEdits (4) + day.exEdits (fromLong:true, exactSets:true, sets:4)
+  await app.click('ed-open', '2');
+  app.input('#ed-sets', '4');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  const rawSuperseded = JSON.parse(JSON.stringify(app.docs.get('days/' + date).exEdits[OHP_ORIG]));
+  assert.equal(rawSuperseded.fromLong, true);
+  assert.equal(rawSuperseded.sets, 4);
+
+  // 2. Adopt long-term AI prescription of 6 sets -> fromLong record becomes inactive; deload card now shows ceil(6/2) = 3 sets
+  await vm.runInContext(
+    `applyAction({ fid: "fb_deload_1", idx: 0, scope: "long", a: { kind: "edit", from: ${JSON.stringify(OHP_ORIG)}, to: ${JSON.stringify(SEATED_DB_OHP)}, sets: 6, lo: 6, hi: 8, hasNums: true } })`,
+    app.ctx
+  );
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 6–8' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
+
+  // 3. Adopt name-only today AI swap -> must keep 3 sets (NOT revive 4 sets from inactive fromLong record!)
+  await vm.runInContext(
+    `applyAction({ fid: "fb_deload_1", idx: 1, scope: "today", dayDate: ${JSON.stringify(date)}, a: { kind: "swap", from: ${JSON.stringify(OHP_ORIG)}, to: "地雷架单臂推举", hasNums: false } })`,
+    app.ctx
+  );
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '3 × 6–8' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
+  assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].sets, 3);
+  assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
+
+  // 4. Undo today-only AI swap -> zero conflict, restores exact raw snapshot, card stays at 3 sets (active 6-set deload)
+  const swapEntry = app.docs.get('app/profile').adjustLog.at(-1);
+  assert.equal(swapEntry.scope, 'today');
+  assert.equal(vm.runInContext(`isTodayConflict(S.days[${JSON.stringify(date)}], S.profile.adjustLog.at(-1))`, app.ctx), false);
+  await vm.runInContext(`undoAdjust(${JSON.stringify(swapEntry.id)})`, app.ctx);
+  assert.deepEqual(app.docs.get('days/' + date).exEdits[OHP_ORIG], rawSuperseded);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 6–8' });
+});
+
+test('Codex P1 #2: renaming a saved deload workout with 以后都改 preserves full-volume baseline sets while keeping historical snapshot at 2 sets', async () => {
+  const date = '2026-12-01';
+  const normalFuture = '2026-12-10';
+  const app = createApp({
+    today: date,
+    profileOverrides: { deloadFrom: '2026-11-30', injuries: ['lowback'], stage: 'cut' },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      [normalFuture]: { date: normalFuture, override: 'push', meals: [] }
+    }
+  });
+
+  // Finish deload workout at 2 sets (from 3-set base)
+  vm.runInContext(`{
+    const pl = planFor(${JSON.stringify(date)});
+    const d = getDraft(${JSON.stringify(date)}, pl);
+    d.exercises[2].sets[0] = { w: "14", r: "6" };
+    d.exercises[2].sets[1] = { w: "14", r: "6" };
+    persistDrafts();
+  }`, app.ctx);
+  await app.click('save-workout');
+  assert.equal(app.docs.get('days/' + date).workout.deload, true);
+  assert.equal(app.docs.get('days/' + date).workout.plan[2].sets, 2);
+
+  // Reopen saved workout editor, rename via ed-pick without touching sets, save with 以后都改
+  await app.click('ed-open', '2');
+  await app.click('ed-pick', '地雷架单臂推举');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '2');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+
+  // Historical saved deload workout stays at 2 sets
+  assert.equal(app.docs.get('days/' + date).workout.plan[2].name, '地雷架单臂推举');
+  assert.equal(app.docs.get('days/' + date).workout.plan[2].sets, 2);
+  assert.equal(app.docs.get('days/' + date).workout.exercises[2].sets.length, 2);
+  // Long-term profile preserves full-volume 3-set baseline (NOT lowered to 2!)
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].name, '地雷架单臂推举');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 3);
+  const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
+  assert.equal(futureEx.name, '地雷架单臂推举');
+  assert.equal(futureEx.sets, 3);
+
+  // If user explicitly edits sets to 4 on the saved deload workout + 以后都改, both update to 4
+  await app.click('ed-open', '2');
+  app.input('#ed-sets', '4');
+  await app.click('ed-scope', 'always');
+  await app.click('ed-save');
+  assert.equal(app.docs.get('days/' + date).workout.plan[2].sets, 4);
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
+});
+
+test('Codex P2 #3: ed-pick preserves DOM-typed lo/hi without input events, and chip-only swap on deload preserves 4-set long-term baseline', async () => {
+  const date = '2026-12-01';
+  const normalFuture = '2026-12-10';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      deloadFrom: '2026-11-30',
+      injuries: ['lowback'],
+      exEdits: { [OHP_ORIG]: { name: SEATED_DB_OHP, sets: 4, lo: 4, hi: 6, inc: 2.5, rest: '3 分钟' } }
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      [normalFuture]: { date: normalFuture, override: 'push', meals: [] }
+    }
+  });
+
+  // Deload halves 4-set baseline -> 2 sets displayed
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+
+  // 1. Mutate #ed-lo = "9" and #ed-hi = "13" directly in DOM without dispatching input/change, then click 地雷架单臂推举 chip
+  await app.click('ed-open', '2');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '2');
+  app.setDomValueWithoutEvent('#ed-lo', '9');
+  app.setDomValueWithoutEvent('#ed-hi', '13');
+  await app.click('ed-pick', '地雷架单臂推举');
+
+  // Typed 9–13 rep range is preserved; sets stays 2 (deload of 4-set baseline) and setsTouched stays false
+  assert.equal(app.liveInputs.get('#ed-lo').value, '9');
+  assert.equal(app.liveInputs.get('#ed-hi').value, '13');
+  assert.equal(app.liveInputs.get('#ed-sets').value, '2');
+  assert.equal(vm.runInContext('S.ed.setsTouched', app.ctx), false);
+
+  // Save with 以后都改 (pre-selected because longTerm=true) -> preserves 4-set baseline in p.exEdits, keeps 9–13, today stays 2 sets
+  await app.click('ed-save');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].name, '地雷架单臂推举');
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].lo, 9);
+  assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].hi, 13);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2 × 9–13' });
+  const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
+  assert.equal(futureEx.sets, 4);
+  assert.equal(futureEx.lo, 9);
+  assert.equal(futureEx.hi, 13);
+});
+
+test('Codex P2 #4: legacy day.exEdits without exactSets still halves on deload dates (including after Undo), while editor-saved exactSets renders exact count', async () => {
+  const date = '2026-12-01';
+  const legacyDayEdit = { name: SEATED_DB_OHP, sets: 3, lo: 8, hi: 12, inc: 1, rest: '1–2 分钟' };
+  const app = createApp({
+    today: date,
+    profileOverrides: { deloadFrom: '2026-11-30', injuries: ['lowback'] },
+    days: {
+      [date]: {
+        date,
+        override: 'push',
+        meals: [],
+        exEdits: { [OHP_ORIG]: legacyDayEdit }
+      }
+    }
+  });
+
+  // Legacy day.exEdits (no exactSets:true) halves 3 -> 2 on a deload date
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 8–12' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
+
+  // Adopt a today-only AI edit (4×8–12 -> exactSets:true -> renders 4), then Undo -> restores legacy entry -> halves back to 2!
+  const fb = {
+    id: 'fb_legacy_1',
+    createdAt: '2026-12-01T08:00:00.000Z',
+    ai: { summary: 'test', actions: [{ kind: 'edit', from: OHP_ORIG, to: '地雷架单臂推举', sets: 4, lo: 8, hi: 12, text: '改4组' }] }
+  };
+  app.docs.set('feedback/fb_legacy_1', fb);
+  vm.runInContext(`S.feedback = [${JSON.stringify(fb)}];`, app.ctx);
+
+  await vm.runInContext(
+    `applyAction({ fid: "fb_legacy_1", idx: 0, scope: "today", dayDate: ${JSON.stringify(date)}, a: { kind: "edit", from: ${JSON.stringify(OHP_ORIG)}, to: "地雷架单臂推举", sets: 4, lo: 8, hi: 12, hasNums: true } })`,
+    app.ctx
+  );
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 8–12' });
+
+  const entryId = app.docs.get('app/profile').adjustLog.at(-1).id;
+  await vm.runInContext(`undoAdjust(${JSON.stringify(entryId)})`, app.ctx);
+  assert.deepEqual(app.docs.get('days/' + date).exEdits[OHP_ORIG], legacyDayEdit);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 8–12' });
+
+  // Saving sets = 3 in the inline editor stamps exactSets:true and renders 3 sets
+  await app.click('ed-open', '2');
+  app.input('#ed-sets', '3');
+  await app.click('ed-save');
+  assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 8–12' });
+  assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 });
 
 function resolvePlaywright() {

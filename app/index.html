@@ -2452,11 +2452,11 @@ function targets(p = S.profile){
   const carbs = Math.max(0, (kcal - 4*protein - 9*fat)/4);
   return {w, bmr:Math.round(bmr), tdee:Math.round(tdee), af, kcal, protein:Math.round(protein), fat:Math.round(fat), carbs:Math.round(carbs), lbm, bf, bfAvg: avgBf(todayStr()) != null, st, formula: lbm != null ? "Katch-McArdle" : "Mifflin-St Jeor"};
 }
-function weekIndex(date){ return Math.max(0, Math.floor(diffDays(date, S.profile.startDate || date)/7)); }
-function isDeload(date){
-  const p = S.profile;
+function weekIndex(date, p = S.profile){ return Math.max(0, Math.floor(diffDays(date, p?.startDate || date)/7)); }
+function isDeload(date, p = S.profile){
+  if (!p) return false;
   if (p.deloadFrom && date >= p.deloadFrom && diffDays(date, p.deloadFrom) < 7) return "manual";
-  const every = +p.deloadEvery || 9, wi = weekIndex(date);
+  const every = +p.deloadEvery || 9, wi = weekIndex(date, p);
   return wi > 0 && (wi+1) % (every+1) === 0 ? "scheduled" : false;
 }
 function nextKey(date){
@@ -2500,6 +2500,11 @@ function resolveExForProfile(ex, p){
 }
 // 加练：任何一练（推/拉/腿）都能在后面追加动作，存在 day.extra.ex；保存训练时并入 workout.plan（带 extra:true）
 const extraEx = day => (day.extra?.ex || []).map(e => ({name:e.name || "未命名动作", sets:+e.sets || 3, lo:e.lo === "" ? "" : (+e.lo || ""), hi:e.hi === "" ? "" : (+e.hi || ""), rest:"1–2 分钟", inc:0, orig:e.name || "未命名动作", why:"加练", extra:true}));
+function baseSlotSets(orig, p = S.profile, key = null){
+  const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
+  const progEx = list.find(x => x.name === orig);
+  return progEx ? resolveExForProfile(progEx, p).sets : null;
+}
 function resolveDayExEdit(day, orig, p = S.profile){
   const de = (day?.exEdits || {})[orig];
   if (!de) return null;
@@ -2526,12 +2531,14 @@ function planFor(date){
   if (!PROGRAM[key]) return {key:null, isTrainDay, deload, slot};
   const ex = PROGRAM[key].ex
     .map(resolveEx)
-    .map(e => deload ? {...e, sets:Math.ceil(e.sets/2)} : e)
     .map(e => {
       const de = resolveDayExEdit(day, e.orig, p);
-      if (!de) return e;
-      const {fromLong: _fl, ...rest} = de;
-      return {...e, ...rest, why:rest.why || "只今天替换"};
+      if (de) {
+        const {fromLong: _fl, exactSets: _es, ...rest} = de;
+        const next = {...e, ...rest, why:rest.why || "只今天替换"};
+        return deload && !de.exactSets ? {...next, sets:Math.max(1, Math.ceil(next.sets/2))} : next;
+      }
+      return deload ? {...e, sets:Math.max(1, Math.ceil(e.sets/2))} : e;
     })
     .concat(extraEx(day));
   return {key, isTrainDay, deload, slot, ex, title:PROGRAM[key].title};
@@ -3605,13 +3612,16 @@ function editor(e){
     <p class="small muted">${esc(ed.rec ? t("ed.recHint") : t("ed.planHint"))}</p>
   </div>`;
 }
+const ED_TOUCH = {sets:"setsTouched", lo:"loTouched", hi:"hiTouched"};
+const normEdVal = v => String(v ?? "").trim();
 function syncEditorInputsFromDom(){
   const ed = S.ed;
   if (!ed) return null;
   for (const [id, key] of [["#ed-name","name"],["#ed-sets","sets"],["#ed-lo","lo"],["#ed-hi","hi"],["#ed-why","why"]]) {
     const el = $(id);
     if (!el || el.value === undefined) continue;
-    if (key === "sets" && String(el.value) !== String(ed.sets ?? "")) ed.setsTouched = true;
+    const touch = ED_TOUCH[key];
+    if (touch && normEdVal(el.value) !== normEdVal(ed[key])) ed[touch] = true;
     ed[key] = el.value;
   }
   return ed;
@@ -3619,14 +3629,15 @@ function syncEditorInputsFromDom(){
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const longTerm = !!(S.profile.exEdits || {})[e.orig];
-  const hasActiveDayEd = !!resolveDayExEdit(S.days[S.date], e.orig, S.profile);
-  const progEx = !plan.saved && !plan.custom ? (PROGRAM[plan.key]?.ex || []).find(x => x.name === e.orig) : null;
-  const baseEx = progEx ? resolveEx(progEx) : null;
-  const deloadHalved = !!(plan.deload && !plan.saved && !hasActiveDayEd && baseEx && baseEx.sets !== e.sets);
+  const activeDayEd = resolveDayExEdit(S.days[S.date], e.orig, S.profile);
+  const hasExactDayEd = !!(activeDayEd && activeDayEd.exactSets);
+  const fullBaseSets = !plan.custom ? baseSlotSets(e.orig, S.profile, plan.key) : null;
+  const deloadHalved = !!(plan.deload && !plan.saved && !hasExactDayEd && fullBaseSets != null && fullBaseSets !== e.sets);
   S.ed = {
     date:S.date, i, orig:e.orig, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
     why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
-    origSets:e.sets, baseSets:baseEx ? baseEx.sets : e.sets, deloadHalved, setsTouched:false
+    origSets:e.sets, baseSets:fullBaseSets ?? e.sets, deloadHalved, wasDeload:!!plan.deload,
+    hasActiveDayEd:!!activeDayEd, setsTouched:false, loTouched:false, hiTouched:false
   };
 }
 function buildSuggestPrompt(ed = S.ed, p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i], lang = getLang()){
@@ -3682,6 +3693,7 @@ async function saveEdit(reset){
   const keepBaseSets = !reset && ed.scope === "always" && deloadOnDate && ed.deloadHalved && !ed.setsTouched && sets === Math.round(+ed.origSets);
   const longVal = keepBaseSets ? {...val, sets: ed.baseSets} : val;
   const keepTodayOverride = !reset && ed.scope === "always" && deloadOnDate && !keepBaseSets;
+  const exactToday = deloadOnDate || ed.setsTouched;
   S.ed = null;
   try {
     if (!reset && ed.scope === "always") {
@@ -3690,7 +3702,9 @@ async function saveEdit(reset){
     await updateDay(ed.date, day => {
       day.exEdits = {...(day.exEdits || {})};
       if (reset || (ed.scope === "always" && !keepTodayOverride)) delete day.exEdits[ed.orig];
-      else day.exEdits[ed.orig] = keepTodayOverride ? {...clone(val), why:"你设定的长期调整", fromLong:true} : clone(val);
+      else day.exEdits[ed.orig] = keepTodayOverride
+        ? {...clone(val), why:"你设定的长期调整", fromLong:true, exactSets:true}
+        : {...clone(val), ...(exactToday ? {exactSets:true} : {})};
       if (!Object.keys(day.exEdits).length) delete day.exEdits;
     });
     if (reset && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
@@ -3705,8 +3719,10 @@ async function saveRecordEdit(){
   const name = canonExName(ed.name), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
   if (!name || !(sets >= 1 && sets <= 8) || !(lo >= 1) || !(hi >= lo)) { toast(t("ed.errInvalidRec")); return; }
   const meta = exMeta(name), date = ed.date, i = ed.i, today = todayStr();
-  const base = savedPlan(S.days[date]?.workout || {})[i] || {};
+  const curW = S.days[date]?.workout || {};
+  const base = savedPlan(curW)[i] || {};
   const orig = base.orig || ed.orig;
+  const isDeloadRec = !!(curW.deload || ed.wasDeload);
   S.ed = null;
   let saved = null;
   try {
@@ -3723,7 +3739,15 @@ async function saveRecordEdit(){
     }, {quiet:true});
     if (saved) backupWorkout(date, saved);
     Object.keys(S.drafts).filter(k => k.startsWith(date)).forEach(k => delete S.drafts[k]); persistDrafts();
-    if (ed.scope === "always" && orig) await updateProfile(p => { p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}}; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${sets}×${lo}–${hi}`}); });
+    if (ed.scope === "always" && orig) {
+      await updateProfile(p => {
+        const longSets = !ed.setsTouched && isDeloadRec
+          ? ((p.exEdits || {})[orig]?.sets ?? baseSlotSets(orig, p, saved?.key || curW.key) ?? meta?.sets ?? sets)
+          : sets;
+        p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
+        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${longSets}×${lo}–${hi}`});
+      });
+    }
     render(); toast(ed.scope === "always" ? t("toast.recEditedAlways") : t("toast.recEditedOnce"));
   } catch {}
 }
@@ -5081,17 +5105,21 @@ async function applyAction(payload){
           const progEx = ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from);
           const base = progEx ? resolveExForProfile(progEx, p) : null;
           const prevDayEdit = (day.exEdits || {})[a.from] ? clone(day.exEdits[a.from]) : null;
-          const cur = prevDayEdit ? {...(base || {}), ...prevDayEdit} : base;
+          const effDayEdit = resolveDayExEdit(day, a.from, p);
+          const cur = effDayEdit ? {...(base || {}), ...effDayEdit} : base;
           const name = canonExName(a.to || cur?.name || a.from);
           const meta = exMeta(name);
+          const deloadDay = !!isDeload(dayDate, p);
           const rawSets = cur?.sets ?? meta?.sets ?? 3;
-          const sets = a.hasNums ? a.sets : (!prevDayEdit && isDeload(dayDate) ? Math.ceil(rawSets / 2) : rawSets);
+          const curIsExact = !!(effDayEdit && effDayEdit.exactSets);
+          const sets = a.hasNums ? a.sets : (deloadDay && !curIsExact ? Math.max(1, Math.ceil(rawSets / 2)) : rawSets);
           const lo = a.hasNums ? a.lo : (cur?.lo ?? meta?.lo ?? 8);
           const hi = a.hasNums ? a.hi : (cur?.hi ?? meta?.hi ?? 12);
           const val = {
             name, sets, lo, hi,
             inc: cur && name === cur.name && cur.inc != null ? cur.inc : (meta?.inc ?? (hi <= 8 ? 2.5 : 1)),
-            rest: cur && name === cur.name && cur.rest ? cur.rest : (meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟"))
+            rest: cur && name === cur.name && cur.rest ? cur.rest : (meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")),
+            ...(deloadDay || a.hasNums ? {exactSets:true} : {})
           };
           day.exEdits = {...(day.exEdits || {}), [a.from]: clone(val)};
           entry = {
@@ -6260,12 +6288,22 @@ document.addEventListener("click", async ev => {
       const m = exMeta(v);
       const next = {name:exName(v)};
       if (m) {
-        if (!S.ed.setsTouched && m.sets != null) {
-          next.sets = m.sets;
-          if (Math.round(+m.sets) !== Math.round(+S.ed.origSets)) S.ed.setsTouched = true;
+        if (!S.ed.setsTouched) {
+          const longSets = (S.profile.exEdits || {})[S.ed.orig]?.sets;
+          if (S.ed.wasDeload || isDeload(S.ed.date)) {
+            if (S.ed.deloadHalved) {
+              const fullBase = longSets ?? m.sets ?? S.ed.baseSets;
+              if (fullBase != null) {
+                next.sets = Math.max(1, Math.ceil(fullBase / 2));
+                if (!longSets && m.sets != null) { next.baseSets = m.sets; next.origSets = next.sets; }
+              }
+            }
+          } else if (!longSets && !S.ed.hasActiveDayEd && m.sets != null) {
+            next.sets = m.sets;
+          }
         }
-        next.lo = m.lo;
-        next.hi = m.hi;
+        if (!S.ed.loTouched && m.lo != null) next.lo = m.lo;
+        if (!S.ed.hiTouched && m.hi != null) next.hi = m.hi;
       }
       Object.assign(S.ed, next);
       render();
@@ -6277,7 +6315,7 @@ document.addEventListener("click", async ev => {
       if (!S.ed) break;
       const a = S.ed.ai?.[+v];
       if (!a) break;
-      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true});
+      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true, loTouched:true, hiTouched:true});
       render();
       break;
     }
@@ -6466,7 +6504,7 @@ function syncDraft(date, key){
 }
 document.addEventListener("input", ev => {
   const el = ev.target;
-  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === "sets") S.ed.setsTouched = true; return; }
+  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
@@ -6498,7 +6536,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", async ev => {
   const el = ev.target;
-  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (el.dataset.ed === "sets") S.ed.setsTouched = true; return; }
+  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
   if (el.id === "lift-sel") { S.liftSel = el.value; lsSet("bj-lift", el.value); render(); return; }
   if (el.id === "cg-terms" || el.id === "cg-sensitive") {
     S.consentDraft = { terms: !!$("#cg-terms")?.checked, sensitive: !!$("#cg-sensitive")?.checked };
