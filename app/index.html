@@ -2142,22 +2142,28 @@ function splitNameAndPresc(str){
   }
   return { to: s, presc: null, coachKind: null };
 }
+function sameExName(a, b){
+  const ca = canonExName(a), cb = canonExName(b);
+  if (!ca || !cb) return false;
+  return ca === cb || ca.toLowerCase() === cb.toLowerCase();
+}
 function inferStructuredCoachKind(a, raw){
   if (a.viaCoach === "coach") return "coach";
   if (a.viaCoach) return "feedback";
   if (!raw) return null;
-  const target = a.to || a.from || "";
-  const cands = [...new Set([target, canonExName(target), fmtExName(target, "en"), a.from, canonExName(a.from), fmtExName(a.from, "en")].filter(Boolean))];
-  for (const cand of cands) {
-    const idx = raw.lastIndexOf(cand);
-    if (idx === -1) continue;
-    const tail = raw.slice(idx + cand.length).trim();
-    const parsed = parsePrescWithCoach(tail);
-    if (parsed) return parsed.coachKind;
-    return null;
+  const parsed = parseAdjustLogText(raw);
+  if (!parsed || !parsed.presc || !parsed.coachKind) return null;
+  if (parsed.kind === "editSame") {
+    return sameExName(parsed.from, a.to || a.from) ? parsed.coachKind : null;
   }
-  const tailMatch = raw.match(PRESC_TAIL_WITH_COACH_RE);
-  return tailMatch ? classifyCoachTag(tailMatch[3]) : null;
+  if (parsed.kind === "swap" || parsed.kind === "edit") {
+    const structTarget = a.to || a.from;
+    const parsedTarget = parsed.to || parsed.from;
+    if (!sameExName(parsedTarget, structTarget)) return null;
+    if (a.from && parsed.from && !sameExName(parsed.from, a.from)) return null;
+    return parsed.coachKind;
+  }
+  return null;
 }
 function parseAdjustLogText(raw){
   const body = String(raw ?? "").trim();

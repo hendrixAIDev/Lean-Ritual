@@ -474,6 +474,58 @@ test('Codex Round 2 regressions: AI suffix inside exercise names never misparsed
   );
 });
 
+test('Codex Round 3 regressions: structured suffix inference preserves AI annotation for case variants of known exercises (long-term & today-only)', () => {
+  const { ctx } = createEnv({ lang: 'zh' });
+
+  const longCaseVariant = {
+    kind: 'edit', scope: 'long', from: '深蹲', to: '腿举',
+    sets: 3, lo: 8, hi: 12,
+    text: '"Barbell Squat" changed long-term to LEG PRESS 3 sets × 8–12 reps (AI suggestion)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(longCaseVariant)})`, ctx),
+    '「深蹲」长期换成 腿举 3组 × 8–12次（AI 建议）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(longCaseVariant)})`, ctx),
+    '"Barbell Squat" changed long-term to Leg Press 3 sets × 8–12 reps (AI coach)'
+  );
+
+  const todayCaseVariant = {
+    kind: 'swap', scope: 'today', from: '深蹲', to: '腿举',
+    sets: 3, lo: 8, hi: 12,
+    text: 'Today only: "BARBELL SQUAT" → leg press 3 sets × 8–12 reps (AI coach)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(todayCaseVariant)})`, ctx),
+    '只改今天：「深蹲」→ 腿举 3组 × 8–12次（AI 建议）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(todayCaseVariant)})`, ctx),
+    'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)'
+  );
+
+  const editSameCaseVariant = {
+    kind: 'edit', scope: 'long', from: '深蹲',
+    sets: 3, lo: 8, hi: 12,
+    text: '"BARBELL SQUAT" set to 3 sets × 8–12 reps (AI suggestion)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(editSameCaseVariant)})`, ctx),
+    '「深蹲」长期换成 深蹲 3组 × 8–12次（AI 建议）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(editSameCaseVariant)})`, ctx),
+    '"Barbell Squat" changed long-term to Barbell Squat 3 sets × 8–12 reps (AI coach)'
+  );
+});
+
 test('all 30 bilingual microcopy improvements render cleanly across Today, Meals, Progress, Review, Me, and Login (zh & en)', () => {
   const days = {
     '2026-11-30': {
