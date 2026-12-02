@@ -103,9 +103,18 @@ function createApp({ lang = 'zh', today = '2026-12-01', profileOverrides = {}, d
     removeItem: k => { lsData.delete(k); }
   };
 
+  const fixedNowMs = new Date(`${today}T12:00:00`).getTime();
+  class FixedDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(fixedNowMs);
+      else super(...args);
+    }
+    static now() { return fixedNowMs; }
+  }
+
   const ctx = vm.createContext({
     console,
-    Math, Date, JSON, Object, Array, Set, Map, Number, String, Boolean, RegExp, Error, Promise,
+    Math, Date: FixedDate, JSON, Object, Array, Set, Map, Number, String, Boolean, RegExp, Error, Promise,
     parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent,
     setTimeout, clearTimeout,
     localStorage: ls,
