@@ -385,7 +385,7 @@ test('page navigation, boundary disabled states, zh/en localization, focus manag
   let fPg = app.getPager('feedback');
   let aPg = app.getPager('adjust');
   assert.equal(fPg.info, '1 / 3 · 7 total');
-  assert.equal(fPg.navAria, 'AI Feedback pagination');
+  assert.equal(fPg.navAria, 'AI Reviews pagination');
   assert.equal(aPg.info, '1 / 3 · 12 total');
   assert.equal(aPg.navAria, 'Applied Adjustments pagination');
   assert.match(app.appEl.innerHTML, /Summary for card #0/);
@@ -395,7 +395,7 @@ test('page navigation, boundary disabled states, zh/en localization, focus manag
   await app.click('page', fPg.next.v);
   fPg = app.getPager('feedback');
   assert.equal(fPg.info, '2 / 3 · 7 total');
-  assert.equal(app.srEl.textContent, 'AI Feedback, page 2 of 3, 7 total');
+  assert.equal(app.srEl.textContent, 'AI Reviews, page 2 of 3, 7 total');
   assert.match(app.appEl.innerHTML, /Summary for card #3/);
   assert.match(app.appEl.innerHTML, /Summary for card #5/);
   assert.doesNotMatch(app.appEl.innerHTML, /Summary for card #0/);

@@ -618,14 +618,14 @@ test('Record Daily Breakdown (cardio-only rest days + pagination) and 14-day AI 
   // Record tab -> Daily Breakdown (zh): cardio-only rest day appears on page 1, pagination shows 12 total (10/page)
   await env.click('tab', 'log');
   const logZh = env.appEl.innerHTML;
-  assert.ok(logZh.includes('有氧：坡度快走 20分钟（低强度 · 约79kcal）、间歇有氧 (HIIT) 15分钟（高强度/间歇 · 约161kcal）'), `expected zh cardio chip in daily breakdown, got: ${logZh.slice(0, 600)}`);
+  assert.ok(logZh.includes('有氧：坡度快走 20 分钟（低强度 · 净消耗约 79 kcal）、间歇有氧 (HIIT) 15 分钟（高强度/间歇 · 净消耗约 161 kcal）'), `expected zh cardio chip in daily breakdown, got: ${logZh.slice(0, 600)}`);
   assert.ok(logZh.includes('1 / 2 · 共 12 条'), 'pagination reflects 12 days including cardio-only day');
   assert.equal((logZh.match(/class="day"/g) || []).length, 10);
 
   // Switch to English -> Daily Breakdown translates cleanly with zero CJK leakage
   await env.click('lang', 'en');
   const logEn = env.appEl.innerHTML;
-  assert.ok(logEn.includes('Cardio: Incline Walk 20m (Low · ~79 kcal), Intervals (HIIT) 15m (High / Intervals · ~161 kcal)'));
+  assert.ok(logEn.includes('Cardio: Incline Walk 20 min (Low · ~79 kcal burned), Intervals (HIIT) 15 min (High / Intervals · ~161 kcal burned)'));
   assert.ok(logEn.includes('1 / 2 · 12 total'));
   // Strip any stored Chinese meal text from non-cardio checks; verify cardio chip itself has zero CJK
   const cardioChipEn = logEn.match(/<span class="chip">Cardio:[^<]+<\/span>/);
@@ -635,11 +635,11 @@ test('Record Daily Breakdown (cardio-only rest days + pagination) and 14-day AI 
   // 14-day AI Coach Review prompts in BOTH zh and en include cardio modality, minutes, intensity, ~kcal, and note
   const promptZh = vm.runInContext('buildFeedbackPrompt("", "zh")', env.ctx);
   assert.ok(promptZh.includes('2026-11-21：'));
-  assert.ok(promptZh.includes('有氧：坡度快走 20分钟（低强度 · 约79kcal） 备注:坡度 12；间歇有氧 (HIIT) 15分钟（高强度/间歇 · 约161kcal）'));
+  assert.ok(promptZh.includes('有氧：坡度快走 20 分钟（低强度 · 净消耗约 79 kcal） 备注:坡度 12；间歇有氧 (HIIT) 15 分钟（高强度/间歇 · 净消耗约 161 kcal）'));
 
   const promptEn = vm.runInContext('buildFeedbackPrompt("", "en")', env.ctx);
   assert.ok(promptEn.includes('2026-11-21:'));
-  assert.ok(promptEn.includes('Cardio: Incline Walk 20m (Low · ~79 kcal) [坡度 12]; Intervals (HIIT) 15m (High / Intervals · ~161 kcal)'));
+  assert.ok(promptEn.includes('Cardio: Incline Walk 20 min (Low · ~79 kcal burned) [坡度 12]; Intervals (HIIT) 15 min (High / Intervals · ~161 kcal burned)'));
 });
 
 test('sanitizer bounds validation and full server cloud sync + export/import round-trip preservation of day.cardio', async t => {
@@ -833,14 +833,14 @@ test('headless Chromium E2E: log, edit, reload persistence, language toggle, dai
   // Switch to Record tab -> Daily Breakdown shows cardio with ~kcal
   await page.locator('nav#tabs [data-act="tab"][data-v="log"]').click();
   const logText = await page.locator('#app').textContent();
-  assert.ok(logText.includes('有氧：坡度快走 30分钟（低强度 · 约119kcal）'));
+  assert.ok(logText.includes('有氧：坡度快走 30 分钟（低强度 · 净消耗约 119 kcal）'));
 
   // Switch language to English -> Daily Breakdown translates standard modality with ~kcal
   await page.locator('nav#tabs [data-act="tab"][data-v="me"]').click();
   await page.locator('[data-act="lang"][data-v="en"]').click();
   await page.locator('nav#tabs [data-act="tab"][data-v="log"]').click();
   const logEnText = await page.locator('#app').textContent();
-  assert.ok(logEnText.includes('Cardio: Incline Walk 30m (Low · ~119 kcal)'));
+  assert.ok(logEnText.includes('Cardio: Incline Walk 30 min (Low · ~119 kcal burned)'));
 
   await ctx.close();
 });

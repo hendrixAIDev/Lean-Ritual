@@ -153,7 +153,7 @@ test('inline scope chooser opens without window.confirm, shows preview and scope
   const openSwapV = app.findButtonDataV(app.appEl.innerHTML, 'adopt-open', '采纳：引体向上');
   await app.click('adopt-open', openSwapV);
   assert.equal(app.confirmCalls.length, 0);
-  assert.match(app.appEl.innerHTML, /引体向上（能做 6 个后负重） 3×4–6 → 高位下拉 3×4–6/);
+  assert.match(app.appEl.innerHTML, /引体向上（能做 6 个后负重） 3组 × 4–6次 → 高位下拉 3组 × 4–6次/);
   assert.match(app.appEl.innerHTML, />只改今天<\/button>/);
   assert.match(app.appEl.innerHTML, />长期调整<\/button>/);
   assert.match(app.appEl.innerHTML, />不采纳<\/button>/);
@@ -317,7 +317,7 @@ test('long-term swap with suggested sets is stored as exEdit (and runAI preserve
   // Adopt adjustment 0 (swap with numbers) as 长期调整 -> stored in p.exEdits, NOT p.swaps
   const open0 = app.findButtonDataV(app.appEl.innerHTML, 'adopt-open', '采纳：引体向上');
   await app.click('adopt-open', open0);
-  assert.match(app.appEl.innerHTML, /引体向上（能做 6 个后负重） 3×4–6 → 高位下拉 4×6–10/);
+  assert.match(app.appEl.innerHTML, /引体向上（能做 6 个后负重） 3组 × 4–6次 → 高位下拉 4组 × 6–10次/);
   const long0 = app.findButtonDataV(app.appEl.innerHTML, 'adopt-confirm', '长期调整');
   await app.click('adopt-confirm', long0);
 
@@ -589,7 +589,7 @@ test('no XSS via AI-provided from/to/text strings in chooser preview, data-v JSO
   // Open chooser preview escapes both hostile strings exactly once
   assert.match(app.appEl.innerHTML, /class="chooser"/);
   assertSafeHtml(app.appEl.innerHTML);
-  assert.match(app.appEl.innerHTML, /&lt;img src=x onerror=&quot;alert\(&#39;from&#39;\)&quot;&gt;.*→.*&lt;svg onload=alert\(&quot;to&quot;\)&gt;.*3×8–12/);
+  assert.match(app.appEl.innerHTML, /&lt;img src=x onerror=&quot;alert\(&#39;from&#39;\)&quot;&gt;.*→.*&lt;svg onload=alert\(&quot;to&quot;\)&gt;.*3组 × 8–12次/);
 
   // Confirm long-term adoption via round-tripped data-v and verify Feedback + 我的 views remain XSS-free
   const longV = app.findButtonDataV(app.appEl.innerHTML, 'adopt-confirm', '长期调整');

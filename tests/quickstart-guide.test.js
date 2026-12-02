@@ -383,7 +383,7 @@ test('1. Brand-new setup sets guideDismissed=false and renders Quick Start at 1/
 
     if (lang === 'zh') {
       assert.match(html, /新手快速上手/);
-      assert.match(html, /第一步：今天先打个卡，记下起始体重/);
+      assert.match(html, /今日开张：先打个卡，记下起始体重/);
       assert.match(html, /确认打卡/);
       assert.match(html, /去填完整打卡（步数 \/ 睡眠）↓/);
       assert.match(html, /生成专属训练与饮食计划/);

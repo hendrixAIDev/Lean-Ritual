@@ -377,7 +377,7 @@ test('conflict guard opens accessible dialog for kcalAdjust, stage, swaps, exEdi
 
   // 4. exEdits conflict -> shows 高脚杯深蹲 4×6–8 vs 默认（深蹲） -> Overwrite removes exEdit
   await app.click('undo-adjust', eEdit.id, { src: 'list' });
-  assert.match(app.appEl.innerHTML, /高脚杯深蹲 4×6–8/);
+  assert.match(app.appEl.innerHTML, /高脚杯深蹲 4组 × 6–8次/);
   assert.match(app.appEl.innerHTML, /默认（深蹲）/);
   await app.click('undo-force', eEdit.id);
   assert.equal(app.docs.get('app/profile').exEdits['深蹲'], undefined);

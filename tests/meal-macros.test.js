@@ -241,7 +241,7 @@ test('mealCard, manual entry, editing decimals, and display-only rounding on day
   // dayRow also formats at the display boundary without floating-point noise
   const rowHtml = vm.runInContext(`dayRow(S.days[${JSON.stringify(td)}])`, app.ctx);
   assert.match(rowHtml, /2021 kcal/);
-  assert.match(rowHtml, /P 105 g/);
+  assert.match(rowHtml, /105 g protein/);
   assert.doesNotMatch(rowHtml, /105\.04|2020\.8/);
 
   // Editing logged meal macros preserves 1 decimal for protein/carbs/fat and rounds kcal to integer

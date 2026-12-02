@@ -545,7 +545,7 @@ test('date, rest, and weight formatting in both zh and en', async () => {
   await vm.runInContext('setLang("en")', env.ctx);
   assert.equal(vm.runInContext('fmtDate("2026-11-18")', env.ctx), 'Wed, Nov 18');
   assert.equal(vm.runInContext('fmtShortDate("2026-11-18")', env.ctx), 'Nov 18');
-  assert.equal(vm.runInContext('fmtW(0)', env.ctx), 'BW');
+  assert.equal(vm.runInContext('fmtW(0)', env.ctx), 'Bodyweight');
   assert.equal(vm.runInContext('fmtW(62.5)', env.ctx), '62.5kg');
   assert.equal(vm.runInContext('fmtRest("2–3 分钟")', env.ctx), '2–3 min');
 });
@@ -822,7 +822,7 @@ test('switching language to English and saving keeps stored keys (workout, swaps
   const profAfterEdit = await env.store.get('app/profile');
   assert.equal(profAfterEdit.exEdits['上斜杠铃卧推'].name, '哑铃地板卧推');
   assert.equal(profAfterEdit.exEdits['上斜杠铃卧推'].rest, '3 分钟');
-  assert.equal(profAfterEdit.adjustLog.at(-1).text, '「上斜杠铃卧推」长期换成 哑铃地板卧推 3×4–6');
+  assert.equal(profAfterEdit.adjustLog.at(-1).text, '「上斜杠铃卧推」长期换成 哑铃地板卧推 3组 × 4–6次');
 
   // 2. Adopt bare swap (深蹲 -> 腿举) and kcal (-120) while in English
   await vm.runInContext('applyAction({ fid: "fb1", idx: 0, scope: "long", a: { kind: "swap", from: "深蹲", to: "腿举" } })', env.ctx);
