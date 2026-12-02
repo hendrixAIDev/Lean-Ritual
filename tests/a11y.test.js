@@ -856,6 +856,71 @@ test('headless Chromium axe-core audit: zero serious/critical violations across 
       await assertAxeClean(context, page, `${cfg.name}/today-rest-timer-done`);
       await page.locator('#rt-dismiss').click();
 
+      // Inline exercise editor searchable combobox open (full catalog + custom option row), WCAG border contrast, >=44px targets, Escape behavior
+      await page.locator('[aria-labelledby="ex-h-3"] [data-act="ed-open"]').click();
+      await page.locator('#ed-name').focus();
+      await page.locator('#ed-listbox').waitFor({ state: 'visible' });
+      await assertAxeClean(context, page, `${cfg.name}/today-exercise-combobox-open`);
+      const comboContrast = await page.evaluate(() => {
+        const box = document.querySelector('.ex-combo-box');
+        const list = document.querySelector('#ed-listbox');
+        const tip = box.closest('.tip');
+        const boxStyle = getComputedStyle(box);
+        const listStyle = getComputedStyle(list);
+        const tipStyle = getComputedStyle(tip);
+        const parseRgb = str => {
+          const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+          if (!m) throw new Error(`unexpected color: ${str}`);
+          return [Number(m[1]), Number(m[2]), Number(m[3])];
+        };
+        const lum = rgb => {
+          const [r, g, b] = rgb.map(v => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a, b) => {
+          const l1 = lum(parseRgb(a)), l2 = lum(parseRgb(b));
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        return {
+          boxBorderVsTip: ratio(boxStyle.borderTopColor, tipStyle.backgroundColor),
+          boxBorderVsBox: ratio(boxStyle.borderTopColor, boxStyle.backgroundColor),
+          listBorderVsList: ratio(listStyle.borderTopColor, listStyle.backgroundColor),
+          listBorderVsTip: ratio(listStyle.borderTopColor, tipStyle.backgroundColor)
+        };
+      });
+      assert.ok(comboContrast.boxBorderVsTip >= 3.0, `${cfg.name}: .ex-combo-box border vs .tip bg >= 3.0, got ${comboContrast.boxBorderVsTip.toFixed(2)}`);
+      assert.ok(comboContrast.boxBorderVsBox >= 3.0, `${cfg.name}: .ex-combo-box border vs box bg >= 3.0, got ${comboContrast.boxBorderVsBox.toFixed(2)}`);
+      assert.ok(comboContrast.listBorderVsList >= 3.0, `${cfg.name}: #ed-listbox border vs list bg >= 3.0, got ${comboContrast.listBorderVsList.toFixed(2)}`);
+      assert.ok(comboContrast.listBorderVsTip >= 3.0, `${cfg.name}: #ed-listbox border vs .tip bg >= 3.0, got ${comboContrast.listBorderVsTip.toFixed(2)}`);
+      if (cfg.viewport.width === 390 && cfg.colorScheme === 'light') {
+        const comboSizes = await page.evaluate(() => {
+          const check = sel => {
+            const r = document.querySelector(sel).getBoundingClientRect();
+            return { w: Math.round(r.width), h: Math.round(r.height) };
+          };
+          return {
+            clearBtn: check('#ed-clear'),
+            toggleBtn: check('#ed-toggle'),
+            firstOpt: check('#ed-listbox [role="option"]')
+          };
+        });
+        for (const [k, s] of Object.entries(comboSizes)) {
+          assert.ok(s.w >= 44 && s.h >= 44, `exercise combobox ${k} >= 44x44: ${JSON.stringify(s)}`);
+        }
+      }
+      await page.locator('#ed-name').fill(cfg.lang === 'en' ? 'Kettlebell Windmill' : '单臂壶铃风车');
+      await page.locator('#ed-listbox [data-ed-kind="custom"]').waitFor({ state: 'visible' });
+      await page.locator('#ed-name').press('ArrowDown');
+      await assertAxeClean(context, page, `${cfg.name}/today-exercise-combobox-custom`);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#ed-listbox').isVisible(), false, 'first Escape closes exercise dropdown');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#ed-name').count(), 0, 'second Escape closes exercise editor');
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.act), 'ed-open', 'closing editor restores focus to ed-open trigger');
+
       // Today cardio form open (including "other" custom input) + 44x44 tap target checks
       await page.locator('#cardio-open-btn').click();
       await page.locator('[data-act="cardio-type"][data-v="other"]').click();

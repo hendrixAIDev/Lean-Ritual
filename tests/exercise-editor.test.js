@@ -949,3 +949,310 @@ test('headless Chromium E2E: editing sets during deload week applies immediately
   assert.equal(await exCard2.locator('.presc').textContent(), '4 × 4–6');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 4);
 });
+
+test('searchable combobox catalog: full browsable list when unfiltered/empty, hip search (髋 & hip), custom exercise fallback, deduped user history, and en localization', async () => {
+  const date = '2026-12-01';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      swaps: { '二头弯举': '自创绳索弯举' },
+      exEdits: {}
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      '2026-11-28': {
+        date: '2026-11-28',
+        meals: [],
+        workout: {
+          key: 'legs',
+          done: true,
+          exercises: [{ name: '单臂壶铃风车', sets: [{ w: '12', r: '10' }] }]
+        }
+      }
+    }
+  });
+
+  // Open editor for slot 3 (侧平举)
+  await app.click('ed-open', '3');
+  const html = app.appEl.innerHTML;
+  const inputTag = html.match(/<input\b[^>]*\bid="ed-name"[^>]*>/i)?.[0] || '';
+  assert.ok(inputTag, '#ed-name input must render');
+  assert.doesNotMatch(inputTag, /\blist=/i, '#ed-name must not use native <datalist>');
+  assert.match(inputTag, /\brole="combobox"/);
+  assert.match(inputTag, /\bautocomplete="off"/);
+  assert.match(inputTag, /\bautocorrect="off"/);
+  assert.match(inputTag, /\bautocapitalize="off"/);
+  assert.match(inputTag, /\bspellcheck="false"/);
+  assert.match(inputTag, /\benterkeyhint="done"/);
+  assert.match(inputTag, /\baria-autocomplete="list"/);
+  assert.match(inputTag, /\baria-controls="ed-listbox"/);
+  assert.match(inputTag, /\bname="exercise-search"/);
+
+  // 1. Unfiltered full catalog (initial pre-filled "侧平举" with ddFilter=false)
+  const fullOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "侧平举", ddFilter: false })', app.ctx);
+  assert.ok(fullOpts.length >= 60, `expected rich browsable catalog (>=60), got ${fullOpts.length}`);
+  assert.equal(fullOpts[0].value, '侧平举', 'current slot alts are prioritized first');
+  assert.equal(fullOpts[0].isAlt, true);
+  assert.equal(fullOpts[0].isSelected, true);
+  assert.equal(new Set(fullOpts.map(o => o.value)).size, fullOpts.length, 'catalog options must be deduplicated');
+  assert.ok(fullOpts.some(o => o.value === '坐姿髋外展'), 'catalog includes 坐姿髋外展');
+  assert.ok(fullOpts.some(o => o.value === '坐姿髋内收'), 'catalog includes 坐姿髋内收');
+  assert.ok(fullOpts.some(o => o.value === '自创绳索弯举' && o.isUserSaved), 'includes custom exercise from swaps');
+  assert.ok(fullOpts.some(o => o.value === '单臂壶铃风车' && o.isUserSaved), 'includes custom exercise from past workouts');
+
+  // 2. Empty input ("") with ddFilter=false also shows full browsable list
+  const emptyOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', app.ctx);
+  assert.equal(emptyOpts.length, fullOpts.length);
+
+  // 3. Searching "髋" surfaces direct 髋 machines first plus related hip/glute exercises + custom fallback
+  const hipOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "髋", ddFilter: true })', app.ctx);
+  const hipValues = hipOpts.map(o => o.value);
+  assert.ok(hipValues.includes('坐姿髋外展'), 'searching 髋 includes 坐姿髋外展');
+  assert.ok(hipValues.includes('坐姿髋内收'), 'searching 髋 includes 坐姿髋内收');
+  assert.ok(hipValues.includes('杠铃臀推'), 'searching 髋 includes 杠铃臀推 via hip keyword');
+  assert.ok(hipValues.includes('臀桥'), 'searching 髋 includes 臀桥 via hip keyword');
+  assert.ok(hipValues.indexOf('坐姿髋外展') < hipValues.indexOf('杠铃臀推'), 'direct 髋 name matches rank before keyword matches');
+  assert.equal(hipOpts.at(-1).kind, 'custom', 'non-exact query offers custom exercise row at bottom');
+  assert.equal(hipOpts.at(-1).label, '使用自定义动作：「髋」');
+
+  // 4. Completely custom query shows single custom confirmation row
+  const customOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "单臂壶铃风车进阶版", ddFilter: true })', app.ctx);
+  assert.equal(customOpts.length, 1);
+  assert.equal(customOpts[0].kind, 'custom');
+  assert.equal(customOpts[0].value, '单臂壶铃风车进阶版');
+  assert.equal(customOpts[0].label, '使用自定义动作：「单臂壶铃风车进阶版」');
+
+  // 5. English mode: zero CJK in built-in options, English search works
+  const enApp = createApp({ lang: 'en', today: date, days: { [date]: { date, override: 'push', meals: [] } } });
+  const enHip = vm.runInContext('edDropdownOptions("侧平举", { name: "hip", ddFilter: true })', enApp.ctx);
+  assert.ok(enHip.some(o => o.label === 'Seated Hip Abduction'), 'EN search "hip" finds Seated Hip Abduction');
+  assert.ok(enHip.some(o => o.label === 'Seated Hip Adduction'), 'EN search "hip" finds Seated Hip Adduction');
+  assert.ok(enHip.some(o => o.label === 'Barbell Hip Thrust'), 'EN search "hip" finds Barbell Hip Thrust');
+  const enCustom = vm.runInContext('edDropdownOptions("侧平举", { name: "Kettlebell Windmill", ddFilter: true })', enApp.ctx);
+  assert.equal(enCustom.length, 1);
+  assert.equal(enCustom[0].label, 'Use custom exercise: "Kettlebell Windmill"');
+  const enFull = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', enApp.ctx);
+  for (const o of enFull) {
+    assert.doesNotMatch(o.label, /[\u3400-\u9fff]/, `EN built-in option must not leak CJK: ${o.label}`);
+  }
+});
+
+test('headless Chromium E2E (390×844): custom searchable exercise dropdown works when empty, pre-filled, searching 髋, custom names, keyboard nav, outside click, and EN mode', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) {
+    t.skip('Playwright/Chromium not installed in this environment');
+    return;
+  }
+
+  const srv = await startTestServer(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'edcombo@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'edcombo-strong-password-123';
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
+
+  await page.goto(`${srv.base}/login.html?invite=${encodeURIComponent(invite.token)}&email=${encodeURIComponent(invite.email)}`);
+  await page.locator('#n').fill('Combo Tester');
+  await page.locator('#p').fill(pwStr);
+  await page.locator('#c-terms').check();
+  await page.locator('#c-sensitive').check();
+  await page.locator('#go').click();
+  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor();
+
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const u = new URL(mail.url);
+  await page.goto(`${srv.base}${u.pathname}${u.search}`);
+  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor();
+
+  await page.locator('#e').fill(invite.email);
+  await page.locator('#p').fill(pwStr);
+  await page.locator('#go').click();
+  await page.locator('#setup').waitFor({ state: 'visible' });
+  await page.locator('#f-age').fill('30');
+  await page.locator('#f-height').fill('176');
+  await page.locator('#f-weight').fill('74');
+  await page.locator('#f-bf').fill('16');
+  await page.locator('button[type="submit"]').click();
+  await page.locator('nav#tabs').waitFor({ state: 'visible' });
+
+  await page.evaluate(async () => {
+    const td = todayStr();
+    await updateDay(td, d => { d.override = 'push'; });
+  });
+
+  // Slot 3 is 侧平举 (exact card from user screenshot!)
+  const exCard3 = page.locator('[aria-labelledby="ex-h-3"]');
+  await exCard3.locator('#ex-h-3').waitFor({ state: 'visible' });
+  assert.equal(await exCard3.locator('#ex-h-3').textContent(), '侧平举');
+
+  // Open 调整「侧平举」这一项
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  const inp = page.locator('#ed-name');
+  const listbox = page.locator('#ed-listbox');
+  await inp.waitFor({ state: 'visible' });
+
+  // Verify input attributes suppress iOS Contact AutoFill & native datalist
+  const attrs = await inp.evaluate(el => ({
+    list: el.getAttribute('list'),
+    autocomplete: el.getAttribute('autocomplete'),
+    autocorrect: el.getAttribute('autocorrect'),
+    autocapitalize: el.getAttribute('autocapitalize'),
+    spellcheck: el.getAttribute('spellcheck'),
+    enterkeyhint: el.getAttribute('enterkeyhint'),
+    role: el.getAttribute('role'),
+    ariaExpanded: el.getAttribute('aria-expanded'),
+    ariaControls: el.getAttribute('aria-controls'),
+    ariaAutocomplete: el.getAttribute('aria-autocomplete'),
+    name: el.getAttribute('name')
+  }));
+  assert.equal(attrs.list, null);
+  assert.equal(attrs.autocomplete, 'off');
+  assert.equal(attrs.autocorrect, 'off');
+  assert.equal(attrs.autocapitalize, 'off');
+  assert.equal(attrs.spellcheck, 'false');
+  assert.equal(attrs.enterkeyhint, 'done');
+  assert.equal(attrs.role, 'combobox');
+  assert.equal(attrs.ariaExpanded, 'false');
+  assert.equal(attrs.ariaControls, 'ed-listbox');
+  assert.equal(attrs.ariaAutocomplete, 'list');
+  assert.equal(attrs.name.includes('name'), false);
+
+  // 1. Tapping/focusing #ed-name while pre-filled with "侧平举" opens full browsable dropdown unclipped in 390×844
+  await inp.click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await inp.getAttribute('aria-expanded'), 'true');
+  const fullBox = await listbox.boundingBox();
+  assert.ok(fullBox && fullBox.height >= 120, `dropdown should have visible height, got ${JSON.stringify(fullBox)}`);
+  assert.ok(fullBox.x >= 0 && fullBox.x + fullBox.width <= 390, `dropdown must not clip horizontally in 390px viewport: ${JSON.stringify(fullBox)}`);
+  const fullCount = await listbox.locator('[role="option"]').count();
+  assert.ok(fullCount >= 60, `expected full catalog (>=60 options) on initial focus, got ${fullCount}`);
+  assert.equal(await listbox.locator('[role="option"][aria-selected="true"]').first().locator('.ex-opt-name').textContent(), '侧平举');
+  // Verify no ancestor clips overflow:hidden around #ed-listbox
+  const clippingAncestor = await listbox.evaluate(el => {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const ov = getComputedStyle(p).overflowY;
+      if (ov === 'hidden' || ov === 'clip') return p.className || p.tagName;
+      p = p.parentElement;
+    }
+    return null;
+  });
+  assert.equal(clippingAncestor, null, 'no ancestor should clip #ed-listbox with overflow:hidden');
+
+  // 2. Tapping Clear (×) empties input AND keeps dropdown OPEN with full list
+  await page.locator('#ed-clear').click();
+  assert.equal(await inp.inputValue(), '');
+  assert.equal(await listbox.isVisible(), true);
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 3. Outside click closes dropdown; focusing empty input re-opens full list
+  await page.locator('#ed-heading').click();
+  assert.equal(await listbox.isVisible(), false);
+  assert.equal(await inp.getAttribute('aria-expanded'), 'false');
+  await inp.focus();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 4. Typing "髋" filters live and surfaces 坐姿髋外展 / 坐姿髋内收
+  await inp.fill('髋');
+  await listbox.waitFor({ state: 'visible' });
+  const hipTexts = await listbox.locator('[role="option"] .ex-opt-name').allTextContents();
+  assert.ok(hipTexts.includes('坐姿髋外展'), `expected 坐姿髋外展 in ${JSON.stringify(hipTexts)}`);
+  assert.ok(hipTexts.includes('坐姿髋内收'), `expected 坐姿髋内收 in ${JSON.stringify(hipTexts)}`);
+  assert.ok(hipTexts.some(txt => txt.includes('使用自定义动作：「髋」')), 'custom fallback row present');
+
+  // 5. Clearing back to empty via fill('') keeps dropdown OPEN showing full list
+  await inp.fill('');
+  assert.equal(await listbox.isVisible(), true);
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 6. Search "髋", click 坐姿髋外展 -> populates input, closes dropdown, save 只换今天
+  await inp.fill('髋');
+  await listbox.locator('[role="option"][data-ed-val="坐姿髋外展"]').click();
+  assert.equal(await inp.inputValue(), '坐姿髋外展');
+  assert.equal(await listbox.isVisible(), false);
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '坐姿髋外展');
+
+  // 7. Re-open, type "髋", select 坐姿髋内收 with keyboard (ArrowDown + Enter), save 以后每次推日都换 (always) & verify reload
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').fill('髋');
+  await listbox.waitFor({ state: 'visible' });
+  await page.locator('#ed-name').press('ArrowDown');
+  const firstActiveId = await page.locator('#ed-name').getAttribute('aria-activedescendant');
+  assert.equal(firstActiveId, 'ed-opt-0');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-1');
+  await page.locator('#ed-name').press('ArrowUp');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-0');
+  // Move to 坐姿髋内收 (index 1) and press Enter
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '坐姿髋内收');
+  assert.equal(await listbox.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ed-name');
+  await page.locator('button[data-act="ed-scope"][data-v="always"]').click();
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '坐姿髋内收');
+
+  await page.reload();
+  await exCard3.locator('#ex-h-3').waitFor({ state: 'visible' });
+  assert.equal(await exCard3.locator('#ex-h-3').textContent(), '坐姿髋内收');
+
+  // 8. Custom exercise name ("单臂壶铃风车"): shows custom confirmation row, saves cleanly, appears in future dropdown
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').fill('单臂壶铃风车');
+  await listbox.waitFor({ state: 'visible' });
+  const customRow = listbox.locator('[role="option"][data-ed-kind="custom"]');
+  await customRow.waitFor({ state: 'visible' });
+  assert.match(await customRow.textContent(), /使用自定义动作：「单臂壶铃风车」/);
+  await customRow.click();
+  assert.equal(await page.locator('#ed-name').inputValue(), '单臂壶铃风车');
+  assert.equal(await listbox.isVisible(), false);
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '单臂壶铃风车');
+
+  // 9. Toggle chevron + Escape closes dropdown first, second Escape closes editor
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-toggle').click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.ok(await listbox.locator('[role="option"][data-ed-val="单臂壶铃风车"]').count() === 1, 'saved custom exercise appears in dropdown');
+  await page.keyboard.press('Escape');
+  assert.equal(await listbox.isVisible(), false, 'first Escape closes dropdown');
+  assert.equal(await page.locator('#ed-name').isVisible(), true, 'editor remains open after first Escape');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#ed-name').count(), 0, 'second Escape closes editor');
+
+  // 10. English localization check
+  await page.evaluate(async () => { await setLang('en', { persistProfile: false }); });
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  assert.equal(await page.locator('#ed-toggle').getAttribute('aria-label'), 'Toggle exercise list');
+  assert.equal(await page.locator('#ed-clear').getAttribute('aria-label'), 'Clear exercise name');
+  await page.locator('#ed-name').fill('hip');
+  await listbox.waitFor({ state: 'visible' });
+  const enListText = await listbox.textContent();
+  assert.match(enListText, /Seated Hip Abduction/);
+  assert.match(enListText, /Seated Hip Adduction/);
+  assert.doesNotMatch(enListText, /[\u3400-\u9fff]/, `EN dropdown should not leak CJK: ${enListText}`);
+  await listbox.locator('[role="option"][data-ed-val="坐姿髋外展"]').click();
+  assert.equal(await page.locator('#ed-name').inputValue(), 'Seated Hip Abduction');
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === 'Seated Hip Abduction');
+
+  assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
+});

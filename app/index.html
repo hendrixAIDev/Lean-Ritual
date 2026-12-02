@@ -248,6 +248,30 @@ details.how[open] > *:not(summary){margin-top:6px}
 .ret-card{border-color:var(--accent)}
 .ret-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .ret-acts{gap:8px}
+.ex-combo-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ex-combo{position:relative;min-width:0}
+.ex-combo-box{display:flex;align-items:center;background:var(--surface);border:1.5px solid var(--muted);border-radius:8px;min-height:44px;min-width:0;padding-left:10px}
+.ex-combo-box:focus-within,.ex-combo.is-open .ex-combo-box{border-color:var(--accent)}
+.ex-combo-box:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.ex-combo-box input{border:0;background:transparent;padding:8px 4px 8px 0;flex:1 1 0;width:0;min-width:0;min-height:42px;font:inherit;font-size:16px;color:var(--ink)}
+.ex-combo-box input::placeholder{color:var(--muted);opacity:1}
+.ex-combo-box input:focus-visible{outline:none}
+.ex-combo-btn{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;border-radius:6px;padding:0;cursor:pointer}
+.ex-combo-btn:hover{color:var(--ink)}
+.ex-combo-clear{font-size:20px;line-height:1}
+.ex-combo-toggle svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s ease}
+.ex-combo.is-open .ex-combo-toggle svg{transform:rotate(180deg)}
+.ex-combo-list{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:9;max-height:228px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--surface);border:1.5px solid var(--accent);border-radius:10px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;gap:2px}
+.ex-combo-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 10px;border-radius:7px;color:var(--ink);font-size:15px;line-height:1.35;cursor:pointer;text-align:left;user-select:none}
+.ex-combo-opt:hover,.ex-combo-opt.is-active{background:var(--accent-soft);color:var(--ink)}
+.ex-combo-opt.is-selected .ex-opt-name{font-weight:700}
+.ex-combo-opt.is-selected .ex-opt-tag{color:var(--accent);font-weight:600}
+.ex-combo-opt:hover .ex-opt-tag,.ex-combo-opt.is-active .ex-opt-tag{color:var(--ink)}
+.ex-opt-name{min-width:0;overflow-wrap:anywhere}
+.ex-opt-tag{flex:none;font-size:12px;color:var(--muted);white-space:nowrap}
+.ex-combo-opt.is-custom{border-top:1px solid var(--line);margin-top:2px;padding-top:10px;color:var(--accent);font-weight:600}
+.ex-combo-opt.is-custom:first-child{border-top:0;margin-top:0;padding-top:8px}
+.ex-combo-opt.is-custom:hover,.ex-combo-opt.is-custom.is-active{color:var(--ink)}
 .hero{padding-block:8px 4px;display:flex;flex-direction:column;gap:6px}
 .hero .big{font-size:40px;color:var(--accent)}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
@@ -443,7 +467,163 @@ const EX_EN = {
   "反向卷腹":"Reverse Crunch",
   "器械卷腹":"Machine Crunch",
   "仰卧举腿":"Lying Leg Raise",
+  "坐姿髋外展":"Seated Hip Abduction",
+  "坐姿髋内收":"Seated Hip Adduction",
+  "俯卧髋伸展":"Prone Hip Extension",
+  "器械臀推":"Machine Hip Thrust",
+  "绳索后踢":"Cable Glute Kickback",
+  "弹力带蚌式开合":"Banded Clamshell",
+  "弹力带蟹步横移":"Banded Monster Walk",
+  "山羊挺身（罗马椅）":"Back Extension (Hyperextension)",
+  "哑铃侧平举":"Dumbbell Lateral Raise",
+  "绳索侧平举":"Cable Lateral Raise",
+  "器械侧平举":"Machine Lateral Raise",
+  "器械坐姿推肩":"Machine Shoulder Press",
+  "阿诺德推举":"Arnold Press",
+  "蝴蝶机反向飞鸟":"Reverse Pec Deck Fly",
+  "绳索面拉":"Cable Face Pull",
+  "哑铃前平举":"Dumbbell Front Raise",
+  "器械坐姿推胸":"Machine Chest Press",
+  "蝴蝶机夹胸":"Pec Deck Fly",
+  "绳索夹胸":"Cable Chest Fly",
+  "史密斯上斜卧推":"Smith Machine Incline Press",
+  "双杠臂屈伸":"Chest Dip",
+  "哑铃飞鸟":"Dumbbell Chest Fly",
+  "坐姿绳索划船":"Seated Cable Row",
+  "单臂哑铃划船":"Single-Arm Dumbbell Row",
+  "器械坐姿划船":"Machine Seated Row",
+  "直臂下压":"Straight-Arm Pulldown",
+  "辅助引体向上":"Assisted Pull-Up",
+  "反握高位下拉":"Underhand Lat Pulldown",
+  "哈克深蹲":"Hack Squat",
+  "坐姿腿屈伸":"Leg Extension",
+  "坐姿腿弯举":"Seated Leg Curl",
+  "箭步蹲":"Walking Lunge",
+  "哑铃罗马尼亚硬拉":"Dumbbell Romanian Deadlift",
+  "坐姿提踵":"Seated Calf Raise",
+  "站姿提踵":"Standing Calf Raise",
+  "壶铃摆荡":"Kettlebell Swing",
+  "上斜哑铃弯举":"Incline Dumbbell Curl",
+  "牧师凳弯举":"Preacher Curl",
+  "绳索二头弯举":"Cable Bicep Curl",
+  "仰卧杠铃臂屈伸":"Skull Crusher",
+  "哑铃颈后臂屈伸":"Overhead Dumbbell Triceps Extension",
+  "绳索单臂下压":"Single-Arm Cable Pushdown",
+  "悬垂举腿":"Hanging Leg Raise",
+  "绳索卷腹":"Cable Crunch",
+  "健腹轮":"Ab Wheel Rollout",
+  "帕洛夫抗旋转推举":"Pallof Press",
   "未命名动作":"Unnamed Exercise"
+};
+const EXTRA_EX_NAMES = [
+  "坐姿髋外展","坐姿髋内收","俯卧髋伸展","器械臀推","绳索后踢","弹力带蚌式开合","弹力带蟹步横移","山羊挺身（罗马椅）",
+  "哑铃侧平举","绳索侧平举","器械侧平举","器械坐姿推肩","阿诺德推举","蝴蝶机反向飞鸟","绳索面拉","哑铃前平举",
+  "器械坐姿推胸","蝴蝶机夹胸","绳索夹胸","史密斯上斜卧推","双杠臂屈伸","哑铃飞鸟",
+  "坐姿绳索划船","单臂哑铃划船","器械坐姿划船","直臂下压","辅助引体向上","反握高位下拉",
+  "哈克深蹲","坐姿腿屈伸","坐姿腿弯举","箭步蹲","哑铃罗马尼亚硬拉","坐姿提踵","站姿提踵","壶铃摆荡",
+  "上斜哑铃弯举","牧师凳弯举","绳索二头弯举","仰卧杠铃臂屈伸","哑铃颈后臂屈伸","绳索单臂下压",
+  "悬垂举腿","绳索卷腹","健腹轮","帕洛夫抗旋转推举"
+];
+const EX_SEARCH_KW = {
+  "上斜杠铃卧推":"胸 上胸 推 chest upper bench incline barbell",
+  "上斜哑铃卧推":"胸 上胸 推 chest upper dumbbell incline",
+  "平板杠铃卧推":"胸 卧推 推 chest flat bench barbell",
+  "平板哑铃卧推":"胸 卧推 chest dumbbell flat",
+  "哑铃地板卧推":"胸 护肩 chest floor press shoulder",
+  "俯卧撑":"胸 居家 自重 chest pushup bodyweight",
+  "下斜俯卧撑":"胸 上胸 居家 chest pushup decline",
+  "上斜俯卧撑":"胸 居家 护肩 chest pushup incline",
+  "器械坐姿推胸":"胸 推 器械 chest machine press",
+  "蝴蝶机夹胸":"胸 孤立 器械 chest fly pec deck",
+  "绳索夹胸":"胸 龙门架 chest cable fly",
+  "史密斯上斜卧推":"胸 上胸 smith incline chest",
+  "双杠臂屈伸":"胸 三头 chest tricep dip",
+  "哑铃飞鸟":"胸 chest dumbbell fly",
+  "站姿杠铃推举":"肩 推举 ohp shoulder overhead barbell",
+  "坐姿哑铃推举":"肩 推举 shoulder dumbbell press",
+  "哑铃推举":"肩 推举 shoulder press",
+  "地雷架单臂推举":"肩 护肩 炮筒 shoulder landmine press",
+  "派克俯卧撑":"肩 居家 自重 shoulder pike bodyweight",
+  "器械坐姿推肩":"肩 推举 器械 shoulder machine press",
+  "阿诺德推举":"肩 哑铃 shoulder arnold press",
+  "侧平举":"肩 中束 哑铃 shoulder lateral delt side raise",
+  "弹力带侧平举":"肩 中束 居家 shoulder band lateral raise",
+  "哑铃侧平举":"肩 中束 shoulder dumbbell lateral delt raise",
+  "绳索侧平举":"肩 中束 龙门架 shoulder cable lateral delt raise",
+  "器械侧平举":"肩 中束 器械 shoulder machine lateral delt raise",
+  "哑铃前平举":"肩 前束 shoulder front raise",
+  "蝴蝶机反向飞鸟":"肩 后束 背 rear delt reverse fly",
+  "面拉":"肩 后束 背 rear delt face pull cable",
+  "绳索面拉":"肩 后束 背 rear delt cable face pull",
+  "弹力带面拉":"肩 后束 居家 rear delt band face pull",
+  "面拉或后飞鸟":"肩 后束 rear delt face pull fly",
+  "俯身后飞鸟":"肩 后束 rear delt fly",
+  "三头伸展":"手臂 三头 triceps arm extension",
+  "绳索下压":"手臂 三头 龙门架 triceps cable pushdown",
+  "窄距俯卧撑":"手臂 三头 居家 triceps pushup",
+  "仰卧杠铃臂屈伸":"手臂 三头 triceps skull crusher",
+  "哑铃颈后臂屈伸":"手臂 三头 triceps overhead extension",
+  "绳索单臂下压":"手臂 三头 triceps cable pushdown",
+  "硬拉":"背 腿 臀 髋 屈髋 deadlift hip hinge back posterior",
+  "六角杠铃硬拉":"背 腿 臀 髋 trap bar deadlift hip",
+  "罗马尼亚硬拉":"腿 臀 髋 屈髋 腘绳肌 rdl hip hinge hamstring glute",
+  "单腿罗马尼亚硬拉":"腿 臀 髋 居家 rdl single leg hip",
+  "哑铃罗马尼亚硬拉":"腿 臀 髋 腘绳肌 rdl dumbbell hip hamstring",
+  "坐姿髋外展":"髋 臀 臀中肌 器械 腿 hip abduction abductor glute machine",
+  "坐姿髋内收":"髋 大腿内侧 器械 腿 hip adduction adductor inner thigh machine",
+  "俯卧髋伸展":"髋 臀 hip extension glute",
+  "杠铃臀推":"髋 臀 臀大肌 hip thrust glute barbell",
+  "器械臀推":"髋 臀 器械 hip thrust glute machine",
+  "臀桥":"髋 臀 居家 hip glute bridge",
+  "单腿臀桥":"髋 臀 居家 hip single leg glute bridge",
+  "绳索后踢":"髋 臀 龙门架 hip glute kickback cable",
+  "弹力带蚌式开合":"髋 臀 臀中肌 居家 hip glute clamshell band",
+  "弹力带蟹步横移":"髋 臀 臀中肌 居家 hip glute walk band",
+  "山羊挺身（罗马椅）":"髋 臀 下背 竖脊肌 hip glute back extension",
+  "壶铃摆荡":"髋 臀 屈髋 爆发 hip hinge kettlebell swing glute",
+  "深蹲":"腿 臀 髋 股四头肌 squat leg quad glute hip",
+  "箱式深蹲":"腿 臀 护膝 box squat leg",
+  "高脚杯深蹲":"腿 臀 哑铃 goblet squat leg",
+  "哈克深蹲":"腿 股四头肌 器械 hack squat leg quad",
+  "腿举":"腿 股四头肌 器械 leg press quad",
+  "保加利亚分腿蹲":"腿 臀 髋 单腿 split squat bulgarian leg glute hip",
+  "分腿蹲":"腿 臀 居家 split squat leg",
+  "箭步蹲":"腿 臀 髋 lunge leg glute",
+  "坐姿腿屈伸":"腿 股四头肌 器械 leg extension quad",
+  "俯卧腿弯举":"腿 腘绳肌 器械 leg curl hamstring",
+  "坐姿腿弯举":"腿 腘绳肌 器械 seated leg curl hamstring",
+  "坐姿提踵":"小腿 腿 calf raise",
+  "站姿提踵":"小腿 腿 calf raise",
+  "引体向上":"背 背阔肌 pullup back lat",
+  "辅助引体向上":"背 背阔肌 器械 assisted pullup back lat",
+  "高位下拉":"背 背阔肌 器械 lat pulldown back",
+  "反握高位下拉":"背 背阔肌 二头 underhand lat pulldown back",
+  "弹力带下拉":"背 背阔肌 居家 band pulldown back",
+  "杠铃划船":"背 划船 barbell row back",
+  "胸托哑铃划船":"背 划船 护腰 chest supported row back",
+  "反向划船":"背 划船 居家 inverted row back",
+  "坐姿绳索划船":"背 划船 龙门架 seated cable row back",
+  "单臂哑铃划船":"背 划船 哑铃 single arm dumbbell row back",
+  "器械坐姿划船":"背 划船 器械 machine row back",
+  "直臂下压":"背 背阔肌 龙门架 straight arm pulldown lat back",
+  "二头弯举":"手臂 二头 bicep curl arm",
+  "锤式弯举":"手臂 二头 前臂 hammer curl arm",
+  "背包弯举":"手臂 二头 居家 curl arm",
+  "上斜哑铃弯举":"手臂 二头 incline curl bicep",
+  "牧师凳弯举":"手臂 二头 preacher curl bicep",
+  "绳索二头弯举":"手臂 二头 龙门架 cable curl bicep",
+  "腹肌":"核心 腹 abs core",
+  "悬垂举腿":"核心 腹 hanging leg raise abs core",
+  "器械卷腹":"核心 腹 machine crunch abs core",
+  "绳索卷腹":"核心 腹 跪姿 cable crunch abs core",
+  "仰卧举腿":"核心 腹 leg raise abs core",
+  "反向卷腹":"核心 腹 reverse crunch abs core",
+  "平板支撑":"核心 腹 护腰 plank core abs",
+  "死虫":"核心 腹 护腰 dead bug core abs",
+  "鸟狗式":"核心 下背 护腰 bird dog core",
+  "侧桥":"核心 腹斜肌 side plank core",
+  "健腹轮":"核心 腹 ab wheel rollout core",
+  "帕洛夫抗旋转推举":"核心 抗旋转 龙门架 pallof press core"
 };
 const EX_ZH_BY_EN = Object.fromEntries(Object.entries(EX_EN).map(([z, e]) => [e.toLowerCase(), z]));
 const CUES_EN = {
@@ -747,6 +927,9 @@ const I18N = {
     "unit.bw":"自重",
     "ed.title":"调整「{orig}」这一项", "common.collapse":"收起",
     "ed.alts":"常用替代", "ed.newEx":"新动作（可从列表选，也可以自己写）",
+    "ed.searchPh":"搜索动作或自己输入…", "ed.clearAria":"清空动作名", "ed.toggleListAria":"展开动作列表",
+    "ed.optAlt":"常用替代", "ed.optCurrent":"当前", "ed.optSaved":"曾用",
+    "ed.optCustom":"使用自定义动作：「{name}」", "ed.optCustomTag":"自定义",
     "ed.whyLabel":"想换的原因（给 AI 参考，可空）",
     "ed.whyPh":"例如：器械被占了 / 做的时候腰不舒服 / 想练得更侧重上胸",
     "ed.aiBusy":"AI 思考中…", "ed.aiAsk":"让 AI 推荐 3 个",
@@ -1274,6 +1457,9 @@ const I18N = {
     "unit.bw":"BW",
     "ed.title":'Adjust "{orig}"', "common.collapse":"Close",
     "ed.alts":"Common alternatives", "ed.newEx":"New exercise (pick from list or type)",
+    "ed.searchPh":"Search exercises or type custom…", "ed.clearAria":"Clear exercise name", "ed.toggleListAria":"Toggle exercise list",
+    "ed.optAlt":"Suggested", "ed.optCurrent":"Current", "ed.optSaved":"Recent",
+    "ed.optCustom":'Use custom exercise: "{name}"', "ed.optCustomTag":"Custom",
     "ed.whyLabel":"Reason for swap (for AI, optional)",
     "ed.whyPh":"e.g. Bench taken / lower back tight / want more upper chest focus",
     "ed.aiBusy":"Thinking…", "ed.aiAsk":"Ask AI for 3 options",
@@ -2710,6 +2896,7 @@ function renderPager(pg, key, opts = {}){
   </nav>`;
 }
 
+let suppressEdFocusOpen = false;
 function render(){
   applyDocLang();
   const app = $("#app"), tabs = $("#tabs");
@@ -2734,8 +2921,11 @@ function render(){
     const nextEl = typeof document.getElementById === "function" ? document.getElementById(keepFocus.id) : null;
     if (nextEl && !nextEl.disabled) {
       if (keepFocus.keepVal && keepFocus.val !== undefined) nextEl.value = keepFocus.val;
+      const prevSup = suppressEdFocusOpen;
+      suppressEdFocusOpen = true;
       try { nextEl.focus({preventScroll: true}); } catch { try { nextEl.focus(); } catch {} }
-      if (keepFocus.start != null && keepFocus.end != null) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
+      suppressEdFocusOpen = prevSup;
+      if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
     }
   }
 }
@@ -3728,19 +3918,197 @@ function altsFor(orig){
   }
   return [...new Set(out)];
 }
-function allExNames(){
+function builtInExNames(){
   const out = new Set();
   for (const k of ORDER) for (const ex of PROGRAM[k].ex) altsFor(ex.name).forEach(n => out.add(n));
   Object.keys(CUES).forEach(n => out.add(n));
+  EXTRA_EX_NAMES.forEach(n => out.add(n));
   return [...out];
+}
+function userCustomExNames(builtInSet){
+  const out = [];
+  const seen = new Set(builtInSet || builtInExNames());
+  const add = raw => {
+    const n = canonExName(raw);
+    if (!n || n === "未命名动作" || seen.has(n)) return;
+    seen.add(n);
+    out.push(n);
+  };
+  const p = S.profile || {};
+  Object.values(p.swaps || {}).forEach(add);
+  Object.values(p.exEdits || {}).forEach(e => add(e?.name));
+  for (const day of Object.values(S.days || {})) {
+    Object.values(day?.exEdits || {}).forEach(e => add(e?.name));
+    (day?.custom?.ex || []).forEach(e => add(e?.name));
+    (day?.extra?.ex || []).forEach(e => add(e?.name));
+    (day?.workout?.exercises || []).forEach(e => add(e?.name));
+    (day?.workout?.plan || []).forEach(e => add(e?.name));
+  }
+  return out;
+}
+function allExNames(){
+  const builtIn = builtInExNames();
+  return [...builtIn, ...userCustomExNames(new Set(builtIn))];
+}
+function edDropdownOptions(orig, ed){
+  const builtIn = builtInExNames();
+  const builtInSet = new Set(builtIn);
+  const userCustom = userCustomExNames(builtInSet);
+  const userCustomSet = new Set(userCustom);
+  const alts = altsFor(orig);
+  const altSet = new Set(alts);
+  const ordered = [];
+  const seen = new Set();
+  const pushUnique = n => { if (n && !seen.has(n)) { seen.add(n); ordered.push(n); } };
+  alts.forEach(pushUnique);
+  userCustom.forEach(pushUnique);
+  builtIn.forEach(pushUnique);
+
+  const rawQuery = String(ed?.name ?? "").trim();
+  const curCanon = canonExName(rawQuery);
+  const filtering = !!(ed?.ddFilter && rawQuery);
+  const q = rawQuery.toLowerCase();
+  const tokens = filtering ? q.split(/\s+/).filter(Boolean) : [];
+  const matched = [];
+
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const canon = ordered[idx];
+    const disp = exName(canon);
+    const en = hasOwn(EX_EN, canon) ? EX_EN[canon] : "";
+    const kw = EX_SEARCH_KW[canon] || EX_SEARCH_KW[baseName(canon)] || "";
+    const isAlt = altSet.has(canon);
+    const isSelected = !!curCanon && curCanon === canon;
+    const isUserSaved = userCustomSet.has(canon);
+    if (!filtering) {
+      matched.push({ kind:"catalog", value:canon, label:disp, isAlt, isSelected, isUserSaved, score:0, idx });
+      continue;
+    }
+    const dispLow = disp.toLowerCase();
+    const zhLow = canon.toLowerCase();
+    const enLow = en.toLowerCase();
+    const hay = `${dispLow} ${zhLow} ${enLow} ${kw.toLowerCase()}`;
+    if (!tokens.every(tok => hay.includes(tok))) continue;
+    let score = 3;
+    if (dispLow.startsWith(q)) score = 0;
+    else if (dispLow.includes(q)) score = 1;
+    else if (zhLow.includes(q) || enLow.includes(q)) score = 2;
+    else if (kw.toLowerCase().startsWith(q)) score = 2.5;
+    matched.push({ kind:"catalog", value:canon, label:disp, isAlt, isSelected, isUserSaved, score, idx });
+  }
+  if (filtering) {
+    matched.sort((a, b) => a.score - b.score || (b.isAlt - a.isAlt) || (a.idx - b.idx));
+    const hasExact = matched.some(o => o.label.toLowerCase() === q || o.value.toLowerCase() === q);
+    if (!hasExact) {
+      matched.push({
+        kind:"custom",
+        value:rawQuery,
+        label:t("ed.optCustom", {name:rawQuery}),
+        isAlt:false,
+        isSelected:false,
+        isUserSaved:false,
+        score:99,
+        idx:ordered.length
+      });
+    }
+  }
+  return matched;
+}
+function renderEdListboxItems(orig, ed){
+  const opts = edDropdownOptions(orig, ed);
+  const active = Number.isInteger(ed?.ddActive) && ed.ddActive >= 0 && ed.ddActive < opts.length ? ed.ddActive : -1;
+  return opts.map((o, idx) => {
+    const tag = o.kind === "custom"
+      ? t("ed.optCustomTag")
+      : o.isSelected
+        ? t("ed.optCurrent")
+        : o.isAlt
+          ? t("ed.optAlt")
+          : o.isUserSaved
+            ? t("ed.optSaved")
+            : "";
+    const cls = ["ex-combo-opt", o.isSelected ? "is-selected" : "", idx === active ? "is-active" : "", o.kind === "custom" ? "is-custom" : ""].filter(Boolean).join(" ");
+    return `<div role="option" tabindex="-1" id="ed-opt-${idx}" class="${cls}" aria-selected="${o.isSelected ? "true" : "false"}" data-ed-opt="${idx}" data-ed-val="${esc(o.value)}" data-ed-kind="${o.kind}"><span class="ex-opt-name">${esc(o.label)}</span>${tag ? `<span class="ex-opt-tag">${esc(tag)}</span>` : ""}</div>`;
+  }).join("");
+}
+function syncEdDropdown(){
+  const ed = S.ed;
+  if (!ed) return;
+  const combo = $("#ed-combo");
+  const inp = $("#ed-name");
+  const clearBtn = $("#ed-clear");
+  const toggleBtn = $("#ed-toggle");
+  const listEl = $("#ed-listbox");
+  const open = !!ed.ddOpen;
+  if (combo?.classList) combo.classList.toggle("is-open", open);
+  if (clearBtn) clearBtn.hidden = !String(ed.name ?? "");
+  if (toggleBtn?.setAttribute) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (inp?.setAttribute) inp.setAttribute("aria-expanded", open ? "true" : "false");
+  if (listEl) {
+    listEl.hidden = !open;
+    if (open) {
+      const opts = edDropdownOptions(ed.orig, ed);
+      if (ed.ddActive >= opts.length) ed.ddActive = opts.length ? opts.length - 1 : -1;
+      listEl.innerHTML = renderEdListboxItems(ed.orig, ed);
+      if (ed.ddActive >= 0 && inp?.setAttribute) {
+        const activeId = `ed-opt-${ed.ddActive}`;
+        inp.setAttribute("aria-activedescendant", activeId);
+        const activeEl = typeof document.getElementById === "function" ? document.getElementById(activeId) : null;
+        if (typeof activeEl?.scrollIntoView === "function") activeEl.scrollIntoView({ block: "nearest" });
+      } else {
+        inp?.removeAttribute?.("aria-activedescendant");
+      }
+    } else {
+      listEl.innerHTML = "";
+      inp?.removeAttribute?.("aria-activedescendant");
+    }
+  } else if (!open) {
+    inp?.removeAttribute?.("aria-activedescendant");
+  }
+}
+function selectEditorExercise(val, { isCustom = false, keepFocus = false } = {}){
+  syncEditorInputsFromDom();
+  if (!S.ed) return;
+  if (isCustom) {
+    S.ed.name = String(val ?? "").trim();
+  } else {
+    const canon = canonExName(val);
+    const m = exMeta(canon);
+    const next = {name:exName(canon)};
+    if (m) {
+      if (!S.ed.loTouched && m.lo != null) next.lo = m.lo;
+      if (!S.ed.hiTouched && m.hi != null) next.hi = m.hi;
+    }
+    Object.assign(S.ed, next);
+  }
+  S.ed.ddOpen = false;
+  S.ed.ddFilter = false;
+  S.ed.ddActive = -1;
+  render();
+  if (keepFocus) {
+    suppressEdFocusOpen = true;
+    focusEl($("#ed-name"));
+    suppressEdFocusOpen = false;
+  }
 }
 function editor(e){
   const ed = S.ed, dayKey = planFor(S.date).key;
+  const open = !!ed.ddOpen;
+  const opts = open ? edDropdownOptions(e.orig, ed) : [];
+  const activeIdx = open && Number.isInteger(ed.ddActive) && ed.ddActive >= 0 && ed.ddActive < opts.length ? ed.ddActive : -1;
   return `<div class="tip stack" role="group" aria-label="${esc(t("ed.title", {orig:exName(e.orig)}))}" style="gap:10px">
-    <div class="row between"><b>${esc(t("ed.title", {orig:exName(e.orig)}))}</b><button type="button" class="link" data-act="ed-cancel">${esc(t("common.collapse"))}</button></div>
+    <div class="row between"><b id="ed-heading" tabindex="-1">${esc(t("ed.title", {orig:exName(e.orig)}))}</b><button type="button" class="link" data-act="ed-cancel">${esc(t("common.collapse"))}</button></div>
     <div><span class="small muted">${esc(t("ed.alts"))}</span><div class="row" style="margin-top:4px">${altsFor(e.orig).map(n => `<button type="button" class="chip ${canonExName(ed.name)===n?"on":""}" aria-pressed="${canonExName(ed.name)===n}" data-act="ed-pick" data-v="${esc(n)}">${esc(exName(n))}</button>`).join("")}</div></div>
-    <label>${esc(t("ed.newEx"))}<input id="ed-name" data-ed="name" list="ex-all" autocomplete="off" value="${esc(ed.name)}"></label>
-    <datalist id="ex-all">${allExNames().map(n => `<option value="${esc(exName(n))}"></option>`).join("")}</datalist>
+    <div class="ex-combo-field">
+      <label class="lbl" for="ed-name" id="ed-name-lbl">${esc(t("ed.newEx"))}</label>
+      <div class="ex-combo${open?" is-open":""}" id="ed-combo">
+        <div class="ex-combo-box">
+          <input id="ed-name" name="exercise-search" data-ed="name" type="text" role="combobox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-autocomplete="list" aria-expanded="${open?"true":"false"}" aria-controls="ed-listbox"${activeIdx>=0?` aria-activedescendant="ed-opt-${activeIdx}"`:""} placeholder="${esc(t("ed.searchPh"))}" value="${esc(ed.name)}">
+          <button type="button" id="ed-clear" class="ex-combo-btn ex-combo-clear" data-act="ed-clear" aria-label="${esc(t("ed.clearAria"))}"${ed.name?"":" hidden"}>×</button>
+          <button type="button" id="ed-toggle" class="ex-combo-btn ex-combo-toggle" data-act="ed-dd-toggle" aria-label="${esc(t("ed.toggleListAria"))}" aria-expanded="${open?"true":"false"}" aria-controls="ed-listbox"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg></button>
+        </div>
+        <div id="ed-listbox" class="ex-combo-list" role="listbox" aria-labelledby="ed-name-lbl"${open?"":" hidden"}>${open ? renderEdListboxItems(e.orig, ed) : ""}</div>
+      </div>
+    </div>
     <div class="grid3">
       <label>${esc(t("today.sets"))}<input id="ed-sets" data-ed="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="8" value="${esc(ed.sets)}"></label>
       <label>${esc(t("today.minReps"))}<input id="ed-lo" data-ed="lo" type="number" inputmode="numeric" autocomplete="off" min="1" value="${esc(ed.lo)}"></label>
@@ -3781,7 +4149,8 @@ function openEditor(i){
   S.ed = {
     date:S.date, i, orig:e.orig, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
     why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
-    setsTouched:false, loTouched:false, hiTouched:false
+    setsTouched:false, loTouched:false, hiTouched:false,
+    ddOpen:false, ddFilter:false, ddActive:-1
   };
 }
 function buildSuggestPrompt(ed = S.ed, p = S.profile, plan = planFor(ed.date), e = plan.ex[ed.i], lang = getLang()){
@@ -5904,10 +6273,84 @@ function focusCardioEdit(id){
   }
   focusEl($("#cardio-open-btn"));
 }
+function closeEdDropdownOnOutside(ev){
+  if (!S.ed?.ddOpen) return;
+  if (ev.target?.closest?.("#ed-combo")) return;
+  S.ed.ddOpen = false;
+  S.ed.ddActive = -1;
+  syncEdDropdown();
+}
+document.addEventListener("focusin", ev => {
+  if (!S.ed) return;
+  const tEl = ev.target;
+  if (tEl?.id === "ed-name") {
+    if (suppressEdFocusOpen) return;
+    if (!S.ed.ddOpen) {
+      S.ed.ddOpen = true;
+      S.ed.ddActive = -1;
+      if (!String(tEl.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
+      syncEdDropdown();
+    }
+    return;
+  }
+  if (S.ed.ddOpen && !tEl?.closest?.("#ed-combo")) {
+    S.ed.ddOpen = false;
+    S.ed.ddActive = -1;
+    syncEdDropdown();
+  }
+});
+document.addEventListener("pointerdown", closeEdDropdownOnOutside);
+document.addEventListener("mousedown", ev => {
+  if (S.ed?.ddOpen && ev.target?.closest?.("[data-ed-opt]")) {
+    ev.preventDefault();
+    return;
+  }
+  closeEdDropdownOnOutside(ev);
+});
 document.addEventListener("keydown", ev => {
+  if (S.ed && ev.target?.id === "ed-name" && !ev.isComposing && ev.keyCode !== 229) {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      const opts = edDropdownOptions(S.ed.orig, S.ed);
+      if (!S.ed.ddOpen) {
+        S.ed.ddOpen = true;
+        S.ed.ddActive = opts.length ? (ev.key === "ArrowDown" ? 0 : opts.length - 1) : -1;
+      } else if (!opts.length) {
+        S.ed.ddActive = -1;
+      } else if (ev.key === "ArrowDown") {
+        S.ed.ddActive = (S.ed.ddActive + 1) % opts.length;
+      } else {
+        S.ed.ddActive = S.ed.ddActive <= 0 ? opts.length - 1 : S.ed.ddActive - 1;
+      }
+      syncEdDropdown();
+      return;
+    }
+    if (ev.key === "Enter" && S.ed.ddOpen) {
+      ev.preventDefault();
+      const opts = edDropdownOptions(S.ed.orig, S.ed);
+      if (S.ed.ddActive >= 0 && opts[S.ed.ddActive]) {
+        const picked = opts[S.ed.ddActive];
+        selectEditorExercise(picked.value, { isCustom: picked.kind === "custom", keepFocus: true });
+      } else {
+        S.ed.ddOpen = false;
+        S.ed.ddActive = -1;
+        syncEdDropdown();
+      }
+      return;
+    }
+  }
   if (ev.key !== "Escape") return;
   if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
+  else if (S.ed?.ddOpen) {
+    S.ed.ddOpen = false;
+    S.ed.ddActive = -1;
+    syncEdDropdown();
+    suppressEdFocusOpen = true;
+    focusEl($("#ed-name"));
+    suppressEdFocusOpen = false;
+    ev.preventDefault();
+  }
   else if (S.ed) { const i = S.ed.i; S.ed = null; render(); focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); ev.preventDefault(); }
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
@@ -5921,6 +6364,18 @@ document.addEventListener("keydown", ev => {
   }
 });
 document.addEventListener("click", async ev => {
+  const edOpt = ev.target?.closest?.("[data-ed-opt]");
+  if (edOpt && S.ed) {
+    selectEditorExercise(edOpt.dataset.edVal, { isCustom: edOpt.dataset.edKind === "custom" });
+    return;
+  }
+  if (ev.target?.id === "ed-name" && S.ed && !S.ed.ddOpen) {
+    S.ed.ddOpen = true;
+    S.ed.ddActive = -1;
+    if (!String(ev.target.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
+    syncEdDropdown();
+    return;
+  }
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act, v = b.dataset.v;
   if (act !== "del-meal" && act !== "del-more") S.confirmDel = null;
@@ -6538,19 +6993,40 @@ document.addEventListener("click", async ev => {
       try { await updateDay(S.date, d => { const m = d.meals.find(x => x.id === v); if (m) { m.est = {...(m.est||{}), ...patch}; delete m.est.photoUsed; } }); toast(t("toast.labelUpdated")); } catch {}
       break;
     }
-    case "ed-open": openEditor(+v); render(); focusEl($("#ed-name")); break;
+    case "ed-open": openEditor(+v); render(); focusEl($("#ed-heading") || $("#ed-name")); break;
     case "ed-cancel": { const i = S.ed?.i; S.ed = null; render(); if (i != null) focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); break; }
     case "ed-pick": {
+      selectEditorExercise(v);
+      break;
+    }
+    case "ed-clear": {
       syncEditorInputsFromDom();
       if (!S.ed) break;
-      const m = exMeta(v);
-      const next = {name:exName(v)};
-      if (m) {
-        if (!S.ed.loTouched && m.lo != null) next.lo = m.lo;
-        if (!S.ed.hiTouched && m.hi != null) next.hi = m.hi;
+      S.ed.name = "";
+      S.ed.ddOpen = true;
+      S.ed.ddFilter = false;
+      S.ed.ddActive = -1;
+      const inp = $("#ed-name");
+      if (inp) inp.value = "";
+      syncEdDropdown();
+      suppressEdFocusOpen = true;
+      focusEl(inp);
+      suppressEdFocusOpen = false;
+      break;
+    }
+    case "ed-dd-toggle": {
+      syncEditorInputsFromDom();
+      if (!S.ed) break;
+      const opening = !S.ed.ddOpen;
+      S.ed.ddOpen = opening;
+      S.ed.ddActive = -1;
+      if (opening) S.ed.ddFilter = false;
+      syncEdDropdown();
+      if (opening) {
+        suppressEdFocusOpen = true;
+        focusEl($("#ed-name"));
+        suppressEdFocusOpen = false;
       }
-      Object.assign(S.ed, next);
-      render();
       break;
     }
     case "ed-ai": aiSuggest(); break;
@@ -6559,7 +7035,7 @@ document.addEventListener("click", async ev => {
       if (!S.ed) break;
       const a = S.ed.ai?.[+v];
       if (!a) break;
-      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true, loTouched:true, hiTouched:true});
+      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true, loTouched:true, hiTouched:true, ddOpen:false, ddFilter:false, ddActive:-1});
       render();
       break;
     }
@@ -6758,7 +7234,17 @@ function syncDraft(date, key){
 }
 document.addEventListener("input", ev => {
   const el = ev.target;
-  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
+  if (el.dataset?.ed && S.ed) {
+    S.ed[el.dataset.ed] = el.value;
+    if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true;
+    if (el.dataset.ed === "name") {
+      S.ed.ddOpen = true;
+      S.ed.ddFilter = String(el.value ?? "").trim().length > 0;
+      S.ed.ddActive = -1;
+      syncEdDropdown();
+    }
+    return;
+  }
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
