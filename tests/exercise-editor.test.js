@@ -1384,6 +1384,128 @@ test('headless Chromium E2E (390×844): custom searchable exercise dropdown work
   assert.equal(imeResults.prev7, true);
   assert.equal(imeResults.editorClosed, true);
 
+  // 13. Codex Round 2 P1 regression: post-open viewport shrink (390×844 -> 390×275), tight manual scroll (<110px both sides), and simulated visualViewport offset (offsetTop=120, height=210)
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 87);
+  });
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+
+  // (a) Resize viewport from 390×844 to 390×275 while popup is open -> resize repositions cleanly with >= 2 visible options hitting .ex-combo-opt and popupRect strictly above nav & >= vvTop
+  await page.setViewportSize({ width: 390, height: 275 });
+  await page.waitForTimeout(80);
+  const shrunkCheck = await page.evaluate(() => {
+    const list = document.getElementById('ed-listbox');
+    const nav = document.getElementById('tabs');
+    const listRect = list.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const hitOpts = [];
+    for (const opt of list.querySelectorAll('.ex-combo-opt')) {
+      const r = opt.getBoundingClientRect();
+      const visTop = Math.max(r.top, listRect.top + 1);
+      const visBottom = Math.min(r.bottom, listRect.bottom - 1);
+      if (visBottom - visTop >= 20) {
+        const cx = r.left + r.width / 2;
+        const cy = (visTop + visBottom) / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        hitOpts.push({
+          val: opt.dataset.edVal,
+          hitIsOpt: !!hit?.closest('.ex-combo-opt'),
+          hitIsNav: !!hit?.closest('nav#tabs')
+        });
+      }
+    }
+    return {
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      navTop: navRect.top,
+      hitOpts
+    };
+  });
+  assert.ok(shrunkCheck.listTop >= 0, `390×275 resized popup top (${shrunkCheck.listTop}) must be >= 0`);
+  assert.ok(shrunkCheck.listBottom <= shrunkCheck.navTop, `390×275 resized popup bottom (${shrunkCheck.listBottom}) must be <= navTop (${shrunkCheck.navTop})`);
+  assert.ok(shrunkCheck.hitOpts.length >= 2, `390×275 resized popup must keep >= 2 hit-testable options, got ${JSON.stringify(shrunkCheck)}`);
+  for (const h of shrunkCheck.hitOpts) {
+    assert.equal(h.hitIsOpt, true, `option ${h.val} must hit .ex-combo-opt`);
+    assert.equal(h.hitIsNav, false, `option ${h.val} must not hit nav`);
+  }
+
+  // (b) Manual passive scroll putting #ed-name at y ≈ 87..133 on 390×275 (both sides < 110px) -> hard clamp strictly prevents nav/top overlap
+  const tightManual = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 87);
+    positionExComboList({ allowScroll: false });
+    const listRect = document.getElementById('ed-listbox').getBoundingClientRect();
+    const navRect = document.getElementById('tabs').getBoundingClientRect();
+    return { listTop: listRect.top, listBottom: listRect.bottom, listHeight: listRect.height, navTop: navRect.top };
+  });
+  assert.ok(tightManual.listTop >= 0, `tight manual scroll popup top (${tightManual.listTop}) must stay >= 0`);
+  assert.ok(tightManual.listBottom <= tightManual.navTop, `tight manual scroll popup bottom (${tightManual.listBottom}) must stay <= navTop (${tightManual.navTop})`);
+  assert.ok(tightManual.listHeight < 110, `hard clamp must NOT force 110px floor when available space < 110px, got ${tightManual.listHeight}`);
+
+  // (c) Simulated visualViewport (offsetTop=120, height=210 -> vvTop=120..330) with flipped popup having < 110px space above -> never clips above vvTop=120!
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(50);
+  const vvCheck = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    // Position combo at y ≈ 215..261 inside vv 120..330 so spaceBelow (~63) < spaceAbove (~85) < 110 -> flips upward!
+    window.scrollBy(0, combo.getBoundingClientRect().top - 215);
+    const origVV = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      get: () => ({ offsetTop: 120, height: 210, width: 390, addEventListener() {}, removeEventListener() {} })
+    });
+    try {
+      positionExComboList({ allowScroll: false });
+      const listRect = document.getElementById('ed-listbox').getBoundingClientRect();
+      return {
+        isFlipped: combo.classList.contains('is-flipped'),
+        listTop: listRect.top,
+        listBottom: listRect.bottom,
+        listHeight: listRect.height
+      };
+    } finally {
+      if (origVV) Object.defineProperty(window, 'visualViewport', origVV);
+      else delete window.visualViewport;
+    }
+  });
+  assert.equal(vvCheck.isFlipped, true, `expected upward flip inside simulated visualViewport: ${JSON.stringify(vvCheck)}`);
+  assert.ok(vvCheck.listTop >= 120, `flipped popup top (${vvCheck.listTop}) must stay >= visualViewport.offsetTop (120)`);
+  assert.ok(vvCheck.listBottom <= 330, `flipped popup bottom (${vvCheck.listBottom}) must stay <= visualViewport bottom (330)`);
+
+  // 14. Codex Round 2 P2 regression: compositionstart -> render() detaches old input -> compositionend on detached old input -> ordinary Escape on new #ed-name still closes popup cleanly!
+  const midComp = await page.evaluate(() => {
+    const oldInp = document.getElementById('ed-name');
+    oldInp.focus();
+    oldInp.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const setToOld = S.exComboComposingEl === oldInp;
+    render();
+    const newInp = document.getElementById('ed-name');
+    const oldDetached = !oldInp.isConnected && newInp && newInp !== oldInp;
+    // Detached node's compositionend does not bubble to document
+    oldInp.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    newInp.focus();
+    const openBeforeEsc = !document.getElementById('ed-listbox').hidden;
+    const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: false });
+    newInp.dispatchEvent(escEv);
+    const closedAfterEsc = document.getElementById('ed-listbox').hidden && !!S.ed;
+    const clearedRef = S.exComboComposingEl === null;
+    // Second Escape closes editor cleanly
+    newInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: false }));
+    const editorClosed = !S.ed;
+    return { setToOld, oldDetached, openBeforeEsc, escPrevented: escEv.defaultPrevented, closedAfterEsc, clearedRef, editorClosed };
+  });
+  assert.equal(midComp.setToOld, true);
+  assert.equal(midComp.oldDetached, true);
+  assert.equal(midComp.openBeforeEsc, true);
+  assert.equal(midComp.escPrevented, true);
+  assert.equal(midComp.closedAfterEsc, true);
+  assert.equal(midComp.clearedRef, true);
+  assert.equal(midComp.editorClosed, true);
+
   assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
 });
 
