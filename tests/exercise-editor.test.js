@@ -949,3 +949,735 @@ test('headless Chromium E2E: editing sets during deload week applies immediately
   assert.equal(await exCard2.locator('.presc').textContent(), '4 × 4–6');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 4);
 });
+
+test('searchable combobox catalog: full browsable list when unfiltered/empty, hip search (髋 & hip), custom exercise fallback, deduped user history, and en localization', async () => {
+  const date = '2026-12-01';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      swaps: { '二头弯举': '自创绳索弯举' },
+      exEdits: {}
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      '2026-11-28': {
+        date: '2026-11-28',
+        meals: [],
+        workout: {
+          key: 'legs',
+          done: true,
+          exercises: [{ name: '单臂壶铃风车', sets: [{ w: '12', r: '10' }] }]
+        }
+      }
+    }
+  });
+
+  // Open editor for slot 3 (侧平举)
+  await app.click('ed-open', '3');
+  const html = app.appEl.innerHTML;
+  const inputTag = html.match(/<input\b[^>]*\bid="ed-name"[^>]*>/i)?.[0] || '';
+  assert.ok(inputTag, '#ed-name input must render');
+  assert.doesNotMatch(inputTag, /\blist=/i, '#ed-name must not use native <datalist>');
+  assert.match(inputTag, /\brole="combobox"/);
+  assert.match(inputTag, /\bautocomplete="off"/);
+  assert.match(inputTag, /\bautocorrect="off"/);
+  assert.match(inputTag, /\bautocapitalize="off"/);
+  assert.match(inputTag, /\bspellcheck="false"/);
+  assert.match(inputTag, /\benterkeyhint="done"/);
+  assert.match(inputTag, /\baria-autocomplete="list"/);
+  assert.match(inputTag, /\baria-controls="ed-listbox"/);
+  assert.match(inputTag, /\bname="exercise-search"/);
+
+  // 1. Unfiltered full catalog (initial pre-filled "侧平举" with ddFilter=false)
+  const fullOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "侧平举", ddFilter: false })', app.ctx);
+  assert.ok(fullOpts.length >= 60, `expected rich browsable catalog (>=60), got ${fullOpts.length}`);
+  assert.equal(fullOpts[0].value, '侧平举', 'current slot alts are prioritized first');
+  assert.equal(fullOpts[0].isAlt, true);
+  assert.equal(fullOpts[0].isSelected, true);
+  assert.equal(new Set(fullOpts.map(o => o.value)).size, fullOpts.length, 'catalog options must be deduplicated');
+  assert.ok(fullOpts.some(o => o.value === '坐姿髋外展'), 'catalog includes 坐姿髋外展');
+  assert.ok(fullOpts.some(o => o.value === '坐姿髋内收'), 'catalog includes 坐姿髋内收');
+  assert.ok(fullOpts.some(o => o.value === '自创绳索弯举' && o.isUserSaved), 'includes custom exercise from swaps');
+  assert.ok(fullOpts.some(o => o.value === '单臂壶铃风车' && o.isUserSaved), 'includes custom exercise from past workouts');
+
+  // 2. Empty input ("") with ddFilter=false also shows full browsable list
+  const emptyOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', app.ctx);
+  assert.equal(emptyOpts.length, fullOpts.length);
+
+  // 3. Searching "髋" surfaces direct 髋 machines first plus related hip/glute exercises + custom fallback
+  const hipOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "髋", ddFilter: true })', app.ctx);
+  const hipValues = hipOpts.map(o => o.value);
+  assert.ok(hipValues.includes('坐姿髋外展'), 'searching 髋 includes 坐姿髋外展');
+  assert.ok(hipValues.includes('坐姿髋内收'), 'searching 髋 includes 坐姿髋内收');
+  assert.ok(hipValues.includes('杠铃臀推'), 'searching 髋 includes 杠铃臀推 via hip keyword');
+  assert.ok(hipValues.includes('臀桥'), 'searching 髋 includes 臀桥 via hip keyword');
+  assert.ok(hipValues.indexOf('坐姿髋外展') < hipValues.indexOf('杠铃臀推'), 'direct 髋 name matches rank before keyword matches');
+  assert.equal(hipOpts.at(-1).kind, 'custom', 'non-exact query offers custom exercise row at bottom');
+  assert.equal(hipOpts.at(-1).label, '使用自定义动作：「髋」');
+
+  // 4. Completely custom query shows single custom confirmation row
+  const customOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "单臂壶铃风车进阶版", ddFilter: true })', app.ctx);
+  assert.equal(customOpts.length, 1);
+  assert.equal(customOpts[0].kind, 'custom');
+  assert.equal(customOpts[0].value, '单臂壶铃风车进阶版');
+  assert.equal(customOpts[0].label, '使用自定义动作：「单臂壶铃风车进阶版」');
+
+  // 5. English mode: zero CJK in built-in options, English search works
+  const enApp = createApp({ lang: 'en', today: date, days: { [date]: { date, override: 'push', meals: [] } } });
+  const enHip = vm.runInContext('edDropdownOptions("侧平举", { name: "hip", ddFilter: true })', enApp.ctx);
+  assert.ok(enHip.some(o => o.label === 'Seated Hip Abduction'), 'EN search "hip" finds Seated Hip Abduction');
+  assert.ok(enHip.some(o => o.label === 'Seated Hip Adduction'), 'EN search "hip" finds Seated Hip Adduction');
+  assert.ok(enHip.some(o => o.label === 'Barbell Hip Thrust'), 'EN search "hip" finds Barbell Hip Thrust');
+  const enCustom = vm.runInContext('edDropdownOptions("侧平举", { name: "Kettlebell Windmill", ddFilter: true })', enApp.ctx);
+  assert.equal(enCustom.length, 1);
+  assert.equal(enCustom[0].label, 'Use custom exercise: "Kettlebell Windmill"');
+  const enFull = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', enApp.ctx);
+  for (const o of enFull) {
+    assert.doesNotMatch(o.label, /[\u3400-\u9fff]/, `EN built-in option must not leak CJK: ${o.label}`);
+  }
+});
+
+test('headless Chromium E2E (390×844): custom searchable exercise dropdown works when empty, pre-filled, searching 髋, custom names, keyboard nav, outside click, and EN mode', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) {
+    t.skip('Playwright/Chromium not installed in this environment');
+    return;
+  }
+
+  const srv = await startTestServer(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'edcombo@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'edcombo-strong-password-123';
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
+
+  await page.goto(`${srv.base}/login.html?invite=${encodeURIComponent(invite.token)}&email=${encodeURIComponent(invite.email)}`);
+  await page.locator('#n').fill('Combo Tester');
+  await page.locator('#p').fill(pwStr);
+  await page.locator('#c-terms').check();
+  await page.locator('#c-sensitive').check();
+  await page.locator('#go').click();
+  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor();
+
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const u = new URL(mail.url);
+  await page.goto(`${srv.base}${u.pathname}${u.search}`);
+  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor();
+
+  await page.locator('#e').fill(invite.email);
+  await page.locator('#p').fill(pwStr);
+  await page.locator('#go').click();
+  await page.locator('#setup').waitFor({ state: 'visible' });
+  await page.locator('#f-age').fill('30');
+  await page.locator('#f-height').fill('176');
+  await page.locator('#f-weight').fill('74');
+  await page.locator('#f-bf').fill('16');
+  await page.locator('button[type="submit"]').click();
+  await page.locator('nav#tabs').waitFor({ state: 'visible' });
+
+  await page.evaluate(async () => {
+    const td = todayStr();
+    await updateDay(td, d => { d.override = 'push'; });
+  });
+
+  // Slot 3 is 侧平举 (exact card from user screenshot!)
+  const exCard3 = page.locator('[aria-labelledby="ex-h-3"]');
+  await exCard3.locator('#ex-h-3').waitFor({ state: 'visible' });
+  assert.equal(await exCard3.locator('#ex-h-3').textContent(), '侧平举');
+
+  // Open 调整「侧平举」这一项 and scroll editor header cleanly into upper viewport for normal downward-open checks
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  const inp = page.locator('#ed-name');
+  const listbox = page.locator('#ed-listbox');
+  await inp.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const h = document.getElementById('ed-heading');
+    if (h) window.scrollBy(0, h.getBoundingClientRect().top - 80);
+  });
+
+  // Verify input attributes suppress iOS Contact AutoFill & native datalist
+  const attrs = await inp.evaluate(el => ({
+    list: el.getAttribute('list'),
+    autocomplete: el.getAttribute('autocomplete'),
+    autocorrect: el.getAttribute('autocorrect'),
+    autocapitalize: el.getAttribute('autocapitalize'),
+    spellcheck: el.getAttribute('spellcheck'),
+    enterkeyhint: el.getAttribute('enterkeyhint'),
+    role: el.getAttribute('role'),
+    ariaExpanded: el.getAttribute('aria-expanded'),
+    ariaControls: el.getAttribute('aria-controls'),
+    ariaAutocomplete: el.getAttribute('aria-autocomplete'),
+    name: el.getAttribute('name')
+  }));
+  assert.equal(attrs.list, null);
+  assert.equal(attrs.autocomplete, 'off');
+  assert.equal(attrs.autocorrect, 'off');
+  assert.equal(attrs.autocapitalize, 'off');
+  assert.equal(attrs.spellcheck, 'false');
+  assert.equal(attrs.enterkeyhint, 'done');
+  assert.equal(attrs.role, 'combobox');
+  assert.equal(attrs.ariaExpanded, 'false');
+  assert.equal(attrs.ariaControls, 'ed-listbox');
+  assert.equal(attrs.ariaAutocomplete, 'list');
+  assert.equal(attrs.name.includes('name'), false);
+
+  // 1. Tapping/focusing #ed-name while pre-filled with "侧平举" opens full browsable dropdown unclipped in 390×844
+  await inp.click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await inp.getAttribute('aria-expanded'), 'true');
+  const fullBox = await listbox.boundingBox();
+  assert.ok(fullBox && fullBox.height >= 120, `dropdown should have visible height, got ${JSON.stringify(fullBox)}`);
+  assert.ok(fullBox.x >= 0 && fullBox.x + fullBox.width <= 390, `dropdown must not clip horizontally in 390px viewport: ${JSON.stringify(fullBox)}`);
+  const fullCount = await listbox.locator('[role="option"]').count();
+  assert.ok(fullCount >= 60, `expected full catalog (>=60 options) on initial focus, got ${fullCount}`);
+  assert.equal(await listbox.locator('[role="option"][aria-selected="true"]').first().locator('.ex-opt-name').textContent(), '侧平举');
+  // Verify no ancestor clips overflow:hidden around #ed-listbox
+  const clippingAncestor = await listbox.evaluate(el => {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const ov = getComputedStyle(p).overflowY;
+      if (ov === 'hidden' || ov === 'clip') return p.className || p.tagName;
+      p = p.parentElement;
+    }
+    return null;
+  });
+  assert.equal(clippingAncestor, null, 'no ancestor should clip #ed-listbox with overflow:hidden');
+
+  // 2. Tapping Clear (×) empties input AND keeps dropdown OPEN with full list
+  await page.locator('#ed-clear').click();
+  assert.equal(await inp.inputValue(), '');
+  assert.equal(await listbox.isVisible(), true);
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 3. Outside click closes dropdown; focusing empty input re-opens full list
+  await page.locator('#ed-heading').click();
+  assert.equal(await listbox.isVisible(), false);
+  assert.equal(await inp.getAttribute('aria-expanded'), 'false');
+  await inp.focus();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 4. Typing "髋" filters live and surfaces 坐姿髋外展 / 坐姿髋内收
+  await inp.fill('髋');
+  await listbox.waitFor({ state: 'visible' });
+  const hipTexts = await listbox.locator('[role="option"] .ex-opt-name').allTextContents();
+  assert.ok(hipTexts.includes('坐姿髋外展'), `expected 坐姿髋外展 in ${JSON.stringify(hipTexts)}`);
+  assert.ok(hipTexts.includes('坐姿髋内收'), `expected 坐姿髋内收 in ${JSON.stringify(hipTexts)}`);
+  assert.ok(hipTexts.some(txt => txt.includes('使用自定义动作：「髋」')), 'custom fallback row present');
+
+  // 5. Clearing back to empty via fill('') keeps dropdown OPEN showing full list
+  await inp.fill('');
+  assert.equal(await listbox.isVisible(), true);
+  assert.equal(await listbox.locator('[role="option"]').count(), fullCount);
+
+  // 6. Search "髋", click 坐姿髋外展 -> populates input, closes dropdown, save 只换今天
+  await inp.fill('髋');
+  await listbox.locator('[role="option"][data-ed-val="坐姿髋外展"]').click();
+  assert.equal(await inp.inputValue(), '坐姿髋外展');
+  assert.equal(await listbox.isVisible(), false);
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '坐姿髋外展');
+
+  // 7. Re-open, type "髋", select 坐姿髋内收 with keyboard (ArrowDown + Enter), save 以后每次推日都换 (always) & verify reload
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').fill('髋');
+  await listbox.waitFor({ state: 'visible' });
+  await page.locator('#ed-name').press('ArrowDown');
+  const firstActiveId = await page.locator('#ed-name').getAttribute('aria-activedescendant');
+  assert.equal(firstActiveId, 'ed-opt-0');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-1');
+  await page.locator('#ed-name').press('ArrowUp');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-0');
+  // Move to 坐姿髋内收 (index 1) and press Enter
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '坐姿髋内收');
+  assert.equal(await listbox.isVisible(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ed-name');
+  await page.locator('button[data-act="ed-scope"][data-v="always"]').click();
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '坐姿髋内收');
+
+  await page.reload();
+  await exCard3.locator('#ex-h-3').waitFor({ state: 'visible' });
+  assert.equal(await exCard3.locator('#ex-h-3').textContent(), '坐姿髋内收');
+
+  // 8. Custom exercise name ("单臂壶铃风车"): shows custom confirmation row, saves cleanly, appears in future dropdown
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').fill('单臂壶铃风车');
+  await listbox.waitFor({ state: 'visible' });
+  const customRow = listbox.locator('[role="option"][data-ed-kind="custom"]');
+  await customRow.waitFor({ state: 'visible' });
+  assert.match(await customRow.textContent(), /使用自定义动作：「单臂壶铃风车」/);
+  await customRow.click();
+  assert.equal(await page.locator('#ed-name').inputValue(), '单臂壶铃风车');
+  assert.equal(await listbox.isVisible(), false);
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '单臂壶铃风车');
+
+  // 9. Toggle chevron + Escape closes dropdown first, second Escape closes editor
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-toggle').click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.ok(await listbox.locator('[role="option"][data-ed-val="单臂壶铃风车"]').count() === 1, 'saved custom exercise appears in dropdown');
+  await page.keyboard.press('Escape');
+  assert.equal(await listbox.isVisible(), false, 'first Escape closes dropdown');
+  assert.equal(await page.locator('#ed-name').isVisible(), true, 'editor remains open after first Escape');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#ed-name').count(), 0, 'second Escape closes editor');
+
+  // 10. English localization check
+  await page.evaluate(async () => { await setLang('en', { persistProfile: false }); });
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  assert.equal(await page.locator('#ed-toggle').getAttribute('aria-label'), 'Toggle exercise list');
+  assert.equal(await page.locator('#ed-clear').getAttribute('aria-label'), 'Clear exercise name');
+  await page.locator('#ed-name').fill('hip');
+  await listbox.waitFor({ state: 'visible' });
+  const enListText = await listbox.textContent();
+  assert.match(enListText, /Seated Hip Abduction/);
+  assert.match(enListText, /Seated Hip Adduction/);
+  assert.doesNotMatch(enListText, /[\u3400-\u9fff]/, `EN dropdown should not leak CJK: ${enListText}`);
+  await listbox.locator('[role="option"][data-ed-val="坐姿髋外展"]').click();
+  assert.equal(await page.locator('#ed-name').inputValue(), 'Seated Hip Abduction');
+  await page.locator('button[data-act="ed-save"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === 'Seated Hip Abduction');
+
+  // 11. Codex P1 regression: at 390×844 with #ed-name positioned right above fixed bottom nav (y ≈ 730-750), popup flips ABOVE #ed-name and >= 3 options hit .ex-combo-opt (never nav)
+  await page.evaluate(async () => { await setLang('zh', { persistProfile: false }); });
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  const positioned = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const nav = document.getElementById('tabs');
+    const navRect = nav.getBoundingClientRect();
+    const curRect = combo.getBoundingClientRect();
+    // Scroll so combo bottom sits near y ≈ 740 (just above fixed bottom nav at ~782)
+    const targetBottom = Math.min(744, navRect.top - 36);
+    const delta = curRect.bottom - targetBottom;
+    window.scrollBy(0, delta);
+    const afterRect = combo.getBoundingClientRect();
+    return { comboTop: afterRect.top, comboBottom: afterRect.bottom, navTop: navRect.top };
+  });
+  assert.ok(positioned.comboBottom >= 710 && positioned.comboBottom < positioned.navTop, `expected #ed-name near bottom nav, got ${JSON.stringify(positioned)}`);
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  const flipCheck = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const list = document.getElementById('ed-listbox');
+    const nav = document.getElementById('tabs');
+    const comboRect = combo.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const opts = [...list.querySelectorAll('.ex-combo-opt')];
+    const hitOpts = [];
+    for (const opt of opts) {
+      const r = opt.getBoundingClientRect();
+      if (r.top >= listRect.top + 1 && r.bottom <= listRect.bottom - 1 && r.height > 0) {
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        hitOpts.push({
+          val: opt.dataset.edVal,
+          hitIsOpt: !!hit?.closest('.ex-combo-opt'),
+          hitIsNav: !!hit?.closest('nav#tabs')
+        });
+      }
+    }
+    return {
+      isFlipped: combo.classList.contains('is-flipped'),
+      comboTop: comboRect.top,
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      navTop: navRect.top,
+      hitOpts
+    };
+  });
+  assert.equal(flipCheck.isFlipped, true, `dropdown must flip above #ed-name near bottom nav: ${JSON.stringify(flipCheck)}`);
+  assert.ok(flipCheck.listBottom <= flipCheck.comboTop, `flipped listbox bottom (${flipCheck.listBottom}) must be <= combo top (${flipCheck.comboTop})`);
+  assert.ok(flipCheck.listBottom <= flipCheck.navTop, `flipped listbox bottom (${flipCheck.listBottom}) must stay above bottom nav (${flipCheck.navTop})`);
+  assert.ok(flipCheck.listTop >= 0, `flipped listbox top (${flipCheck.listTop}) must stay on screen`);
+  assert.ok(flipCheck.hitOpts.length >= 3, `at least 3 visible options must be clickable, got ${JSON.stringify(flipCheck.hitOpts)}`);
+  for (const h of flipCheck.hitOpts) {
+    assert.equal(h.hitIsOpt, true, `option ${h.val} center must hit .ex-combo-opt, not occluded`);
+    assert.equal(h.hitIsNav, false, `option ${h.val} center must never hit bottom nav`);
+  }
+
+  // 12. Codex P2 regression: Escape during IME composition (isComposing=true, keyCode=229, compositionstart) must NOT close open dropdown or editor
+  const imeResults = await page.evaluate(() => {
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    inp.focus();
+
+    const dispatchEsc = (opts = {}) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: !!opts.isComposing });
+      if (opts.keyCode != null) Object.defineProperty(ev, 'keyCode', { value: opts.keyCode });
+      inp.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+
+    // Open dropdown: composing Escape (isComposing=true)
+    const prev1 = dispatchEsc({ isComposing: true });
+    const openAfterIsComposing = !list.hidden && !!S.ed;
+
+    // Open dropdown: composing Escape (keyCode=229)
+    const prev2 = dispatchEsc({ keyCode: 229 });
+    const openAfterKeyCode229 = !list.hidden && !!S.ed;
+
+    // Open dropdown: compositionstart -> Escape -> compositionend
+    inp.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const prev3 = dispatchEsc({});
+    const openDuringComp = !list.hidden && !!S.ed;
+    inp.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+
+    // Non-composing Escape #1 closes dropdown, keeps editor open
+    const prev4 = dispatchEsc({});
+    const closedListKeptEditor = list.hidden && !!S.ed && !!document.getElementById('ed-name');
+
+    // Closed dropdown: composing Escape (isComposing=true & keyCode=229) must NOT close editor
+    const prev5 = dispatchEsc({ isComposing: true });
+    const editorKeptIsComposing = !!S.ed && !!document.getElementById('ed-name');
+    const prev6 = dispatchEsc({ keyCode: 229 });
+    const editorKeptKeyCode229 = !!S.ed && !!document.getElementById('ed-name');
+
+    // Non-composing Escape #2 closes editor
+    const prev7 = dispatchEsc({});
+    const editorClosed = !S.ed && !document.getElementById('ed-name');
+
+    return {
+      prev1, openAfterIsComposing,
+      prev2, openAfterKeyCode229,
+      prev3, openDuringComp,
+      prev4, closedListKeptEditor,
+      prev5, editorKeptIsComposing,
+      prev6, editorKeptKeyCode229,
+      prev7, editorClosed
+    };
+  });
+  assert.equal(imeResults.prev1, false);
+  assert.equal(imeResults.openAfterIsComposing, true);
+  assert.equal(imeResults.prev2, false);
+  assert.equal(imeResults.openAfterKeyCode229, true);
+  assert.equal(imeResults.prev3, false);
+  assert.equal(imeResults.openDuringComp, true);
+  assert.equal(imeResults.prev4, true);
+  assert.equal(imeResults.closedListKeptEditor, true);
+  assert.equal(imeResults.prev5, false);
+  assert.equal(imeResults.editorKeptIsComposing, true);
+  assert.equal(imeResults.prev6, false);
+  assert.equal(imeResults.editorKeptKeyCode229, true);
+  assert.equal(imeResults.prev7, true);
+  assert.equal(imeResults.editorClosed, true);
+
+  // 13. Codex Round 2 P1 regression: post-open viewport shrink (390×844 -> 390×275), tight manual scroll (<110px both sides), and simulated visualViewport offset (offsetTop=120, height=210)
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 87);
+  });
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+
+  // (a) Resize viewport from 390×844 to 390×275 while popup is open -> resize repositions cleanly with >= 2 visible options hitting .ex-combo-opt and popupRect strictly above nav & >= vvTop
+  await page.setViewportSize({ width: 390, height: 275 });
+  await page.waitForTimeout(80);
+  const shrunkCheck = await page.evaluate(() => {
+    const list = document.getElementById('ed-listbox');
+    const nav = document.getElementById('tabs');
+    const listRect = list.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const hitOpts = [];
+    for (const opt of list.querySelectorAll('.ex-combo-opt')) {
+      const r = opt.getBoundingClientRect();
+      const visTop = Math.max(r.top, listRect.top + 1);
+      const visBottom = Math.min(r.bottom, listRect.bottom - 1);
+      if (visBottom - visTop >= 20) {
+        const cx = r.left + r.width / 2;
+        const cy = (visTop + visBottom) / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        hitOpts.push({
+          val: opt.dataset.edVal,
+          hitIsOpt: !!hit?.closest('.ex-combo-opt'),
+          hitIsNav: !!hit?.closest('nav#tabs')
+        });
+      }
+    }
+    return {
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      navTop: navRect.top,
+      hitOpts
+    };
+  });
+  assert.ok(shrunkCheck.listTop >= 0, `390×275 resized popup top (${shrunkCheck.listTop}) must be >= 0`);
+  assert.ok(shrunkCheck.listBottom <= shrunkCheck.navTop, `390×275 resized popup bottom (${shrunkCheck.listBottom}) must be <= navTop (${shrunkCheck.navTop})`);
+  assert.ok(shrunkCheck.hitOpts.length >= 2, `390×275 resized popup must keep >= 2 hit-testable options, got ${JSON.stringify(shrunkCheck)}`);
+  for (const h of shrunkCheck.hitOpts) {
+    assert.equal(h.hitIsOpt, true, `option ${h.val} must hit .ex-combo-opt`);
+    assert.equal(h.hitIsNav, false, `option ${h.val} must not hit nav`);
+  }
+
+  // (b) Manual passive scroll putting #ed-name at y ≈ 87..133 on 390×275 (both sides < 110px) -> hard clamp strictly prevents nav/top overlap
+  const tightManual = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 87);
+    positionExComboList({ allowScroll: false });
+    const listRect = document.getElementById('ed-listbox').getBoundingClientRect();
+    const navRect = document.getElementById('tabs').getBoundingClientRect();
+    return { listTop: listRect.top, listBottom: listRect.bottom, listHeight: listRect.height, navTop: navRect.top };
+  });
+  assert.ok(tightManual.listTop >= 0, `tight manual scroll popup top (${tightManual.listTop}) must stay >= 0`);
+  assert.ok(tightManual.listBottom <= tightManual.navTop, `tight manual scroll popup bottom (${tightManual.listBottom}) must stay <= navTop (${tightManual.navTop})`);
+  assert.ok(tightManual.listHeight < 110, `hard clamp must NOT force 110px floor when available space < 110px, got ${tightManual.listHeight}`);
+
+  // (c) Simulated visualViewport (offsetTop=120, height=210 -> vvTop=120..330) with flipped popup having < 110px space above -> never clips above vvTop=120!
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(50);
+  const vvCheck = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    // Position combo at y ≈ 215..261 inside vv 120..330 so spaceBelow (~63) < spaceAbove (~85) < 110 -> flips upward!
+    window.scrollBy(0, combo.getBoundingClientRect().top - 215);
+    const origVV = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      get: () => ({ offsetTop: 120, height: 210, width: 390, addEventListener() {}, removeEventListener() {} })
+    });
+    try {
+      positionExComboList({ allowScroll: false });
+      const listRect = document.getElementById('ed-listbox').getBoundingClientRect();
+      return {
+        isFlipped: combo.classList.contains('is-flipped'),
+        listTop: listRect.top,
+        listBottom: listRect.bottom,
+        listHeight: listRect.height
+      };
+    } finally {
+      if (origVV) Object.defineProperty(window, 'visualViewport', origVV);
+      else delete window.visualViewport;
+    }
+  });
+  assert.equal(vvCheck.isFlipped, true, `expected upward flip inside simulated visualViewport: ${JSON.stringify(vvCheck)}`);
+  assert.ok(vvCheck.listTop >= 120, `flipped popup top (${vvCheck.listTop}) must stay >= visualViewport.offsetTop (120)`);
+  assert.ok(vvCheck.listBottom <= 330, `flipped popup bottom (${vvCheck.listBottom}) must stay <= visualViewport bottom (330)`);
+
+  // 14. Codex Round 2 P2 regression: compositionstart -> render() detaches old input -> compositionend on detached old input -> ordinary Escape on new #ed-name still closes popup cleanly!
+  const midComp = await page.evaluate(() => {
+    const oldInp = document.getElementById('ed-name');
+    oldInp.focus();
+    oldInp.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const setToOld = S.exComboComposingEl === oldInp;
+    render();
+    const newInp = document.getElementById('ed-name');
+    const oldDetached = !oldInp.isConnected && newInp && newInp !== oldInp;
+    // Detached node's compositionend does not bubble to document
+    oldInp.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    newInp.focus();
+    const openBeforeEsc = !document.getElementById('ed-listbox').hidden;
+    const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: false });
+    newInp.dispatchEvent(escEv);
+    const closedAfterEsc = document.getElementById('ed-listbox').hidden && !!S.ed;
+    const clearedRef = S.exComboComposingEl === null;
+    // Second Escape closes editor cleanly
+    newInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: false }));
+    const editorClosed = !S.ed;
+    return { setToOld, oldDetached, openBeforeEsc, escPrevented: escEv.defaultPrevented, closedAfterEsc, clearedRef, editorClosed };
+  });
+  assert.equal(midComp.setToOld, true);
+  assert.equal(midComp.oldDetached, true);
+  assert.equal(midComp.openBeforeEsc, true);
+  assert.equal(midComp.escPrevented, true);
+  assert.equal(midComp.closedAfterEsc, true);
+  assert.equal(midComp.clearedRef, true);
+  assert.equal(midComp.editorClosed, true);
+
+  // 15. Codex Round 3 P2 regression: cramped popup suppresses aria-expanded, AT listbox, aria-activedescendant, and keyboard selection (390×844 -> 390×275 -> 390×150 and simulated 140px visualViewport)
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('button[data-act="ed-reset"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '侧平举');
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 90);
+  });
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#ed-name').inputValue(), '侧平举');
+
+  await page.setViewportSize({ width: 390, height: 275 });
+  await page.waitForTimeout(80);
+  await page.setViewportSize({ width: 390, height: 150 });
+  await page.waitForTimeout(80);
+
+  const crampedState = await page.evaluate(() => {
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    return {
+      expanded: inp.getAttribute('aria-expanded'),
+      activeDesc: inp.getAttribute('aria-activedescendant'),
+      listCramped: list.classList.contains('is-cramped'),
+      listAriaHidden: list.getAttribute('aria-hidden'),
+      listDisplay: getComputedStyle(list).display,
+      ddActive: S.ed?.ddActive
+    };
+  });
+  assert.equal(crampedState.expanded, 'false', `cramped input must report aria-expanded="false": ${JSON.stringify(crampedState)}`);
+  assert.equal(crampedState.activeDesc, null);
+  assert.equal(crampedState.listCramped, true);
+  assert.equal(crampedState.listAriaHidden, 'true');
+  assert.equal(crampedState.listDisplay, 'none');
+  assert.equal(crampedState.ddActive, -1);
+
+  // Two real ArrowDown presses + Enter while cramped must NOT select invisible option
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), null);
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '侧平举', 'Enter while cramped must not pick invisible option');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), null);
+
+  // Resize back to 390×844 while open -> recovers aria-expanded="true" and ArrowDown×2 + Enter selects 弹力带侧平举
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(80);
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'true');
+  assert.equal(await listbox.isVisible(), true);
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-1');
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '弹力带侧平举');
+  assert.equal(await listbox.isVisible(), false);
+
+  // Simulated reduced visualViewport (140px tall cramped before scroll, plus 90px tall permanently cramped)
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  const simVV = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    const origVV = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    let simHeight = 140;
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      get: () => ({ offsetTop: 0, height: simHeight, width: 390, addEventListener() {}, removeEventListener() {} })
+    });
+    try {
+      // (a) 140px-tall visualViewport with #ed-combo centered at y=48..94 -> both sides < 48px -> cramped; Enter does not select
+      window.scrollBy(0, combo.getBoundingClientRect().top - 48);
+      positionExComboList({ allowScroll: false });
+      const beforeVal = inp.value;
+      const crampedAt140 = list.classList.contains('is-cramped');
+      const expandedAt140 = inp.getAttribute('aria-expanded');
+      const hiddenAt140 = list.getAttribute('aria-hidden');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const valAfterEnterCramped140 = inp.value;
+
+      // (b) 90px-tall visualViewport (even scrolling to y=10 leaves < 48px) -> ArrowDown×2 + Enter keeps cramped & selects nothing
+      simHeight = 90;
+      positionExComboList({ allowScroll: true });
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const activeAt90 = inp.getAttribute('aria-activedescendant');
+      const expandedAt90 = inp.getAttribute('aria-expanded');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const valAfter90 = inp.value;
+
+      // (c) Back to 140px-tall visualViewport at y=48..94 -> ArrowDown repositions (scrolls to y=10) to reveal list, then moves active row
+      simHeight = 140;
+      window.scrollBy(0, combo.getBoundingClientRect().top - 48);
+      positionExComboList({ allowScroll: false });
+      const crampedBeforeReveal = list.classList.contains('is-cramped');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const expandedAfterReveal = inp.getAttribute('aria-expanded');
+      const activeAfterReveal = inp.getAttribute('aria-activedescendant');
+      return {
+        beforeVal, crampedAt140, expandedAt140, hiddenAt140, valAfterEnterCramped140,
+        activeAt90, expandedAt90, valAfter90,
+        crampedBeforeReveal, expandedAfterReveal, activeAfterReveal
+      };
+    } finally {
+      if (origVV) Object.defineProperty(window, 'visualViewport', origVV);
+      else delete window.visualViewport;
+    }
+  });
+  assert.equal(simVV.crampedAt140, true);
+  assert.equal(simVV.expandedAt140, 'false');
+  assert.equal(simVV.hiddenAt140, 'true');
+  assert.equal(simVV.valAfterEnterCramped140, simVV.beforeVal);
+  assert.equal(simVV.expandedAt90, 'false');
+  assert.equal(simVV.activeAt90, null);
+  assert.equal(simVV.valAfter90, simVV.beforeVal);
+  assert.equal(simVV.crampedBeforeReveal, true);
+  assert.equal(simVV.expandedAfterReveal, 'true');
+  assert.equal(simVV.activeAfterReveal, 'ed-opt-0');
+
+  assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
+});
+
+test('Codex P2 regression: prototype property names ("constructor", "toString", "__proto__", "hasOwnProperty", "valueOf") in custom exercise history never crash filtering or card rendering', async () => {
+  const date = '2026-12-01';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      swaps: { '二头弯举': 'toString' },
+      exEdits: {}
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      '2026-11-28': {
+        date: '2026-11-28',
+        meals: [],
+        workout: {
+          key: 'legs',
+          done: true,
+          exercises: [
+            { name: 'constructor', sets: [{ w: '20', r: '10' }] },
+            { name: '__proto__', sets: [{ w: '10', r: '10' }] },
+            { name: 'hasOwnProperty', sets: [{ w: '10', r: '10' }] },
+            { name: 'valueOf', sets: [{ w: '10', r: '10' }] }
+          ]
+        }
+      }
+    }
+  });
+
+  // 1. Empty open succeeds without throwing and contains saved prototype-named exercises
+  const emptyOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', app.ctx);
+  const emptyVals = emptyOpts.map(o => o.value);
+  assert.ok(emptyVals.includes('constructor'));
+  assert.ok(emptyVals.includes('toString'));
+  assert.ok(emptyVals.includes('hasOwnProperty'));
+  assert.ok(emptyVals.includes('valueOf'));
+
+  // 2. Searching "髋" succeeds without throwing TypeError
+  const hipOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "髋", ddFilter: true })', app.ctx);
+  assert.ok(hipOpts.some(o => o.value === '坐姿髋外展'));
+
+  // 3. Searching "con" succeeds without throwing and includes "constructor"
+  const conOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "con", ddFilter: true })', app.ctx);
+  assert.ok(conOpts.some(o => o.kind === 'catalog' && o.value === 'constructor'), 'searching "con" must include saved custom exercise "constructor"');
+
+  // 4. Saving "constructor" as today's exercise renders howTo("constructor") cleanly without crashing
+  await app.click('ed-open', '3');
+  app.input('#ed-name', 'constructor');
+  await app.click('ed-save');
+  assert.equal(getPrescText(app.appEl.innerHTML, 3)?.name, 'constructor');
+});
