@@ -343,6 +343,137 @@ test('Codex Round 1 regressions: bidirectional text-only adjustLog, numeric subs
   assert.match(envLift.appEl.innerHTML, /\+1 rep vs first/);
 });
 
+test('Codex Round 2 regressions: AI suffix inside exercise names never misparsed, and today-only preserves explicit AI suffix', () => {
+  const { ctx } = createEnv({ lang: 'zh' });
+
+  // 1. Structured no-prescription swaps with literal "(AI coach)" / "（AI 建议）" inside target exercise name
+  const bareStructEnName = {
+    id: 's1', date: '2026-12-01', scope: 'long', kind: 'swap',
+    from: '深蹲', to: 'Split Squat (AI coach)',
+    text: '深蹲 换成 Split Squat (AI coach)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(vm.runInContext(`fmtAdjustLog(${JSON.stringify(bareStructEnName)})`, ctx), '深蹲 换成 Split Squat (AI coach)');
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(vm.runInContext(`fmtAdjustLog(${JSON.stringify(bareStructEnName)})`, ctx), 'Barbell Squat → Split Squat (AI coach)');
+
+  const bareStructZhName = {
+    id: 's2', date: '2026-12-01', scope: 'long', kind: 'swap',
+    from: '深蹲', to: '分腿蹲（AI 建议）',
+    text: '深蹲 换成 分腿蹲（AI 建议）'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(vm.runInContext(`fmtAdjustLog(${JSON.stringify(bareStructZhName)})`, ctx), '深蹲 换成 分腿蹲（AI 建议）');
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(vm.runInContext(`fmtAdjustLog(${JSON.stringify(bareStructZhName)})`, ctx), 'Barbell Squat → 分腿蹲（AI 建议）');
+
+  // 2. Text-only no-prescription swaps with literal "(AI coach)" / "（AI 建议）" inside target exercise name
+  for (const [raw, expectedZh, expectedEn] of [
+    ['深蹲 换成 Split Squat (AI coach)', '深蹲 换成 Split Squat (AI coach)', 'Barbell Squat → Split Squat (AI coach)'],
+    ['Barbell Squat → Split Squat (AI coach)', '深蹲 换成 Split Squat (AI coach)', 'Barbell Squat → Split Squat (AI coach)'],
+    ['深蹲 换成 分腿蹲（AI 建议）', '深蹲 换成 分腿蹲（AI 建议）', 'Barbell Squat → 分腿蹲（AI 建议）'],
+    ['Today only: "Barbell Squat" → Split Squat (AI coach)', '只改今天：「深蹲」→ Split Squat (AI coach)', 'Today only: "Barbell Squat" → Split Squat (AI coach)']
+  ]) {
+    vm.runInContext('setLang("zh");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-12-01", text:${JSON.stringify(raw)} })`, ctx), expectedZh, `zh bare: ${raw}`);
+    vm.runInContext('setLang("en");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-12-01", text:${JSON.stringify(raw)} })`, ctx), expectedEn, `en bare: ${raw}`);
+  }
+
+  // 3. Structured record WITH prescription where `to` ends in "(AI coach)":
+  //    (a) without trailing coach suffix -> never falsely infers viaCoach
+  const prescNoCoach = {
+    kind: 'edit', scope: 'long', from: '深蹲', to: 'Split Squat (AI coach)',
+    sets: 3, lo: 8, hi: 12,
+    text: '「深蹲」长期换成 Split Squat (AI coach) 3组 × 8–12次'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescNoCoach)})`, ctx),
+    '「深蹲」长期换成 Split Squat (AI coach) 3组 × 8–12次'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescNoCoach)})`, ctx),
+    '"Barbell Squat" changed long-term to Split Squat (AI coach) 3 sets × 8–12 reps'
+  );
+
+  //    (b) malformed text missing prescription while `to` ends in "(AI coach)" -> still never falsely infers viaCoach
+  const prescMalformedText = {
+    kind: 'edit', scope: 'long', from: '深蹲', to: 'Tempo 3×8–12 (AI coach)',
+    sets: 3, lo: 8, hi: 12,
+    text: '「深蹲」长期换成 Tempo 3×8–12 (AI coach)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescMalformedText)})`, ctx),
+    '「深蹲」长期换成 Tempo 3×8–12 (AI coach) 3组 × 8–12次'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescMalformedText)})`, ctx),
+    '"Barbell Squat" changed long-term to Tempo 3×8–12 (AI coach) 3 sets × 8–12 reps'
+  );
+
+  //    (c) with genuine trailing AI suffix after the prescription -> preserves AI suffix once without altering `to`
+  const prescWithCoach = {
+    kind: 'edit', scope: 'long', from: '深蹲', to: 'Split Squat (AI coach)',
+    sets: 3, lo: 8, hi: 12,
+    text: '「深蹲」长期换成 Split Squat (AI coach) 3组 × 8–12次（AI 建议）'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescWithCoach)})`, ctx),
+    '「深蹲」长期换成 Split Squat (AI coach) 3组 × 8–12次（AI 建议）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(prescWithCoach)})`, ctx),
+    '"Barbell Squat" changed long-term to Split Squat (AI coach) 3 sets × 8–12 reps (AI coach)'
+  );
+
+  // 4. Today-only adjustment history preserves explicit AI suffix in both zh and en
+  for (const [raw, expectedZh, expectedEn] of [
+    [
+      'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)',
+      '只改今天：「深蹲」→ 腿举 3组 × 8–12次（AI 建议）',
+      'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)'
+    ],
+    [
+      '仅今天：「平板杠铃卧推」换成 上斜哑铃卧推 3组 × 8–12次（AI 建议）',
+      '只改今天：「平板杠铃卧推」→ 上斜哑铃卧推 3组 × 8–12次（AI 建议）',
+      'Today only: "Barbell Bench Press" → Incline Dumbbell Bench Press 3 sets × 8–12 reps (AI coach)'
+    ],
+    [
+      '只改今天（已保存记录）：「深蹲」→ 腿举 3组 × 8–12次（AI 建议）',
+      '只改今天（已保存记录）：「深蹲」→ 腿举 3组 × 8–12次（AI 建议）',
+      'Today only (saved workout): "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)'
+    ]
+  ]) {
+    vm.runInContext('setLang("zh");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-12-01", text:${JSON.stringify(raw)} })`, ctx), expectedZh, `zh today: ${raw}`);
+    vm.runInContext('setLang("en");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-12-01", text:${JSON.stringify(raw)} })`, ctx), expectedEn, `en today: ${raw}`);
+  }
+
+  // Structured today-only with explicit AI suffix
+  const structTodayCoach = {
+    kind: 'swap', scope: 'today', from: '深蹲', to: '腿举',
+    sets: 3, lo: 8, hi: 12,
+    text: 'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structTodayCoach)})`, ctx),
+    '只改今天：「深蹲」→ 腿举 3组 × 8–12次（AI 建议）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structTodayCoach)})`, ctx),
+    'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps (AI coach)'
+  );
+});
+
 test('all 30 bilingual microcopy improvements render cleanly across Today, Meals, Progress, Review, Me, and Login (zh & en)', () => {
   const days = {
     '2026-11-30': {

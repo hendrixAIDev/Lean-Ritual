@@ -2102,9 +2102,18 @@ const fmtExName = (n, lang = getLang()) => {
 };
 const PRESC_PARTS_RE = /^(\d+)\s*(?:(?:组|sets?)\s*)?[×xX]\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*(次|秒|reps?|sec(?:onds?)?|s)?$/i;
 const PRESC_SETS_ONLY_RE = /^(\d+)\s*(组|sets?)$/i;
-const PRESC_TAIL_RE = /^(.+)\s+(\d+\s*(?:(?:组|sets?)\s*)?[×xX]\s*\d+(?:\s*[-–—]\s*\d+)?\s*(?:次|秒|reps?|sec(?:onds?)?|s)?|\d+\s*(?:组|sets?))$/i;
+const COACH_SUFFIX_SRC = '(?:（根据反馈）|\\((?:from|per) feedback\\)|（AI\\s*建议）|\\(AI\\s*(?:coach|suggestion)\\))';
+const PRESC_CORE_SRC = '(?:\\d+\\s*(?:(?:组|sets?)\\s*)?[×xX]\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?\\s*(?:次|秒|reps?|sec(?:onds?)?|s)?|\\d+\\s*(?:组|sets?))';
+const PRESC_ONLY_WITH_COACH_RE = new RegExp(`^(${PRESC_CORE_SRC})(?:\\s*(${COACH_SUFFIX_SRC}))?$`, 'i');
+const PRESC_TAIL_WITH_COACH_RE = new RegExp(`^(.+)\\s+(${PRESC_CORE_SRC})(?:\\s*(${COACH_SUFFIX_SRC}))?$`, 'i');
 const ADJ_STAGE_MAP = {"自动":"auto","减脂":"cut","维持":"maintain","精益增肌":"bulk","auto":"auto","cut":"cut","maintain":"maintain","lean bulk":"bulk","bulk":"bulk"};
-function parsePrescOnly(str){
+function classifyCoachTag(tag){
+  if (!tag) return null;
+  if (/^(?:（根据反馈）|\((?:from|per) feedback\))$/i.test(tag)) return "feedback";
+  if (/^(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i.test(tag)) return "coach";
+  return null;
+}
+function parsePrescCore(str){
   const s = String(str ?? "").trim();
   let m = s.match(PRESC_PARTS_RE);
   if (m) {
@@ -2117,26 +2126,42 @@ function parsePrescOnly(str){
   if (m) return { sets: Number(m[1]), lo: "", hi: "", timed: null };
   return null;
 }
+function parsePrescWithCoach(str){
+  const s = String(str ?? "").trim();
+  const m = s.match(PRESC_ONLY_WITH_COACH_RE);
+  if (!m) return null;
+  const presc = parsePrescCore(m[1]);
+  return presc ? { presc, coachKind: classifyCoachTag(m[2]) } : null;
+}
 function splitNameAndPresc(str){
   const s = String(str ?? "").trim();
-  const m = s.match(PRESC_TAIL_RE);
+  const m = s.match(PRESC_TAIL_WITH_COACH_RE);
   if (m) {
-    const presc = parsePrescOnly(m[2]);
-    if (presc) return { to: m[1].trim(), presc };
+    const presc = parsePrescCore(m[2]);
+    if (presc) return { to: m[1].trim(), presc, coachKind: classifyCoachTag(m[3]) };
   }
-  return { to: s, presc: null };
+  return { to: s, presc: null, coachKind: null };
+}
+function inferStructuredCoachKind(a, raw){
+  if (a.viaCoach === "coach") return "coach";
+  if (a.viaCoach) return "feedback";
+  if (!raw) return null;
+  const target = a.to || a.from || "";
+  const cands = [...new Set([target, canonExName(target), fmtExName(target, "en"), a.from, canonExName(a.from), fmtExName(a.from, "en")].filter(Boolean))];
+  for (const cand of cands) {
+    const idx = raw.lastIndexOf(cand);
+    if (idx === -1) continue;
+    const tail = raw.slice(idx + cand.length).trim();
+    const parsed = parsePrescWithCoach(tail);
+    if (parsed) return parsed.coachKind;
+    return null;
+  }
+  const tailMatch = raw.match(PRESC_TAIL_WITH_COACH_RE);
+  return tailMatch ? classifyCoachTag(tailMatch[3]) : null;
 }
 function parseAdjustLogText(raw){
-  let body = String(raw ?? "").trim();
+  const body = String(raw ?? "").trim();
   if (!body) return null;
-  let coachKind = null;
-  if (/(?:（根据反馈）|\((?:from|per) feedback\))$/i.test(body)) {
-    coachKind = "feedback";
-    body = body.replace(/\s*(?:（根据反馈）|\((?:from|per) feedback\))$/i, "").trim();
-  } else if (/(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i.test(body)) {
-    coachKind = "coach";
-    body = body.replace(/\s*(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i, "").trim();
-  }
   if (body === "热量调整归零" || /^Reset calorie adjustment to 0$/i.test(body)) return { kind: "resetKcal" };
   if (body === "课表长期调整全部恢复默认" || body === "课表长期调整全部恢复原计划动作" || /^Reset all (?:long-term exercise changes|exercise edits)$/i.test(body)) return { kind: "resetAllEdits" };
   if (body === "开始减载周" || /^Started deload week$/i.test(body)) return { kind: "deload" };
@@ -2150,30 +2175,30 @@ function parseAdjustLogText(raw){
   }
   m = body.match(/^「(.+)」恢复(?:默认|原计划动作|原动作)$/) || body.match(/^"(.+)" (?:restored to original|reset to default)$/i);
   if (m) return { kind: "resetEx", from: m[1] };
-  m = body.match(/^只改今天（已保存记录）：「(.+)」→\s*(.+)$/) || body.match(/^Today only \(saved workout\):\s*"(.+)"\s*→\s*(.+)$/i);
+  m = body.match(/^(?:只改今天|仅今天)（已保存记录）：「(.+)」\s*(?:→|换成)\s*(.+)$/) || body.match(/^Today only \(saved workout\):\s*"(.+)"\s*→\s*(.+)$/i);
   if (m) {
-    const { to, presc } = splitNameAndPresc(m[2]);
+    const { to, presc, coachKind } = splitNameAndPresc(m[2]);
     return { kind: "swap", scope: "today", savedWorkout: true, from: m[1], to, presc, coachKind };
   }
-  m = body.match(/^只改今天：「(.+)」→\s*(.+)$/) || body.match(/^Today only:\s*"(.+)"\s*→\s*(.+)$/i);
+  m = body.match(/^(?:只改今天|仅今天)：「(.+)」\s*(?:→|换成)\s*(.+)$/) || body.match(/^Today only:\s*"(.+)"\s*→\s*(.+)$/i);
   if (m) {
-    const { to, presc } = splitNameAndPresc(m[2]);
+    const { to, presc, coachKind } = splitNameAndPresc(m[2]);
     return { kind: "swap", scope: "today", savedWorkout: false, from: m[1], to, presc, coachKind };
   }
   m = body.match(/^「(.+)」长期换成\s+(.+)$/) || body.match(/^"(.+)" changed long-term to\s+(.+)$/i);
   if (m) {
-    const { to, presc } = splitNameAndPresc(m[2]);
+    const { to, presc, coachKind } = splitNameAndPresc(m[2]);
     return { kind: "edit", scope: "long", from: m[1], to, presc, coachKind };
   }
   m = body.match(/^「(.+)」改为\s+(.+)$/) || body.match(/^"(.+)" set to\s+(.+)$/i);
   if (m) {
-    const onlyPresc = parsePrescOnly(m[2]);
-    if (onlyPresc) return { kind: "editSame", scope: "long", from: m[1], presc: onlyPresc, coachKind };
-    const { to, presc } = splitNameAndPresc(m[2]);
+    const prescOnly = parsePrescWithCoach(m[2]);
+    if (prescOnly) return { kind: "editSame", scope: "long", from: m[1], presc: prescOnly.presc, coachKind: prescOnly.coachKind };
+    const { to, presc, coachKind } = splitNameAndPresc(m[2]);
     return { kind: "edit", scope: "long", from: m[1], to, presc, coachKind };
   }
   m = body.match(/^(.+?)\s+(?:换成|→)\s+(.+)$/);
-  if (m) return { kind: "bareSwap", from: m[1].trim(), to: m[2].trim(), coachKind };
+  if (m) return { kind: "bareSwap", from: m[1].trim(), to: m[2].trim(), coachKind: null };
   return null;
 }
 function fmtAdjustRecord(rec, lang){
@@ -2199,7 +2224,7 @@ function fmtAdjustRecord(rec, lang){
   }
   if (rec.kind === "bareSwap" && rec.from) {
     const f = fmtExName(rec.from, lang), to = fmtExName(rec.to || rec.from, lang);
-    return lang === "en" ? `${f} → ${to}${coachTag}` : `${f} 换成 ${to}${coachTag}`;
+    return lang === "en" ? `${f} → ${to}` : `${f} 换成 ${to}`;
   }
   if (rec.kind === "editSame" && rec.from && rec.presc) {
     const f = fmtExName(rec.from, lang);
@@ -2214,13 +2239,14 @@ function fmtAdjustRecord(rec, lang){
     const presc = rec.presc;
     const prescStr = presc ? fmtPresc(presc.sets, presc.lo, presc.hi, presc.timed != null ? presc.timed : isTimed(toCanon), lang) : "";
     if (rec.scope === "today") {
-      if (lang === "en") return `${rec.savedWorkout ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to}${prescStr ? " " + prescStr : ""}`;
-      return `${rec.savedWorkout ? "只改今天（已保存记录）" : "只改今天"}：「${f}」→ ${to}${prescStr ? " " + prescStr : ""}`;
+      const tail = prescStr ? ` ${prescStr}${coachTag}` : "";
+      if (lang === "en") return `${rec.savedWorkout ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to}${tail}`;
+      return `${rec.savedWorkout ? "只改今天（已保存记录）" : "只改今天"}：「${f}」→ ${to}${tail}`;
     }
     if (prescStr) {
       return lang === "en" ? `"${f}" changed long-term to ${to} ${prescStr}${coachTag}` : `「${f}」长期换成 ${to} ${prescStr}${coachTag}`;
     }
-    return lang === "en" ? `${f} → ${to}${coachTag}` : `${f} 换成 ${to}${coachTag}`;
+    return lang === "en" ? `${f} → ${to}` : `${f} 换成 ${to}`;
   }
   return null;
 }
@@ -2228,9 +2254,6 @@ function fmtAdjustLog(a){
   const raw = String(a?.text ?? "");
   const lang = getLang();
   if (a?.kind) {
-    let coachKind = a.viaCoach ? "feedback" : null;
-    if (!coachKind && /(?:（根据反馈）|\((?:from|per) feedback\))$/i.test(raw)) coachKind = "feedback";
-    else if (!coachKind && /(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i.test(raw)) coachKind = "coach";
     if (a.kind === "kcal" && a.delta != null) return fmtAdjustRecord({ kind: "kcal", delta: a.delta }, lang);
     if (a.kind === "deload") return fmtAdjustRecord({ kind: "deload" }, lang);
     if (a.kind === "stage" && (a.stage || a.to)) return fmtAdjustRecord({ kind: "stage", stage: a.stage || a.to }, lang);
@@ -2238,6 +2261,7 @@ function fmtAdjustLog(a){
       const presc = a.sets != null && a.sets !== ""
         ? { sets: a.sets, lo: a.lo, hi: a.hi, timed: a.timed != null ? !!a.timed : null }
         : null;
+      const coachKind = presc ? inferStructuredCoachKind(a, raw) : null;
       return fmtAdjustRecord({
         kind: a.kind,
         scope: a.scope || "long",
