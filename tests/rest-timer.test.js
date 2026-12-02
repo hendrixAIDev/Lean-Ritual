@@ -254,8 +254,8 @@ test('1-tap rest buttons appear on active workouts (not completed workouts), loc
   const zhBtns = [...zhActive.appEl.innerHTML.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
     .filter(m => m[1].includes('data-act="rest-start"'));
   assert.equal(zhBtns.length, 5, 'push day has 5 exercises with 1-tap rest buttons');
-  assert.equal(zhBtns[0][2], '休 3:00');
-  assert.equal(zhBtns[3][2], '休 1:30');
+  assert.equal(zhBtns[0][2], '开始组间休息 3 分钟');
+  assert.equal(zhBtns[3][2], '开始组间休息 1分30秒');
   for (const [, attrs, text] of zhBtns) {
     assert.match(attrs, /\btype="button"/);
     const aria = attrs.match(/\baria-label="([^"]+)"/)?.[1] || '';
@@ -266,8 +266,8 @@ test('1-tap rest buttons appear on active workouts (not completed workouts), loc
   const enBtns = [...enActive.appEl.innerHTML.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
     .filter(m => m[1].includes('data-act="rest-start"'));
   assert.equal(enBtns.length, 5);
-  assert.equal(enBtns[0][2], 'Rest 3:00');
-  assert.equal(enBtns[3][2], 'Rest 1:30');
+  assert.equal(enBtns[0][2], 'Start 3 min rest');
+  assert.equal(enBtns[3][2], 'Start 1m 30s rest');
   for (const [, attrs, text] of enBtns) {
     const aria = attrs.match(/\baria-label="([^"]+)"/)?.[1] || '';
     assert.ok(aria.startsWith(text));

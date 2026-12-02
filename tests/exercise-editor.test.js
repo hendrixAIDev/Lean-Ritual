@@ -214,7 +214,7 @@ test('screenshot repro (deload week + 只改今天): changing sets to 3 applies 
 
   // Before edit: deload halves 3 sets -> 2 sets for 坐姿哑铃推举 (slot 2 = 站姿杠铃推举)
   assert.equal(vm.runInContext(`isDeload(${JSON.stringify(date)})`, app.ctx), 'manual');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
 
   // Open editor on slot 2 -> starts at 2 sets; tap 坐姿哑铃推举 chip (keeps deload 2 sets), then edit 组数 to 3 and save 只改今天
@@ -226,7 +226,7 @@ test('screenshot repro (deload week + 只改今天): changing sets to 3 applies 
   await app.click('ed-save');
 
   // Immediately renders 3×4–6 and 3 set input rows
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].sets, 3);
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
@@ -238,7 +238,7 @@ test('screenshot repro (deload week + 只改今天): changing sets to 3 applies 
   assert.equal(otherDeloadPlan.deload, 'manual');
   // Reloading persists the 3 sets on 2026-12-01
   await app.reload(date);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 });
 
@@ -256,7 +256,7 @@ test('scheduled deload week + 以后都改 (scope=always): changing sets to 3 ap
   });
 
   assert.equal(vm.runInContext(`isDeload(${JSON.stringify(date)})`, app.ctx), 'scheduled');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
 
   // Open editor, manually type 3 sets, pick 以后每次推都改, save
   await app.click('ed-open', '2');
@@ -265,7 +265,7 @@ test('scheduled deload week + 以后都改 (scope=always): changing sets to 3 ap
   await app.click('ed-save');
 
   // Today immediately shows 3×4–6 and 3 set rows (NOT snapped back to 2!)
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
   assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[2].why`, app.ctx), '你设定的长期调整');
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 3);
@@ -277,12 +277,12 @@ test('scheduled deload week + 以后都改 (scope=always): changing sets to 3 ap
 
   // Reloading preserves 3 sets on today
   await app.reload(date);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 
   // Reverting the long-term edit in 我的 tab (`del-exedit`) cleanly clears today's companion override too
   await app.click('del-exedit', OHP_ORIG);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
 });
 
@@ -306,7 +306,7 @@ test('deload week name-only long-term swap preserves 3-set baseline (no double-h
 
   // Long-term program keeps 3 sets (not silently downgraded to 2); today stays 2 sets (not double-halved to 1!)
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 3);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '器械坐姿推肩', presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '器械坐姿推肩', presc: '2组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
   assert.equal(vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2].sets`, app.ctx), 3);
 
@@ -317,7 +317,7 @@ test('deload week name-only long-term swap preserves 3-set baseline (no double-h
   await app.click('ed-scope', 'always');
   await app.click('ed-save');
 
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '上斜哑铃推肩', presc: '2 × 6–8' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '上斜哑铃推肩', presc: '2组 × 6–8次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 2);
 });
@@ -338,7 +338,7 @@ test('DOM sync without input event, change-only sync, and ed-pick preserving use
   app.setDomValueWithoutEvent('#ed-sets', '4');
   await app.click('ed-save');
 
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
 
   // 2. User types sets=5 via change event, then clicks ed-pick chip -> user-typed 5 sets is NOT clobbered back to 3!
@@ -347,7 +347,7 @@ test('DOM sync without input event, change-only sync, and ed-pick preserving use
   await app.click('ed-pick', '地雷架单臂推举');
   assert.equal(app.liveInputs.get('#ed-sets').value, '5');
   await app.click('ed-save');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '5 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '5组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 5);
 });
 
@@ -374,7 +374,7 @@ test('unsaved draft with logged sets preserves typed data when increasing/decrea
   app.input('#ed-sets', '3');
   await app.click('ed-save');
 
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '3组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
   const draftSets = vm.runInContext(`getDraft(${JSON.stringify(date)}, planFor(${JSON.stringify(date)})).exercises[2].sets`, app.ctx);
   assert.deepEqual(JSON.parse(JSON.stringify(draftSets)), [
@@ -404,7 +404,7 @@ test('unsaved draft with logged sets preserves typed data when increasing/decrea
   await app.click('ed-open', '2');
   app.input('#ed-sets', '2');
   await app.click('ed-save');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 
   // Save workout, then edit the saved record sets 2 -> 4 via saveRecordEdit (with DOM sync)
@@ -414,14 +414,14 @@ test('unsaved draft with logged sets preserves typed data when increasing/decrea
   app.setDomValueWithoutEvent('#ed-sets', '4');
   await app.click('ed-save');
 
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
   assert.equal(app.docs.get('days/' + date).workout.plan[2].sets, 4);
   assert.equal(app.docs.get('days/' + date).workout.exercises[2].sets.length, 4);
   assert.deepEqual(app.docs.get('days/' + date).workout.exercises[2].sets[0], { w: '16', r: '6' });
 
   await app.reload(date);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
 });
 
@@ -452,7 +452,7 @@ test('Codex P1 #1: today-only name swap after superseded fromLong edit uses acti
   app.input('#ed-sets', '4');
   await app.click('ed-scope', 'always');
   await app.click('ed-save');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4组 × 4–6次' });
   const rawSuperseded = JSON.parse(JSON.stringify(app.docs.get('days/' + date).exEdits[OHP_ORIG]));
   assert.deepEqual(rawSuperseded.fromLong, { name: SEATED_DB_OHP, sets: 4, lo: 4, hi: 6 });
   assert.equal(rawSuperseded.sets, 4);
@@ -462,7 +462,7 @@ test('Codex P1 #1: today-only name swap after superseded fromLong edit uses acti
     `applyAction({ fid: "fb_deload_1", idx: 0, scope: "long", a: { kind: "edit", from: ${JSON.stringify(OHP_ORIG)}, to: ${JSON.stringify(SEATED_DB_OHP)}, sets: 6, lo: 6, hi: 8, hasNums: true } })`,
     app.ctx
   );
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 6–8' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 6–8次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 
   // 3. Adopt name-only today AI swap -> must keep 3 sets (NOT revive 4 sets from inactive fromLong record!)
@@ -470,7 +470,7 @@ test('Codex P1 #1: today-only name swap after superseded fromLong edit uses acti
     `applyAction({ fid: "fb_deload_1", idx: 1, scope: "today", dayDate: ${JSON.stringify(date)}, a: { kind: "swap", from: ${JSON.stringify(OHP_ORIG)}, to: "地雷架单臂推举", hasNums: false } })`,
     app.ctx
   );
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '3 × 6–8' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '3组 × 6–8次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].sets, 3);
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
@@ -481,7 +481,7 @@ test('Codex P1 #1: today-only name swap after superseded fromLong edit uses acti
   assert.equal(vm.runInContext(`isTodayConflict(S.days[${JSON.stringify(date)}], S.profile.adjustLog.at(-1))`, app.ctx), false);
   await vm.runInContext(`undoAdjust(${JSON.stringify(swapEntry.id)})`, app.ctx);
   assert.deepEqual(app.docs.get('days/' + date).exEdits[OHP_ORIG], rawSuperseded);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 6–8' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 6–8次' });
 });
 
 test('Codex P1 #2: renaming a saved deload workout with 以后都改 preserves full-volume baseline sets while keeping historical snapshot at 2 sets', async () => {
@@ -552,7 +552,7 @@ test('Codex P2 #3: ed-pick preserves DOM-typed lo/hi without input events, and c
   });
 
   // Deload halves 4-set baseline -> 2 sets displayed
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
 
   // 1. Mutate #ed-lo = "9" and #ed-hi = "13" directly in DOM without dispatching input/change, then click 地雷架单臂推举 chip
   await app.click('ed-open', '2');
@@ -573,7 +573,7 @@ test('Codex P2 #3: ed-pick preserves DOM-typed lo/hi without input events, and c
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].lo, 9);
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].hi, 13);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2 × 9–13' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2组 × 9–13次' });
   const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
   assert.equal(futureEx.sets, 4);
   assert.equal(futureEx.lo, 9);
@@ -597,7 +597,7 @@ test('Codex P2 #4: legacy day.exEdits without exactSets still halves on deload d
   });
 
   // Legacy day.exEdits (no exactSets:true) halves 3 -> 2 on a deload date
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 8–12' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 8–12次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 2);
 
   // Adopt a today-only AI edit (4×8–12 -> exactSets:true -> renders 4), then Undo -> restores legacy entry -> halves back to 2!
@@ -613,19 +613,19 @@ test('Codex P2 #4: legacy day.exEdits without exactSets still halves on deload d
     `applyAction({ fid: "fb_legacy_1", idx: 0, scope: "today", dayDate: ${JSON.stringify(date)}, a: { kind: "edit", from: ${JSON.stringify(OHP_ORIG)}, to: "地雷架单臂推举", sets: 4, lo: 8, hi: 12, hasNums: true } })`,
     app.ctx
   );
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 8–12' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 8–12次' });
 
   const entryId = app.docs.get('app/profile').adjustLog.at(-1).id;
   await vm.runInContext(`undoAdjust(${JSON.stringify(entryId)})`, app.ctx);
   assert.deepEqual(app.docs.get('days/' + date).exEdits[OHP_ORIG], legacyDayEdit);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 8–12' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 8–12次' });
 
   // Saving sets = 3 in the inline editor stamps exactSets:true and renders 3 sets
   await app.click('ed-open', '2');
   app.input('#ed-sets', '3');
   await app.click('ed-save');
   assert.equal(app.docs.get('days/' + date).exEdits[OHP_ORIG].exactSets, true);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 8–12' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 8–12次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 3);
 });
 
@@ -646,14 +646,14 @@ test('Codex Round 2 P1 (deload day): name-only 以后都改 after 只改今天 k
   });
 
   // Deload halves 6 -> 3 initially
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '3组 × 4–6次' });
 
   // 1. Save 4 sets with 只改今天
   await app.click('ed-open', '2');
   app.input('#ed-sets', '4');
   await app.click('ed-scope', 'once');
   await app.click('ed-save');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4组 × 4–6次' });
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 6);
 
   // 2. Reopen editor (displays 4 sets), pick 地雷架单臂推举 chip, switch to 以后都改, save WITHOUT touching #ed-sets
@@ -672,17 +672,17 @@ test('Codex Round 2 P1 (deload day): name-only 以后都改 after 只改今天 k
   assert.equal(futureEx.sets, 6);
 
   // Today keeps its day-scoped 4 sets of 地雷架单臂推举
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
 
   // Reloading preserves both today's 4 sets and normal future's 6 sets
   await app.reload(date);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
   assert.equal(vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2].sets`, app.ctx), 6);
 
   // Reverting long-term edit in 我的 tab supersedes the fromLong companion cleanly -> today returns to deload default 2
   await app.click('del-exedit', OHP_ORIG);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
 });
 
 test('Codex Round 2 P1 (normal day): name-only 以后都改 after 只改今天 preserves 6-set long-term baseline while keeping 4-set override on today', async () => {
@@ -701,14 +701,14 @@ test('Codex Round 2 P1 (normal day): name-only 以后都改 after 只改今天 p
   });
 
   assert.equal(vm.runInContext(`isDeload(${JSON.stringify(date)})`, app.ctx), false);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '6 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '6组 × 4–6次' });
 
   // Save 4 sets with 只改今天
   await app.click('ed-open', '2');
   app.input('#ed-sets', '4');
   await app.click('ed-scope', 'once');
   await app.click('ed-save');
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4组 × 4–6次' });
 
   // Reopen editor (4 sets), pick 地雷架单臂推举, save 以后都改 without touching sets
   await app.click('ed-open', '2');
@@ -717,7 +717,7 @@ test('Codex Round 2 P1 (normal day): name-only 以后都改 after 只改今天 p
   await app.click('ed-save');
 
   // Today keeps 4 sets; future weeks keep 6 sets
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
   assert.equal(countRenderedSets(app.appEl.innerHTML, 2), 4);
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 6);
   const futureEx = vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2]`, app.ctx);
@@ -747,7 +747,7 @@ test('Codex Round 2 P1 (PROGRAM slot vs chip catalog): ed-pick without touching 
 
   // Deload halves base 4 -> 2; verify exMeta("地雷架单臂推举").sets === 3 !== base 4
   assert.equal(vm.runInContext('exMeta("地雷架单臂推举").sets', app.ctx), 3);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '2组 × 4–6次' });
 
   // Open editor, pick 地雷架单臂推举 (meta.sets=3), save 以后都改 WITHOUT touching #ed-sets
   await app.click('ed-open', '2');
@@ -760,14 +760,14 @@ test('Codex Round 2 P1 (PROGRAM slot vs chip catalog): ed-pick without touching 
   // Base PROGRAM slot's 4 sets is preserved in p.exEdits (NOT replaced with chip's catalog 3 sets!)
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].name, '地雷架单臂推举');
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '2组 × 4–6次' });
   assert.equal(vm.runInContext(`planFor(${JSON.stringify(normalFuture)}).ex[2].sets`, app.ctx), 4);
 
   // Same check on normal day with no p.exEdits: picking 3-set chip preserves 4-set PROGRAM slot
   vm.runInContext(`S.profile.exEdits = {}; S.profile.deloadFrom = null; S.days[${JSON.stringify(date)}].exEdits = {}; render();`, app.ctx);
   app.docs.set('app/profile', vm.runInContext('clone(S.profile)', app.ctx));
   app.docs.set('days/' + date, vm.runInContext(`clone(S.days[${JSON.stringify(date)}])`, app.ctx));
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: SEATED_DB_OHP, presc: '4组 × 4–6次' });
 
   await app.click('ed-open', '2');
   await app.click('ed-pick', '地雷架单臂推举');
@@ -775,7 +775,7 @@ test('Codex Round 2 P1 (PROGRAM slot vs chip catalog): ed-pick without touching 
   await app.click('ed-scope', 'always');
   await app.click('ed-save');
   assert.equal(app.docs.get('app/profile').exEdits[OHP_ORIG].sets, 4);
-  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4 × 4–6' });
+  assert.deepEqual(getPrescText(app.appEl.innerHTML, 2), { name: '地雷架单臂推举', presc: '4组 × 4–6次' });
 });
 
 function resolvePlaywright() {
@@ -917,7 +917,7 @@ test('headless Chromium E2E: editing sets during deload week applies immediately
   const exCard2 = page.locator('[aria-labelledby="ex-h-2"]');
   await exCard2.locator('#ex-h-2').waitFor({ state: 'visible' });
   assert.equal(await exCard2.locator('#ex-h-2').textContent(), SEATED_DB_OHP);
-  assert.equal(await exCard2.locator('.presc').textContent(), '2 × 4–6');
+  assert.equal(await exCard2.locator('.presc').textContent(), '2组 × 4–6次');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 2);
 
   // 1. Open editor, change 组数 -> 3, save 只改今天 -> immediately renders 3 × 4–6 and 3 set rows
@@ -925,13 +925,13 @@ test('headless Chromium E2E: editing sets during deload week applies immediately
   await page.locator('#ed-sets').fill('3');
   await page.locator('button[data-act="ed-save"]').click();
 
-  await page.waitForFunction(() => document.querySelector('[aria-labelledby="ex-h-2"] .presc')?.textContent === '3 × 4–6');
+  await page.waitForFunction(() => document.querySelector('[aria-labelledby="ex-h-2"] .presc')?.textContent === '3组 × 4–6次');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 3);
 
   // Reload and verify persistence
   await page.reload();
   await exCard2.locator('#ex-h-2').waitFor({ state: 'visible' });
-  assert.equal(await exCard2.locator('.presc').textContent(), '3 × 4–6');
+  assert.equal(await exCard2.locator('.presc').textContent(), '3组 × 4–6次');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 3);
 
   // 2. Open editor, change 组数 -> 4, pick 以后每次推都改 (always), save -> immediately renders 4 × 4–6 and 4 set rows
@@ -940,13 +940,13 @@ test('headless Chromium E2E: editing sets during deload week applies immediately
   await page.locator('button[data-act="ed-scope"][data-v="always"]').click();
   await page.locator('button[data-act="ed-save"]').click();
 
-  await page.waitForFunction(() => document.querySelector('[aria-labelledby="ex-h-2"] .presc')?.textContent === '4 × 4–6');
+  await page.waitForFunction(() => document.querySelector('[aria-labelledby="ex-h-2"] .presc')?.textContent === '4组 × 4–6次');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 4);
 
   // Reload and verify persistence
   await page.reload();
   await exCard2.locator('#ex-h-2').waitFor({ state: 'visible' });
-  assert.equal(await exCard2.locator('.presc').textContent(), '4 × 4–6');
+  assert.equal(await exCard2.locator('.presc').textContent(), '4组 × 4–6次');
   assert.equal(await exCard2.locator('input[data-set^="2."][data-set$=".w"]').count(), 4);
 });
 

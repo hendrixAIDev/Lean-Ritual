@@ -98,11 +98,11 @@ fieldset.ufb-group legend{font-size:13px;color:var(--muted);padding:0}
 .sec-n{font-family:var(--f-num);font-size:26px;color:var(--accent);font-weight:700;line-height:1}
 .ex{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
 .ex:first-of-type{border-top:none;padding-top:0}
-.ex-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ex-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .ex-h b{font-size:15px}
 .presc{font-family:var(--f-num);font-size:18px;font-weight:600;white-space:nowrap}
-.sets{display:grid;grid-template-columns:2.2em 1fr 1fr;gap:6px;align-items:center}
-.sets .n{font-family:var(--f-num);color:var(--muted);font-size:15px}
+.sets{display:grid;grid-template-columns:3.4em 1fr 1fr;gap:6px;align-items:center}
+.sets .n{font-family:var(--f-num);color:var(--muted);font-size:14px;white-space:nowrap}
 .sets input{padding:6px 8px;font-family:var(--f-num);font-size:17px}
 .tip{background:var(--sunk);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink)}
 .tip.warn{background:var(--warn-soft)}
@@ -278,6 +278,7 @@ details.how[open] > *:not(summary){margin-top:6px}
 .ex-combo-opt.is-custom:hover,.ex-combo-opt.is-custom.is-active{color:var(--ink)}
 .hero{padding-block:8px 4px;display:flex;flex-direction:column;gap:6px}
 .hero .big{font-size:40px;color:var(--accent)}
+@media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
@@ -323,13 +324,13 @@ const PROGRAM = {
 };
 const INJ = {shoulder:"肩",elbow:"肘",wrist:"腕",lowback:"下背/腰",hip:"髋",knee:"膝",ankle:"踝"};
 const MOBILITY = {
-  shoulder:"弹力带外旋 2×15、墙壁天使 2×10",
-  elbow:"轻重量腕屈伸 2×15、前臂按压放松",
-  wrist:"腕关节环绕、轻重量腕屈伸 2×15",
-  lowback:"猫牛式 2×10、死虫 2×8、鸟狗 2×8",
-  hip:"90/90 转髋 2×8、髋屈肌拉伸各 30 秒",
-  knee:"靠墙静蹲 3×30 秒（无痛角度）、弹力带侧走 2×15",
-  ankle:"膝触墙踝背屈 2×10、单腿站立 3×30 秒"
+  shoulder:"弹力带外旋 2组×15次、墙壁天使 2组×10次",
+  elbow:"轻重量腕屈伸 2组×15次、前臂按压放松",
+  wrist:"腕关节环绕、轻重量腕屈伸 2组×15次",
+  lowback:"猫牛式 2组×10次、死虫 2组×8次、鸟狗 2组×8次",
+  hip:"90/90 转髋 2组×8次、髋屈肌拉伸各 30 秒",
+  knee:"靠墙静蹲 3组×30秒（无痛角度）、弹力带侧走 2组×15次",
+  ankle:"膝触墙踝背屈 2组×10次、单腿站立 3组×30秒"
 };
 // 姿势要点：按动作基本名（去掉括号说明）查找
 const CUES = {
@@ -783,7 +784,7 @@ const I18N = {
     "app.title":"薄肌日课",
     "app.loading":"正在载入薄肌日课…",
     "lang.aria":"语言", "nav.aria":"主导航",
-    "tab.today":"今天", "tab.food":"饮食", "tab.log":"记录", "tab.fb":"反馈", "tab.me":"我的",
+    "tab.today":"今天", "tab.food":"饮食", "tab.log":"记录", "tab.fb":"复盘", "tab.me":"我的",
     "banner.loadError":"暂时无法读取账号数据。读取成功前不能新建或修改档案。",
     "banner.reload":"重新加载",
     "banner.noId":"登录已过期，请重新登录。",
@@ -816,13 +817,13 @@ const I18N = {
     "ai.budgetReached":"本月 AI 额度已用完，下月（UTC）自动重置。你仍可继续手动记录饮食和训练。",
     "ai.budgetGlobalPaused":"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可继续手动记录饮食和训练。",
     "setup.sec1":"身体指标", "setup.sex":"性别", "setup.male":"男", "setup.female":"女",
-    "setup.age":"年龄", "setup.height":"身高 cm", "setup.weight":"体重 kg",
+    "setup.age":"年龄 岁", "setup.height":"身高 cm", "setup.weight":"体重 kg",
     "setup.bf":"体脂率 %（不知道可空）", "setup.bfPh":"例如 16",
     "setup.steps":"日均步数",
     "setup.steps4000":"5000 以下", "setup.steps6500":"5000–8000", "setup.steps9500":"8000–11000", "setup.steps12000":"11000 以上",
     "setup.sec2":"训练阶段", "setup.exp":"训练经验",
     "setup.expNew":"新手（不到 1 年）", "setup.expMid":"1–3 年", "setup.expAdv":"3 年以上",
-    "setup.expHint":"选「新手」时，拉日引体向上会默认换成高位下拉（在家为弹力带下拉），随时可在动作里一键换回。",
+    "setup.expHint":"选「新手」时，拉日引体向上会默认换成高位下拉（在家为弹力带下拉），随时可在动作里点「换动作 / 调整」换回。",
     "setup.goal":"当前目标", "setup.goalAuto":"按体脂自动判断",
     "setup.goalHint":"自动判断：体脂高于 13% 减脂，11% 以下精益增肌，中间维持。没填体脂时按维持算。",
     "setup.trainDays":"每周哪几天练（纲领默认 3 天，至少隔一天）",
@@ -837,7 +838,7 @@ const I18N = {
     "setup.errMissing":"还差：{fields}。", "setup.errNoDays":"至少选一天训练。",
     "setup.reqAge":"年龄", "setup.reqHeight":"身高", "setup.reqWeight":"体重",
     "toast.setupSavedKeep":"已保存，以往记录都保留", "toast.saved":"已保存",
-    "today.overrideFuture":"这天想练", "today.overrideToday":"今天想练（换一练不会打乱后面的轮换）", "today.overrideAuto":"恢复自动",
+    "today.overrideFuture":"这天想练", "today.overrideToday":"临时调整今天练什么（不会打乱后续轮换）", "today.overrideAuto":"恢复自动",
     "today.extraTitle":"加练", "today.extraDesc":"今天额外做了别的动作？加在这里，和本练一起保存，不用切到自选训练。",
     "today.extraPh":"其他动作名", "today.extraAdd":"加上",
     "today.customTitle":"自选训练：想练什么就加什么",
@@ -856,6 +857,7 @@ const I18N = {
     "today.painNone":"没有", "today.painMild":"有点不舒服", "today.painBad":"明显疼痛",
     "today.painWhere":"哪里、做什么动作时", "today.painWherePh":"例如：平板卧推最后一组右肩前侧",
     "today.note":"备注", "today.notePh":"睡眠、状态、器械被占换了动作……",
+    "today.draftHint":"每组输入会自动暂存草稿，切屏不丢；全部练完后点下方按钮才会记入训练记录。",
     "today.updateWorkout":"更新训练记录", "today.saveWorkout":"完成训练，保存",
     "today.restEyebrow":"第 {wk} 周 · 休息日", "today.restTitle":"今天不练力量",
     "today.restBody":"步数目标 8000–10000，饭后散步最好。睡够 7–9 小时，比多练一次更能保住肌肉。",
@@ -863,7 +865,7 @@ const I18N = {
     "cardio.title":"有氧运动",
     "cardio.hint":"按体重估算净消耗并计入「记录 → 热量收支」；为防运动消耗高估抵消缺口，当日饮食目标保持稳定（长期变化由 7 日均重校准）",
     "cardio.openBtn":"+ 记录有氧", "cardio.addMoreBtn":"+ 再记一项",
-    "cardio.kcalEst":"约 {kcal} kcal",
+    "cardio.kcalEst":"净消耗约 {kcal} kcal",
     "cardio.estPreview":"预计净消耗：约 {kcal} kcal",
     "cardio.estPreviewEmpty":"预计净消耗：–",
     "cardio.typeLabel":"有氧项目", "cardio.typeGroupAria":"选择有氧项目",
@@ -876,7 +878,7 @@ const I18N = {
     "cardio.minGroupAria":"快捷时长选择", "cardio.minChip":"{n} 分钟",
     "cardio.minutesLabel":"时长（分钟）", "cardio.minDisplay":"{n} 分钟",
     "cardio.intLabel":"强度", "cardio.intGroupAria":"选择有氧强度",
-    "cardio.int.low":"低强度", "cardio.int.mod":"中等", "cardio.int.high":"高强度/间歇",
+    "cardio.int.low":"低强度", "cardio.int.mod":"中等强度", "cardio.int.high":"高强度/间歇",
     "cardio.noteLabel":"备注（选填）", "cardio.notePh":"例如：坡度 12 速度 5",
     "cardio.saveBtn":"保存有氧", "cardio.updateBtn":"更新有氧",
     "cardio.edit":"编辑", "cardio.editAria":"编辑 {name} {min} 分钟", "cardio.delAria":"删除 {name} {min} 分钟",
@@ -885,29 +887,30 @@ const I18N = {
     "cardio.errMinutes":"时长请填 1 到 600 之间的整数（分钟）",
     "cardio.errMax":"单日最多记录 {max} 项有氧",
     "cardio.toastSaved":"已保存有氧记录", "cardio.toastUpdated":"已更新有氧记录", "cardio.toastDeleted":"已删除有氧记录",
-    "today.checkinTitle":"今日打卡", "today.checkinLogged":"已记录",
+    "today.checkinTitle":"今日打卡", "today.checkinTitleDay":"当日打卡", "today.checkinLogged":"已记录",
     "today.checkinHint":"体重在晨起空腹、上完厕所后称。计划只看 7 日平均。",
-    "today.stepsLabel":"步数", "today.sleepLabel":"昨晚睡了几小时",
+    "today.stepsLabel":"步数", "today.sleepLabel":"睡眠 小时",
     "today.bfScaleLabel":"体脂率 %（体脂秤）", "today.optionalPh":"可空", "today.waistLabel":"腰围 cm",
     "today.bfScaleHint":"体脂秤单次误差有 3–5 个百分点，计划用最近 14 天的平均（至少 3 次）。",
-    "today.saveCheckin":"保存打卡",
-    "today.foodTitle":"今日饮食", "today.goFood":"去记录 ›",
+    "today.saveCheckin":"保存打卡", "today.updateCheckin":"更新打卡",
+    "today.foodTitle":"今日饮食", "today.foodTitleDay":"当日饮食", "today.goFood":"去记录 ›",
     "today.suppTitle":"补剂",
     "today.suppCreatine":"肌酸 3–5 g，任意时间",
     "today.suppCaffeine":"练前 30–60 分钟咖啡因约 {lo}–{hi} mg",
     "today.suppProtein":"蛋白粉只用来补当天的蛋白缺口",
     "today.suppVitd":"维生素 D3 1000–2000 IU",
     "today.suppFishoil":"鱼油 EPA+DHA 1–2 g",
-    "ex.warmup":"热身：{w1}kg×10、{w2}kg×4、{w3}kg×1，组间 1 分钟。",
-    "ex.secSuffix":" 秒", "ex.setsSuffix":" 组",
+    "ex.warmup":"热身：{w1}kg × 10次、{w2}kg × 4次、{w3}kg × 1次，每组间休息 1 分钟。",
+    "ex.secSuffix":" 秒", "ex.setsSuffix":" 组", "ex.setLabel":"第{n}组",
     "ex.swappedFrom":"替换自「{orig}」· ",
     "ex.delExtraConfirm":"再点一次确认删除", "ex.delExtra":"删除这个加练",
-    "ex.editSaved":"改这个动作（已记录的这次）", "ex.edit":"编辑这个动作",
-    "ex.restBetween":"组间 {rest}",
-    "rest.startBtn":"休 {time}", "rest.startAria":"{btn}，开始 {ex} 组间休息计时",
+    "ex.editSaved":"修改已记录动作", "ex.edit":"换动作 / 调整",
+    "ex.restBetween":"建议组间休息 {rest}。",
+    "rest.startBtn":"开始组间休息 {time}", "rest.startAria":"{btn}（{ex}）",
     "rest.barAria":"组间休息计时器", "rest.title":"组间休息", "rest.paused":"已暂停",
     "rest.doneText":"休息结束 · 开始下一组",
-    "rest.minus15Aria":"-15s，减少 15 秒", "rest.plus30Aria":"+30s，增加 30 秒",
+    "rest.minus15":"-15 秒", "rest.plus30":"+30 秒",
+    "rest.minus15Aria":"-15 秒，减少 15 秒", "rest.plus30Aria":"+30 秒，增加 30 秒",
     "rest.pause":"暂停", "rest.pauseAria":"暂停休息计时",
     "rest.resume":"继续", "rest.resumeAria":"继续休息计时",
     "rest.dismiss":"关闭", "rest.dismissAria":"关闭休息计时器",
@@ -917,17 +920,17 @@ const I18N = {
     "rest.announceDone":"{ex} 休息结束，开始下一组",
     "ex.stall":"连续 3 次没进步。先检查睡眠和热量，再考虑换动作变体。",
     "ex.addedWeight":"负重 kg（自重填 0）", "ex.weight":"重量 kg",
-    "ex.secCol":"秒", "ex.repsCol":"次数",
+    "ex.secCol":"秒数", "ex.repsCol":"次数",
     "ex.ariaWeight":"{ex} 第{n}组 重量", "ex.ariaSec":"{ex} 第{n}组 秒数", "ex.ariaReps":"{ex} 第{n}组 次数",
     "sug.firstTimed":"第一次做：每组撑到动作开始变形前停（目标 {lo}–{hi} 秒），记下秒数，负重填 0。",
     "sug.firstReps":"第一次做：选一个能做 {hi} 次、还留 1–2 次余力的重量，记下来。",
     "sug.timedMax":"上次 {w} 撑了 {r} 秒，已到上限，可以背上负重或换更难的变式（如抬一条腿）。",
     "sug.timedNext":"上次 {w} 撑了 {r} 秒，今天争取 {next} 秒。",
-    "sug.bwMax":"上次 {w}×{r} 已到上限，加负重或换更难的变式。",
-    "sug.bwNext":"上次 {w}×{r}，今天争取 {next} 次。",
-    "sug.addWeight":"上次 {w}×{r} 做到上限，今天加到 {nextW}。",
-    "sug.belowLo":"上次 {w}×{r} 不到 {lo} 次。保持重量打磨；如果是刚加的重，退回上一个重量。",
-    "sug.sameWeight":"上次 {w}×{r}，同重量争取 {next} 次。",
+    "sug.bwMax":"上次 {w} × {r}次已到上限，加负重或换更难的变式。",
+    "sug.bwNext":"上次 {w} × {r}次，今天争取 {next} 次。",
+    "sug.addWeight":"上次 {w} × {r}次做到上限，今天加到 {nextW}。",
+    "sug.belowLo":"上次 {w} × {r}次不到 {lo} 次。保持重量打磨；如果是刚加的重，退回上一个重量。",
+    "sug.sameWeight":"上次 {w} × {r}次，同重量争取 {next} 次。",
     "sug.deload":"减载周：用约 60% 重量（{w}），组数减半，动作做标准。",
     "unit.bw":"自重",
     "ed.title":"调整「{orig}」这一项", "common.collapse":"收起",
@@ -939,8 +942,8 @@ const I18N = {
     "ed.whyPh":"例如：器械被占了 / 做的时候腰不舒服 / 想练得更侧重上胸",
     "ed.aiBusy":"AI 思考中…", "ed.aiAsk":"让 AI 推荐 3 个",
     "ed.scopeLabel":"换多久", "ed.scopeRecOnce":"只改这次记录", "ed.scopeToday":"只换今天",
-    "ed.scopeAlways":"以后每次{day}日都换",
-    "common.save":"保存", "ed.reset":"恢复默认",
+    "ed.scopeAlways":"以后每次「{day}」练都换", "ed.scopeAlwaysFallback":"以后每次课表都换",
+    "common.save":"保存", "ed.reset":"恢复原计划动作",
     "ed.recHint":"改的是这一天已保存的记录，已经填的重量和次数（秒数）都保留；组数只能加，不会删掉填过的组。",
     "ed.planHint":"已记录的训练不受影响。长期调整可以随时在这里恢复默认。",
     "ed.aiEmpty":"AI 没给出可用的建议，再试一次或手动选。",
@@ -960,16 +963,16 @@ const I18N = {
     "food.choosePhotos":"选择照片", "food.noPhotoSelected":"未选择", "food.photosSelected":"已选 {n} 张", "food.addPhotoSr":"，{type}",
     "food.photoAlt":"第 {n} 张照片", "food.removePhotoAria":"去掉第 {n} 张照片",
     "food.whatAte":"吃了什么", "food.whatAtePh":"例如：米饭一碗、鸡胸肉约 150 g、西兰花、一个鸡蛋",
-    "food.macrosMode":"营养", "food.aiEst":"AI 估算", "food.manual":"自己填",
+    "food.macrosMode":"估算方式", "food.aiEst":"AI 估算", "food.manual":"自己填",
     "food.saving":"保存中…", "food.saveAndAi":"保存并 AI 估算",
     "food.aiModeHint":"文字、饭菜照片、营养成分表照片都可以，AI 会自己判断怎么算。吃完后也可以在下面这餐里补一张剩下的照片，对比着重新估算。有照片时一般 1 分钟左右出结果，这里会自动更新。",
     "food.manualModeHint":"直接填你知道的数值（可以只填热量和蛋白），不经过 AI。都不填就只记下这餐。",
     "food.localPhotoHint":"照片会压缩成小图存进你的记录。",
-    "food.eatenTitle":"今天吃了",
+    "food.eatenTitle":"今天吃了", "food.eatenTitleDay":"当日饮食记录",
     "food.eatenEmpty":"还没有记录。拍一张照片或写一句话就行，吃完就记最省事。",
     "food.mealPhotoAlt":"{type}照片", "food.noPhoto":"无照片", "food.photoUnavailable":"照片不可用",
     "food.changeMealType":"改餐次", "food.beforeLeft":"← 左边是吃之前", "food.photoWord":"照片",
-    "food.delMoreConfirm":"确认删", "food.delMore":"删",
+    "food.delMoreConfirm":"确认删", "food.delMore":"删除",
     "food.uploading":"照片上传中…",
     "food.reestMoreTip":"加了新照片，点「AI 重新估算」会把几张一起看；有吃完剩下的照片就按差值算。",
     "food.calcByLabel":"成分表换算", "food.calcBasis":"依据",
@@ -984,7 +987,7 @@ const I18N = {
     "food.visionText":"AI 看过描述后估算的。数字不对可以直接改。",
     "food.manualNote":"自己填的数值。",
     "food.confidence":"（把握：{c}）",
-    "food.aiEstimating":"AI 估算中…", "food.aiReest":"AI 重新估算",
+    "food.aiEstimating":"AI 估算中…", "food.aiEstimatingPhotoHint":"识别照片中，约需 1 分钟，完成后自动更新", "food.aiEstimatingHint":"正在估算营养，完成后自动更新", "food.aiReest":"AI 重新估算",
     "food.addPhotoBtn":"+ 照片", "common.confirmDelete":"确认删除",
     "food.heicConverting":"正在把 HEIC 照片转成 JPG…",
     "photoErr.decode":"这张照片读不了（HEIC 自动转换没成功，可能网络连不上转换库）。请换网络重试，或用截图/JPEG 再传；文字已保存。",
@@ -1034,14 +1037,14 @@ const I18N = {
     "err.truncated":"AI 的回答太长被截断了，请再试一次或缩短反馈。",
     "err.invalidJson":"AI 的回答格式不对，再点一次试试。",
     "err.cancelled":"已停止。",
-    "err.or_key":"OpenRouter 密钥不对或已失效，到「我的 → AI 服务」重新填。",
-    "err.or_credit":"OpenRouter 账户余额不足，充值后再试。",
-    "err.aiNetwork":"连不上 OpenRouter，检查网络后再试。",
+    "err.or_key":"AI 服务配置暂不可用，请联系管理员。",
+    "err.or_credit":"AI 服务额度暂紧张，请稍后再试或先手动填写。",
+    "err.aiNetwork":"暂时连不上 AI 服务，请检查网络后再试。",
     "err.estimateCode":"估算失败（{code}），稍后再试。", "err.estimate":"估算失败，稍后再试。",
     "err.suggestCode":"推荐失败（{code}），稍后再试。", "err.suggest":"推荐失败，稍后再试。",
     "err.analyzeCode":"分析失败（{code}），稍后再试。", "err.analyze":"分析失败，稍后再试。",
     "log.eyebrow":"记录", "log.title":"最近六周",
-    "log.kpiWeight":"7 日均重 kg", "log.kpiRate":"比上周", "log.kpiWorkouts":"7 天训练", "log.kpiWeek":"计划第几周",
+    "log.kpiWeight":"7 日均重 kg", "log.kpiRate":"比上周", "log.kpiWorkouts":"7 天训练", "log.kpiWeek":"当前周次",
     "log.bfAvgNote":"体脂秤最近 14 天平均 {b}%{prev}。单次读数波动大，看这个平均就好。",
     "log.bfPrev":"，一周前 {pb}%",
     "log.dailyTitle":"每日明细", "log.dailyEmpty":"打卡、训练、饮食记录都会出现在这里。",
@@ -1056,13 +1059,13 @@ const I18N = {
     "log.liftChartAria":"动作进步趋势",
     "log.balTitle":"热量收支", "log.balEmpty":"记了饮食并估算后，这里会算每天吃进去的热量比消耗多还是少。",
     "log.balRangeCut":"每天少吃 400–500 kcal", "log.balRangeBulk":"每天多吃 150–250 kcal", "log.balRangeMaintain":"收支在 ±100 kcal 内",
-    "log.balReadSurplus":"最近 7 天里记全的 {n} 天，平均每天多吃 <b>{kcal} kcal</b>，按这个算每周体重约 {wk} kg",
-    "log.balReadDeficit":"最近 7 天里记全的 {n} 天，平均每天少吃 <b>{kcal} kcal</b>，按这个算每周体重约 {wk} kg",
+    "log.balReadSurplus":"最近 7 天里记全的 {n} 天，平均每天多吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} kg",
+    "log.balReadDeficit":"最近 7 天里记全的 {n} 天，平均每天少吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} kg",
     "log.balReadActual":"；体重 7 日均值实际 {act} kg。", "log.balReadPeriod":"。",
     "log.balReadGap":" 两者差得多，常见原因是有些吃的没记、份量估少了，或者消耗估算不准；多记几周就能看出你真实的消耗。",
     "log.balReadNone":"最近 7 天还没有记全三顿的日子，记全后才算平均（只记了一两顿的日子会显得缺口很大）。",
-    "log.balKpiAvg":"7 日平均 kcal", "log.balKpiPlan":"计划每天", "log.balKpiTdee":"估算消耗", "log.balKpiDays":"记全天数",
-    "log.balFoot":"收支 = 当天各餐估算热量 − 估算消耗（基础 TDEE 按身高体重年龄和步数算，加上已记录有氧的估算净消耗，快走/跑步/跳绳按 60% 计入以避免与步数重复计算，误差约 10%）。现在的阶段是{stage}，目标是{range}。浅色柱是只记了一两顿的日子，不算进平均；今天还没过完，也不算。",
+    "log.balKpiAvg":"7 日平均 kcal", "log.balKpiPlan":"计划收支 kcal", "log.balKpiTdee":"每日总消耗 kcal", "log.balKpiDays":"记全天数",
+    "log.balFoot":"收支 = 当天各餐估算热量 − 估算消耗（基础每日总消耗（TDEE）按身高体重年龄和步数算，加上已记录有氧的估算净消耗，快走/跑步/跳绳按 60% 计入以避免与步数重复计算，误差约 10%）。现在的阶段是{stage}，目标是{range}。浅色柱是只记了一两顿的日子，不算进平均；今天还没过完，也不算。",
     "log.balBarTitle":"{date} 吃 {kcal} − 消耗 {tdee} = {bal} kcal{flag}",
     "log.balBarTitleCardio":"{date} 吃 {kcal} − 消耗 {tdee}（基础 {base} + 有氧 {cardio}）= {bal} kcal{flag}",
     "log.balFlagPartial":"（没记全）", "log.balFlagToday":"（今天）",
@@ -1074,7 +1077,7 @@ const I18N = {
     "log.painHard":"疼痛", "log.painMild":"不适",
     "log.mealsChip":"{n} 餐{macros}", "log.mealsMacros":" · {kcal} kcal · 蛋白 {p} g",
     "log.cardioChip":"有氧：{summary}",
-    "log.sleepChip":"睡 {h} h", "log.checkinOnly":"只有打卡",
+    "log.sleepChip":"睡眠 {h} 小时", "log.checkinOnly":"只有打卡",
     "ins.weightPrefix":"7 日均重 {w} kg，比上周 {rate}%。",
     "ins.cutSlowTitle":"减脂速度偏慢",
     "ins.cutSlow1":"再观察一周更准。", "ins.cutSlow2":"连续两周都不到 0.5%。",
@@ -1096,7 +1099,7 @@ const I18N = {
     "ins.sleepGoodTitle":"睡眠达标", "ins.sleepGoodBody":"近 7 天平均 {h} 小时。",
     "ins.protLowTitle":"蛋白质吃少了", "ins.protLowBody":"完整记录的 {n} 天平均 {avg} g，目标 {tgt} g。每顿加一份肉蛋奶，或用蛋白粉补。",
     "ins.protGoodTitle":"蛋白质达标", "ins.protGoodBody":"完整记录的 {n} 天平均 {avg} g。",
-    "fb.eyebrow":"反馈", "fb.title":"按纲领自动检查", "fb.sub":"根据你的打卡、训练和饮食记录，每次打开都会重新算。",
+    "fb.eyebrow":"AI 复盘", "fb.title":"按纲领自动检查", "fb.sub":"根据你的打卡、训练和饮食记录，每次打开都会重新算。",
     "fb.reverted":"（已撤销）", "common.undo":"撤销",
     "pager.prev":"上一页", "pager.next":"下一页",
     "pager.info":"{page} / {totalPages} · 共 {total} 条",
@@ -1105,26 +1108,26 @@ const I18N = {
     "pager.nextAria":"下一页 · {section}",
     "pager.announce":"{section}，第 {page} / {totalPages} 页，共 {total} 条",
     "pager.section.daily":"每日明细",
-    "pager.section.feedback":"AI 反馈",
+    "pager.section.feedback":"AI 复盘",
     "pager.section.adjust":"已采纳的调整",
     "pager.section.profileHistory":"资料变更记录",
     "fb.aiTitle":"让 AI 看看", "fb.stop":"停止",
     "fb.aiIntro":"写下你的感受或问题（比如哪里疼、哪个动作太难、最近很累），AI 会结合最近 14 天的记录和纲领评估，给出可以一键采纳的计划调整。不写也可以，直接分析记录。",
-    "fb.myNote":"我的反馈（可选）", "fb.myNotePh":"例如：深蹲到第三组膝盖有点酸；引体一个都拉不起来；这周睡得不好，训练很吃力",
-    "fb.analyzing":"分析中…", "fb.submitAi":"提交反馈并分析",
+    "fb.myNote":"给 AI 教练的补充说明（可选）", "fb.myNotePh":"例如：深蹲到第三组膝盖有点酸；引体一个都拉不起来；这周睡得不好，训练很吃力",
+    "fb.analyzing":"分析中…", "fb.submitAi":"生成 14 天 AI 复盘",
     "fb.noAi":"服务器还没开通 AI。你仍然可以记录训练和饮食。",
     "fb.writing":"正在写…", "fb.thinking":"正在思考，通常需要半分钟到一分钟。",
     "fb.appliedList":"已采纳的调整",
     "fb.savingBtn":"正在保存…",
     "fb.adoptKcal":"采纳：每日 {delta} kcal", "fb.adoptDeload":"采纳：本周开始减载", "fb.adoptStage":"采纳：阶段目标改为{stage}",
-    "fb.adoptSwapNums":"采纳：{from} 换成 {to} {sets}×{lo}–{hi}",
+    "fb.adoptSwapNums":"采纳：{from} 换成 {to}（{presc}）",
     "fb.adoptSwap":"采纳：{from} 换成 {to}",
-    "fb.adoptEditSwap":"采纳：{from} 换成 {to} 改为 {sets}×{lo}–{hi}",
-    "fb.adoptEdit":"采纳：{from} 改为 {sets}×{lo}–{hi}",
+    "fb.adoptEditSwap":"采纳：{from} 换成 {to}（{presc}）",
+    "fb.adoptEdit":"采纳：{from} 改为 {presc}",
     "fb.appliedUndo":"已采纳 · 撤销", "fb.applied":"已采纳",
     "fb.scopeToday":"只改今天", "fb.scopeLong":"长期调整", "fb.confirmAdopt":"采纳", "fb.chooserAria":"选择采纳范围",
     "fb.decline":"不采纳", "fb.declinedChip":"已不采纳", "fb.rechoose":"重新选择",
-    "fb.clearExEdits":"全部恢复默认", "fb.clearSwaps":"恢复原动作",
+    "fb.clearExEdits":"全部恢复原计划动作", "fb.clearSwaps":"恢复原动作",
     "fb.resetKcal":"热量调整归零", "fb.stopDeload":"结束减载", "fb.gotIt":"知道了",
     "fb.conflictTitle":"确认覆盖当前设置？",
     "fb.conflictCurrentLabel":"当前设置",
@@ -1143,7 +1146,7 @@ const I18N = {
     "fb.conflictToday":"这天的训练动作后来又被修改过（或已保存），无法直接恢复到采纳前的值。",
     "fb.conflictChangedAgain":"当前设置刚才又发生了变化，已更新为最新值，请重新确认后再覆盖。",
     "fb.conflictLegacyConfirm":"这条早期记录缺少完整的采纳后快照，为避免误覆盖后续修改，请先核对以下内容再确认撤销。",
-    "fb.conflictSpecExtra":"休 {rest}，进阶 {inc}",
+    "fb.conflictSpecExtra":"组间休息 {rest}，每次加重 {inc}",
     "fb.prevKcalRange":"每日热量目标：{cur} kcal → {next} kcal（{delta} kcal）",
     "fb.prevKcalSimple":"每日热量 {delta} kcal",
     "fb.hintKcal":"采纳后会更新每日热量目标，随时可以撤销。",
@@ -1155,7 +1158,7 @@ const I18N = {
     "fb.hintSavedDone":"今天这练已保存：选「只改今天」会直接更新已保存记录里的这项动作（填过的组数重量保留）；选「长期调整」从下次训练开始生效。",
     "fb.hintSavedOther":"今天的训练已保存且不含这项动作；想改以后课表请选「长期调整」。",
     "fb.hintDefault":"选「只改今天」只影响当天；选「长期调整」会更新以后每次课表。",
-    "fb.cardEyebrow":"AI 反馈 · {date}", "fb.yourNote":"你的反馈：{text}",
+    "fb.cardEyebrow":"AI 教练复盘 · {date}", "fb.yourNote":"你的说明：{text}",
     "fb.good":"做得好", "fb.issues":"要注意", "fb.suggestions":"建议调整",
     "fb.errMissing":"这条反馈已不存在",
     "toast.alreadyAdopted":"这项建议已采纳", "toast.declined":"已标记为不采纳",
@@ -1197,7 +1200,7 @@ const I18N = {
     "account.unsyncedLogoutGatedConfirm":"本机有尚未同步到服务器的训练草稿；在确认同意条款前无法上传这些草稿，现在退出登录会清除本机上的这些草稿。如需保留并同步，请点「取消」后先同意继续。仍要退出登录并放弃本机草稿吗？",
     "me.eyebrow":"我的", "me.heroTitle":"{stage}阶段 · 每日 {kcal} kcal",
     "me.targetsTitle":"每日目标", "me.kcalUnit":"热量 kcal",
-    "me.formula":"算法：BMR 用 {formula} 算得 {bmr} kcal，乘活动系数 {af} 得 TDEE {tdee} kcal，{mult}{adj}。体重用 {wSrc} {w} kg{bfPart}。",
+    "me.formula":"算法：基础代谢（BMR，{formula}）{bmr} kcal × 活动系数 {af} = 每日总消耗（TDEE）{tdee} kcal，{mult}{adj}。体重用 {wSrc} {w} kg{bfPart}。",
     "me.multCut":"减脂取 ×0.775", "me.multBulk":"增肌取 ×1.075", "me.multMaint":"维持取 ×1",
     "me.adjPart":"，再加已采纳的调整 {adj} kcal",
     "me.wAvg":"最近 7 日均值", "me.wSetup":"建档体重",
@@ -1210,10 +1213,11 @@ const I18N = {
     "me.deload":"减载", "me.deloadActive":"本周减载中", "me.deloadEvery":"每 {n} 周减载一周",
     "me.longEdits":"课表长期调整", "me.swaps":"已换动作",
     "me.startDeload":"从今天开始减载一周",
+    "me.deloadHint":"重量降到约 60%，组数减半，让关节与神经恢复。",
     "me.historyTitle":"资料变更记录",
     "me.historyHint":"每次改资料前都会存一份旧资料。以往的训练和饮食记录不受影响，照当时的计划和目标显示。",
     "me.noChange":"未改动",
-    "me.guideTitle":"纲领与帮助", "me.guideBody":"所有训练和饮食规则来自《薄肌训练与饮食纲领》。纲领改了之后，这里的规则需要同步更新。",
+    "me.guideTitle":"纲领与帮助", "me.guideBody":"所有训练和饮食规则均基于《薄肌训练与饮食纲领》。",
     "me.guideLink":"打开纲领 ›",
     "qs.eyebrow":"新手指引",
     "qs.title":"新手快速上手",
@@ -1227,7 +1231,7 @@ const I18N = {
     "qs.step1Title":"生成专属训练与饮食计划",
     "qs.step1Sub":"{stage} · {kcal} kcal / 蛋白 {protein} g",
     "qs.step2Title":"记一次今日打卡（体重 + 步数）",
-    "qs.step2NextTitle":"第一步：今天先打个卡，记下起始体重",
+    "qs.step2NextTitle":"今日开张：先打个卡，记下起始体重",
     "qs.step2NextSub":"现在直接确认建档体重（或微调）即可开张；之后每天早上称趋势最稳。",
     "qs.weightLabel":"今日体重（kg）",
     "qs.saveWeightBtn":"确认打卡",
@@ -1240,16 +1244,16 @@ const I18N = {
     "qs.goMealPrimary":"去记第一顿饭 →",
     "qs.step4Title":"记一次训练或有氧",
     "qs.step4NextWorkoutTitle":"最后一步：看看今天的「{title}」，练完记一组就算开张",
-    "qs.step4NextWorkoutSub":"器械被占或关节不适可点「换动作」，按自己的重量稳步起。",
+    "qs.step4NextWorkoutSub":"器械被占或关节不适可点「换动作 / 调整」，按自己的重量稳步起。",
     "qs.goWorkoutPrimary":"看今日训练动作 ↓",
     "qs.step4NextRestTitle":"最后一步：今天是休息日，散步或运动后可记一次有氧",
     "qs.step4NextRestSub":"休息日不用勉强举铁，记一次散步或有氧同样能跑通闭环。",
     "qs.goRestPrimary":"看休息日安排 / 记有氧 ↓",
-    "qs.tipFeedback":"提示：「反馈」用于 14 天 AI 教练复盘；Bug 或建议请到「我的 → 意见反馈」。",
+    "qs.tipFeedback":"提示：「复盘」用于 14 天 AI 教练分析；Bug 或建议请到「我的 → 意见反馈」。",
     "qs.tipHomeScreen":"小技巧：浏览器点「分享 → 添加到主屏幕」，下次像 App 一样一键打开。",
     "qs.reopenHint":"关闭后可在「我的」重开",
     "qs.doneTitle":"上手完成！你已跑通全部核心流程",
-    "qs.doneNote":"接下来只需按日打卡；每满 1–2 周可去「反馈」做一次 AI 教练复盘。",
+    "qs.doneNote":"接下来只需按日打卡；每满 1–2 周可去「复盘」做一次 AI 教练复盘。",
     "qs.toastDismissed":"已收起新手指引，随时可在「我的」重新打开",
     "qs.reopenBtn":"重新打开新手指引",
     "ret.eyebrow":"欢迎回来",
@@ -1258,7 +1262,7 @@ const I18N = {
     "ret.logWeightBtn":"记今日体重 ↓",
     "ret.logMealBtn":"去记饮食 →",
     "ret.dismissAria":"关闭欢迎回来提示",
-    "me.cloudYes":"数据保存在这个页面的云端存储里，换设备打开也在。",
+    "me.cloudYes":"数据已同步到你的账号云端，换设备登录也能看到。",
     "me.cloudNo":"数据目前只存在这台设备的浏览器里。",
     "toast.saveRetry":"保存失败，稍后再试",
     "toast.needExName":"先写动作名", "toast.exAdded":"已加上{name}",
@@ -1305,7 +1309,7 @@ const I18N = {
     "app.title":"Lean Ritual",
     "app.loading":"Loading Lean Ritual…",
     "lang.aria":"Language", "nav.aria":"Main navigation",
-    "tab.today":"Today", "tab.food":"Meals", "tab.log":"Log", "tab.fb":"Feedback", "tab.me":"Me",
+    "tab.today":"Today", "tab.food":"Meals", "tab.log":"Progress", "tab.fb":"Review", "tab.me":"Me",
     "banner.loadError":"Unable to load account data. Profile setup and edits are paused until data loads.",
     "banner.reload":"Reload",
     "banner.noId":"Session expired. Please sign in again.",
@@ -1325,13 +1329,13 @@ const I18N = {
     "moreTag.剩下":"Leftovers", "moreTag.其他":"",
     "feel.1":"Easy", "feel.2":"Solid", "feel.3":"Tough", "feel.4":"Very hard", "feel.5":"All-out / Off day",
     "inj.shoulder":"Shoulder", "inj.elbow":"Elbow", "inj.wrist":"Wrist", "inj.lowback":"Lower back", "inj.hip":"Hip", "inj.knee":"Knee", "inj.ankle":"Ankle",
-    "mobility.shoulder":"Band external rotation 2×15, wall angels 2×10",
-    "mobility.elbow":"Light wrist curls/extensions 2×15, forearm self-massage",
-    "mobility.wrist":"Wrist circles, light wrist curls/extensions 2×15",
-    "mobility.lowback":"Cat-cow 2×10, dead bug 2×8, bird dog 2×8",
-    "mobility.hip":"90/90 hip switches 2×8, hip flexor stretch 30s/side",
-    "mobility.knee":"Wall sit 3×30s (pain-free angle), banded lateral walks 2×15",
-    "mobility.ankle":"Knee-to-wall ankle dorsiflexion 2×10, single-leg balance 3×30s",
+    "mobility.shoulder":"Band external rotation 2 sets × 15 reps, wall angels 2 sets × 10 reps",
+    "mobility.elbow":"Light wrist curls/extensions 2 sets × 15 reps, forearm self-massage",
+    "mobility.wrist":"Wrist circles, light wrist curls/extensions 2 sets × 15 reps",
+    "mobility.lowback":"Cat-cow 2 sets × 10 reps, dead bug 2 sets × 8 reps, bird dog 2 sets × 8 reps",
+    "mobility.hip":"90/90 hip switches 2 sets × 8 reps, hip flexor stretch 30 sec/side",
+    "mobility.knee":"Wall sit 3 sets × 30 sec (pain-free angle), banded lateral walks 2 sets × 15 reps",
+    "mobility.ankle":"Knee-to-wall ankle dorsiflexion 2 sets × 10 reps, single-leg balance 3 sets × 30 sec",
     "cue.summary":"Form cues",
     "cue.lowback":"Lower back note: brace your core throughout without sagging or overarching; stop immediately if pain or numbness radiates down the leg.",
     "cue.myVideo":"Saved video", "cue.bilibili":"Bilibili", "cue.youtube":"YouTube",
@@ -1346,13 +1350,13 @@ const I18N = {
     "ai.budgetReached":"You've reached this month's AI limit (resets next month UTC). You can still log meals and workouts manually.",
     "ai.budgetGlobalPaused":"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log meals and workouts manually.",
     "setup.sec1":"Body Metrics", "setup.sex":"Sex", "setup.male":"Male", "setup.female":"Female",
-    "setup.age":"Age", "setup.height":"Height cm", "setup.weight":"Weight kg",
+    "setup.age":"Age (yrs)", "setup.height":"Height cm", "setup.weight":"Weight kg",
     "setup.bf":"Body fat % (optional)", "setup.bfPh":"e.g. 16",
     "setup.steps":"Daily steps",
     "setup.steps4000":"Under 5,000", "setup.steps6500":"5,000–8,000", "setup.steps9500":"8,000–11,000", "setup.steps12000":"11,000+",
     "setup.sec2":"Training Plan", "setup.exp":"Training experience",
     "setup.expNew":"Beginner (<1 yr)", "setup.expMid":"1–3 yrs", "setup.expAdv":"3+ yrs",
-    "setup.expHint":"Choosing Beginner swaps Pull-Ups to Lat Pulldown (or Band Lat Pulldown at home) by default — switch back anytime in 1 tap.",
+    "setup.expHint":"Choosing Beginner swaps Pull-Ups to Lat Pulldown (or Band Lat Pulldown at home) by default — switch back anytime via Swap / Edit.",
     "setup.goal":"Current goal", "setup.goalAuto":"Auto by body fat",
     "setup.goalHint":"Auto: Cut above 13% body fat, Lean Bulk at 11% or below, Maintain in between (or if left blank).",
     "setup.trainDays":"Training days (default 3 days/wk, non-consecutive)",
@@ -1386,6 +1390,7 @@ const I18N = {
     "today.painNone":"None", "today.painMild":"Mild discomfort", "today.painBad":"Clear pain",
     "today.painWhere":"Where & during which exercise", "today.painWherePh":"e.g. Front right shoulder on last set of bench press",
     "today.note":"Notes", "today.notePh":"Sleep, energy, swapped equipment…",
+    "today.draftHint":"Sets auto-save as a draft while you train — tap below when finished to log this workout.",
     "today.updateWorkout":"Update workout", "today.saveWorkout":"Finish & save workout",
     "today.restEyebrow":"Week {wk} · Rest day", "today.restTitle":"No Lifting Today",
     "today.restBody":"Aim for 8,000–10,000 steps (post-meal walks work great). Getting 7–9 hours of sleep preserves muscle better than an extra session.",
@@ -1393,7 +1398,7 @@ const I18N = {
     "cardio.title":"Cardio",
     "cardio.hint":"Estimates net burn and adds it to Calorie Balance; daily meal targets stay steady so progress isn't offset (calibrated via 7-day avg weight)",
     "cardio.openBtn":"+ Log cardio", "cardio.addMoreBtn":"+ Add cardio",
-    "cardio.kcalEst":"~{kcal} kcal",
+    "cardio.kcalEst":"~{kcal} kcal net burn",
     "cardio.estPreview":"Est. net burn: ~{kcal} kcal",
     "cardio.estPreviewEmpty":"Est. net burn: –",
     "cardio.typeLabel":"Activity", "cardio.typeGroupAria":"Choose cardio activity",
@@ -1415,28 +1420,29 @@ const I18N = {
     "cardio.errMinutes":"Enter a whole number of minutes between 1 and 600",
     "cardio.errMax":"Up to {max} cardio sessions per day",
     "cardio.toastSaved":"Cardio session saved", "cardio.toastUpdated":"Cardio session updated", "cardio.toastDeleted":"Cardio session deleted",
-    "today.checkinTitle":"Daily Check-in", "today.checkinLogged":"Logged",
+    "today.checkinTitle":"Daily Check-in", "today.checkinTitleDay":"Daily Check-in", "today.checkinLogged":"Logged",
     "today.checkinHint":"Weigh yourself in the morning after using the bathroom, before eating. Adjustments follow your 7-day average.",
-    "today.stepsLabel":"Steps", "today.sleepLabel":"Sleep last night (hrs)",
+    "today.stepsLabel":"Steps", "today.sleepLabel":"Sleep (hrs)",
     "today.bfScaleLabel":"Body fat % (scale)", "today.optionalPh":"optional", "today.waistLabel":"Waist cm",
     "today.bfScaleHint":"Smart scales can vary by 3–5% per reading; the plan uses your 14-day average (3+ readings).",
-    "today.saveCheckin":"Save check-in",
-    "today.foodTitle":"Today's Nutrition", "today.goFood":"Log meals ›",
+    "today.saveCheckin":"Save check-in", "today.updateCheckin":"Update check-in",
+    "today.foodTitle":"Today's Nutrition", "today.foodTitleDay":"Day's Nutrition", "today.goFood":"Log meals ›",
     "today.suppTitle":"Supplements",
     "today.suppCreatine":"Creatine 3–5 g, anytime",
     "today.suppCaffeine":"Caffeine ~{lo}–{hi} mg, 30–60 min pre-workout",
     "today.suppProtein":"Protein powder only as needed to hit your daily target",
     "today.suppVitd":"Vitamin D3 1,000–2,000 IU",
     "today.suppFishoil":"Fish oil (EPA+DHA) 1–2 g",
-    "ex.warmup":"Warm-up: {w1}kg×10, {w2}kg×4, {w3}kg×1 (1 min rest).",
-    "ex.secSuffix":"s", "ex.setsSuffix":" sets",
+    "ex.warmup":"Warm-up: {w1}kg × 10 reps, {w2}kg × 4 reps, {w3}kg × 1 rep (1 min rest).",
+    "ex.secSuffix":"s", "ex.setsSuffix":" sets", "ex.setLabel":"Set {n}",
     "ex.swappedFrom":'Swapped from "{orig}" · ',
     "ex.delExtraConfirm":"Tap again to delete", "ex.delExtra":"Remove extra",
-    "ex.editSaved":"Edit exercise (this log)", "ex.edit":"Edit exercise",
-    "ex.restBetween":"Rest {rest}",
-    "rest.startBtn":"Rest {time}", "rest.startAria":"{btn}, start rest timer for {ex}",
+    "ex.editSaved":"Edit logged exercise", "ex.edit":"Swap / Edit",
+    "ex.restBetween":"Suggested rest: {rest}.",
+    "rest.startBtn":"Start {time} rest", "rest.startAria":"{btn} ({ex})",
     "rest.barAria":"Workout rest timer", "rest.title":"Rest timer", "rest.paused":"Paused",
     "rest.doneText":"Rest done · Next set!",
+    "rest.minus15":"-15s", "rest.plus30":"+30s",
     "rest.minus15Aria":"-15s, subtract 15 seconds", "rest.plus30Aria":"+30s, add 30 seconds",
     "rest.pause":"Pause", "rest.pauseAria":"Pause rest timer",
     "rest.resume":"Resume", "rest.resumeAria":"Resume rest timer",
@@ -1446,20 +1452,20 @@ const I18N = {
     "rest.announceResumed":"Rest timer resumed with {time} remaining",
     "rest.announceDone":"Rest done for {ex}. Next set!",
     "ex.stall":"No progress in 3 sessions. Check sleep and calories first, then consider a variation.",
-    "ex.addedWeight":"Added kg (0 = BW)", "ex.weight":"Weight kg",
-    "ex.secCol":"Sec", "ex.repsCol":"Reps",
+    "ex.addedWeight":"Added kg (0 = bodyweight)", "ex.weight":"Weight kg",
+    "ex.secCol":"Seconds", "ex.repsCol":"Reps",
     "ex.ariaWeight":"{ex} · Set {n} weight", "ex.ariaSec":"{ex} · Set {n} seconds", "ex.ariaReps":"{ex} · Set {n} reps",
     "sug.firstTimed":"First time: hold until just before form breaks (target {lo}–{hi}s), log seconds, enter 0 for weight.",
-    "sug.firstReps":"First time: pick a weight you can lift for {hi} reps with 1–2 reps in reserve.",
+    "sug.firstReps":"First time: pick a weight you can lift for {hi} reps with 1–2 reps to spare.",
     "sug.timedMax":"Last: {w} for {r}s (top of range). Add weight or try a harder variation.",
     "sug.timedNext":"Last: {w} for {r}s. Aim for {next}s today.",
-    "sug.bwMax":"Last: {w}×{r} (top of range). Add load or progress to a harder variation.",
-    "sug.bwNext":"Last: {w}×{r}. Aim for {next} reps today.",
-    "sug.addWeight":"Last: {w}×{r} hit top of range — move up to {nextW} today.",
-    "sug.belowLo":"Last: {w}×{r} (under {lo} reps). Consolidate at this weight, or step back if you just increased.",
-    "sug.sameWeight":"Last: {w}×{r}. Keep weight and aim for {next} reps.",
+    "sug.bwMax":"Last: {w} × {r} {repWord} (top of range). Add load or progress to a harder variation.",
+    "sug.bwNext":"Last: {w} × {r} {repWord}. Aim for {next} reps today.",
+    "sug.addWeight":"Last: {w} × {r} {repWord} hit top of range — move up to {nextW} today.",
+    "sug.belowLo":"Last: {w} × {r} {repWord} (under {lo} reps). Consolidate at this weight, or step back if you just increased.",
+    "sug.sameWeight":"Last: {w} × {r} {repWord}. Keep weight and aim for {next} reps.",
     "sug.deload":"Deload week: ~60% weight ({w}), half the sets, crisp form.",
-    "unit.bw":"BW",
+    "unit.bw":"Bodyweight",
     "ed.title":'Adjust "{orig}"', "common.collapse":"Close",
     "ed.alts":"Common alternatives", "ed.newEx":"New exercise (pick from list or type)",
     "ed.searchPh":"Search exercises or type custom…", "ed.clearAria":"Clear exercise name", "ed.toggleListAria":"Toggle exercise list",
@@ -1469,8 +1475,8 @@ const I18N = {
     "ed.whyPh":"e.g. Bench taken / lower back tight / want more upper chest focus",
     "ed.aiBusy":"Thinking…", "ed.aiAsk":"Ask AI for 3 options",
     "ed.scopeLabel":"Apply to", "ed.scopeRecOnce":"This log only", "ed.scopeToday":"Today only",
-    "ed.scopeAlways":"Every {day} session",
-    "common.save":"Save", "ed.reset":"Reset default",
+    "ed.scopeAlways":"Every future {day} workout", "ed.scopeAlwaysFallback":"All future workouts",
+    "common.save":"Save", "ed.reset":"Restore original",
     "ed.recHint":"Updates this saved workout while keeping your logged weights and reps; sets can only be added, never deleted.",
     "ed.planHint":"Past logged workouts stay unchanged. Long-term changes can be reset here anytime.",
     "ed.aiEmpty":"AI didn't return usable options. Try again or choose manually.",
@@ -1480,7 +1486,7 @@ const I18N = {
     "toast.recEditedAlways":"Updated this log and future sessions", "toast.recEditedOnce":"Updated this workout log",
     "macro.kcal":"Calories", "macro.protein":"Protein", "macro.carbs":"Carbs", "macro.fat":"Fat",
     "macro.proteinG":"Protein g", "macro.carbsG":"Carbs g", "macro.fatG":"Fat g",
-    "macro.summary":"{n} meal(s) logged, {est} with macros.", "macro.empty":"No meals logged yet.",
+    "macro.summary":"{n} {mealWord} logged, {est} with macros.", "macro.empty":"No meals logged yet.",
     "food.targetsTitle":"Macro Targets{suffix}", "food.previewSuffix":" · Preview", "food.pastSuffix":" · Past date",
     "food.targetsHint":"Split protein across 3–4 meals (30–50 g each). Skip sugary drinks.",
     "food.logTitle":"Log a Meal", "food.mealTypeAria":"Meal type",
@@ -1490,12 +1496,12 @@ const I18N = {
     "food.choosePhotos":"Choose photos", "food.noPhotoSelected":"No photo selected", "food.photosSelected":"{n} selected", "food.addPhotoSr":", {type}",
     "food.photoAlt":"Photo {n}", "food.removePhotoAria":"Remove photo {n}",
     "food.whatAte":"What did you eat?", "food.whatAtePh":"e.g. 1 bowl of rice, ~150 g chicken breast, broccoli, 1 egg",
-    "food.macrosMode":"Macros", "food.aiEst":"AI estimate", "food.manual":"Manual",
+    "food.macrosMode":"Entry mode", "food.aiEst":"AI estimate", "food.manual":"Manual",
     "food.saving":"Saving…", "food.saveAndAi":"Save & estimate with AI",
     "food.aiModeHint":"Describe your meal or attach food / nutrition-label photos. You can also add a leftovers photo later and re-estimate. Photo estimates take ~1 minute and update automatically.",
     "food.manualModeHint":"Enter known numbers directly (calories and protein alone are fine) without AI, or leave blank to just log the meal.",
     "food.localPhotoHint":"Photos are compressed into small thumbnails in your log.",
-    "food.eatenTitle":"Meals Logged",
+    "food.eatenTitle":"Meals Logged", "food.eatenTitleDay":"Meals Logged",
     "food.eatenEmpty":"No meals yet. Snap a photo or jot a quick note right after eating.",
     "food.mealPhotoAlt":"{type} photo", "food.noPhoto":"No photo", "food.photoUnavailable":"Photo unavailable",
     "food.changeMealType":"Change meal type", "food.beforeLeft":"← Before eating", "food.photoWord":"Photo",
@@ -1514,7 +1520,7 @@ const I18N = {
     "food.visionText":"Estimated by AI from description. Edit numbers anytime.",
     "food.manualNote":"Entered manually.",
     "food.confidence":"(Confidence: {c})",
-    "food.aiEstimating":"Estimating…", "food.aiReest":"Re-estimate",
+    "food.aiEstimating":"Estimating…", "food.aiEstimatingPhotoHint":"Estimating from photo (~1 min) — updates automatically", "food.aiEstimatingHint":"Estimating macros — updates automatically", "food.aiReest":"Re-estimate",
     "food.addPhotoBtn":"+ Photo", "common.confirmDelete":"Confirm delete",
     "food.heicConverting":"Converting HEIC photo to JPG…",
     "photoErr.decode":"Couldn't decode photo (HEIC conversion failed). Retry on a stable connection or upload JPG/PNG; text was saved.",
@@ -1577,22 +1583,22 @@ const I18N = {
     "log.dailyTitle":"Daily Breakdown", "log.dailyEmpty":"Your check-ins, workouts, and meals will show up here.",
     "log.liftTitle":"Strength Progress", "log.liftEmpty":"Complete and save a workout to track your best set per exercise.",
     "log.liftSelectAria":"Select exercise",
-    "log.liftDeltaBw":"{sign}{d} {unit} vs first", "log.liftDeltaEst":"est. 1RM {sign}{d}% vs first",
+    "log.liftDeltaBw":"{sign}{d} {unit} vs first", "log.liftDeltaEst":"est. strength {sign}{d}% vs first",
     "log.unitSec":"s", "log.unitReps":"reps",
     "log.liftSummary2":"Latest best: <b>{last}</b> · First: {first} ({delta}).",
     "log.liftSummary1":"Latest best: <b>{last}</b>. Log one more session to see trend.",
     "log.liftHintBw":"Bodyweight movements plot reps. Deload weeks excluded.",
-    "log.liftHintWeight":"Plots estimated 1RM (Epley formula) from each session's top set, so extra reps at the same weight count. Deload weeks excluded.",
+    "log.liftHintWeight":"Plots estimated 1-rep max (1RM, Epley formula) from each session's top set, so extra reps at the same weight count. Deload weeks excluded.",
     "log.liftChartAria":"Strength progress trend",
     "log.balTitle":"Calorie Balance", "log.balEmpty":"Log meals with macros to see your daily intake vs expenditure.",
     "log.balRangeCut":"400–500 kcal/day deficit", "log.balRangeBulk":"150–250 kcal/day surplus", "log.balRangeMaintain":"within ±100 kcal/day",
-    "log.balReadSurplus":"Across {n} fully logged day(s) in the last 7 days, avg surplus is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
-    "log.balReadDeficit":"Across {n} fully logged day(s) in the last 7 days, avg deficit is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
+    "log.balReadSurplus":"Across {n} fully logged {dayWord} in the last 7 days, avg surplus is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
+    "log.balReadDeficit":"Across {n} fully logged {dayWord} in the last 7 days, avg deficit is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
     "log.balReadActual":"; actual 7-day avg weight change: {act} kg.", "log.balReadPeriod":".",
     "log.balReadGap":" A noticeable gap usually comes from unlogged bites, portion estimates, or TDEE variance — a few more weeks of logs will reveal your true maintenance.",
     "log.balReadNone":"No days with 3+ estimated meals in the last 7 days yet (partial days are excluded so deficits aren't overstated).",
-    "log.balKpiAvg":"7-day avg kcal", "log.balKpiPlan":"Planned/day", "log.balKpiTdee":"Est. TDEE", "log.balKpiDays":"Full days",
-    "log.balFoot":"Balance = daily meal kcal − estimated expenditure (base TDEE from stats & steps + logged cardio net burn; step-based cardio counts at 60% to avoid double-counting steps, ±10%). Current phase: {stage} (goal: {range}). Faded bars are partial days or today and aren't averaged.",
+    "log.balKpiAvg":"7-day avg kcal", "log.balKpiPlan":"Target kcal", "log.balKpiTdee":"Est. burn kcal", "log.balKpiDays":"Full days",
+    "log.balFoot":"Balance = daily meal kcal − estimated expenditure (base daily burn (TDEE) from stats & steps + logged cardio net burn; step-based cardio counts at 60% to avoid double-counting steps, ±10%). Current phase: {stage} (goal: {range}). Faded bars are partial days or today and aren't averaged.",
     "log.balBarTitle":"{date}: {kcal} in − {tdee} TDEE = {bal} kcal{flag}",
     "log.balBarTitleCardio":"{date}: {kcal} in − {tdee} out ({base} base + {cardio} cardio) = {bal} kcal{flag}",
     "log.balFlagPartial":" (partial)", "log.balFlagToday":" (today)",
@@ -1602,7 +1608,7 @@ const I18N = {
     "log.weightChartAria":"6-week weight trend",
     "log.weightLegend":"Dashed: daily weight · Solid: 7-day average.",
     "log.painHard":"Pain", "log.painMild":"Discomfort",
-    "log.mealsChip":"{n} meal(s){macros}", "log.mealsMacros":" · {kcal} kcal · P {p} g",
+    "log.mealsChip":"{n} {mealWord}{macros}", "log.mealsMacros":" · {kcal} kcal · {p} g protein",
     "log.cardioChip":"Cardio: {summary}",
     "log.sleepChip":"Sleep {h}h", "log.checkinOnly":"Check-in only",
     "ins.weightPrefix":"7-day avg {w} kg ({rate}% vs last week). ",
@@ -1616,17 +1622,17 @@ const I18N = {
     "ins.bulkGoodTitle":"Lean bulk on track",
     "ins.maintVarTitle":"Weight fluctuating", "ins.maintOkTitle":"Weight steady", "ins.maintBody":"Staying within ±1 kg during maintenance is normal.",
     "ins.needWeightTitle":"Need more weight check-ins", "ins.needWeightBody":"Log morning weight for 2 weeks so calories can calibrate automatically.",
-    "ins.trainGoodTitle":"Workouts on target", "ins.trainGoodBody":"Completed {done} session(s) in the past 7 days.",
+    "ins.trainGoodTitle":"Workouts on target", "ins.trainGoodBody":"Completed {done} {sessionWord} in the past 7 days.",
     "ins.trainLowTitle":"Missed workouts", "ins.trainLowBody":"Completed {done} of {plan} planned sessions in the past 7 days. Don't cram — just pick up the next session in rotation.",
     "ins.painTitle":"Recent pain logged", "ins.painNoArea":"unspecified area",
-    "ins.painBody":"Clear pain logged in {n} session(s) over 14 days ({areas}). Mark injured joints in Me to auto-swap exercises, and see a doctor if pain persists.",
+    "ins.painBody":"Clear pain logged in {n} {sessionWord} over 14 days ({areas}). Mark injured joints in Me to auto-swap exercises, and see a doctor if pain persists.",
     "ins.fatigueTitle":"3 very hard sessions in a row", "ins.fatigueBody":"Consider taking a deload week early (~60% weight, half sets).",
     "ins.stallTitle":"Exercise plateau", "ins.stallBody":"{names} stalled for 3 sessions. Check sleep and calories before swapping variations.",
     "ins.sleepLowTitle":"Low sleep", "ins.sleepLowBody":"Averaging {h} hrs over 7 days. Short sleep accelerates muscle loss on a cut — aim for 7+ hrs.",
     "ins.sleepGoodTitle":"Sleep on target", "ins.sleepGoodBody":"Averaging {h} hrs over the past 7 days.",
     "ins.protLowTitle":"Protein below target", "ins.protLowBody":"Averaging {avg} g across {n} fully logged days (target {tgt} g). Add lean protein to meals or top up with a shake.",
     "ins.protGoodTitle":"Protein on target", "ins.protGoodBody":"Averaging {avg} g across {n} fully logged days.",
-    "fb.eyebrow":"Feedback", "fb.title":"Plan Check-in", "fb.sub":"Re-evaluated automatically from your check-ins, workouts, and meals.",
+    "fb.eyebrow":"Coach Review", "fb.title":"Plan Check-in", "fb.sub":"Re-evaluated automatically from your check-ins, workouts, and meals.",
     "fb.reverted":"(Undone)", "common.undo":"Undo",
     "pager.prev":"Prev", "pager.next":"Next",
     "pager.info":"{page} / {totalPages} · {total} total",
@@ -1635,26 +1641,26 @@ const I18N = {
     "pager.nextAria":"Next · {section}",
     "pager.announce":"{section}, page {page} of {totalPages}, {total} total",
     "pager.section.daily":"Daily Breakdown",
-    "pager.section.feedback":"AI Feedback",
+    "pager.section.feedback":"AI Reviews",
     "pager.section.adjust":"Applied Adjustments",
     "pager.section.profileHistory":"Profile History",
     "fb.aiTitle":"Ask AI Coach", "fb.stop":"Stop",
     "fb.aiIntro":"Share how training feels (joint discomfort, stalled lifts, fatigue) and AI will review your last 14 days against the program to suggest one-tap adjustments — or leave blank for a general review.",
-    "fb.myNote":"My note (optional)", "fb.myNotePh":"e.g. Knees ache by set 3 of squats; can't do a pull-up yet; poor sleep this week",
-    "fb.analyzing":"Analyzing…", "fb.submitAi":"Analyze with AI",
+    "fb.myNote":"Note for AI Coach (optional)", "fb.myNotePh":"e.g. Knees ache by set 3 of squats; can't do a pull-up yet; poor sleep this week",
+    "fb.analyzing":"Analyzing…", "fb.submitAi":"Run 14-day AI Review",
     "fb.noAi":"AI isn't enabled on this server. You can still log workouts and meals.",
     "fb.writing":"Writing…", "fb.thinking":"Thinking — usually takes 30–60 seconds.",
     "fb.appliedList":"Applied Adjustments",
     "fb.savingBtn":"Saving…",
     "fb.adoptKcal":"Adopt: {delta} kcal/day", "fb.adoptDeload":"Adopt: start deload week", "fb.adoptStage":"Adopt: set phase goal to {stage}",
-    "fb.adoptSwapNums":"Adopt: {from} → {to} {sets}×{lo}–{hi}",
+    "fb.adoptSwapNums":"Adopt: {from} → {to} ({presc})",
     "fb.adoptSwap":"Adopt: {from} → {to}",
-    "fb.adoptEditSwap":"Adopt: {from} → {to} ({sets}×{lo}–{hi})",
-    "fb.adoptEdit":"Adopt: {from} ({sets}×{lo}–{hi})",
+    "fb.adoptEditSwap":"Adopt: {from} → {to} ({presc})",
+    "fb.adoptEdit":"Adopt: {from} ({presc})",
     "fb.appliedUndo":"Applied · Undo", "fb.applied":"Applied",
     "fb.scopeToday":"Today only", "fb.scopeLong":"Long-term", "fb.confirmAdopt":"Adopt", "fb.chooserAria":"Choose adoption scope",
-    "fb.decline":"Decline", "fb.declinedChip":"Declined", "fb.rechoose":"Change",
-    "fb.clearExEdits":"Reset all defaults", "fb.clearSwaps":"Restore original exercises",
+    "fb.decline":"Decline", "fb.declinedChip":"Declined", "fb.rechoose":"Reconsider",
+    "fb.clearExEdits":"Reset all exercise edits", "fb.clearSwaps":"Restore original exercises",
     "fb.resetKcal":"Reset calorie adjustment", "fb.stopDeload":"End deload", "fb.gotIt":"Got it",
     "fb.conflictTitle":"Overwrite current setting?",
     "fb.conflictCurrentLabel":"Current value",
@@ -1673,7 +1679,7 @@ const I18N = {
     "fb.conflictToday":"Today's workout was edited or saved afterward — can't restore the previous value.",
     "fb.conflictChangedAgain":"The current setting changed again — refreshed with the latest value. Please review before confirming.",
     "fb.conflictLegacyConfirm":"This earlier record lacks a full post-adoption snapshot. Please review what will change before confirming undo.",
-    "fb.conflictSpecExtra":"rest {rest}, inc {inc}",
+    "fb.conflictSpecExtra":"rest {rest}, weight step {inc}",
     "fb.prevKcalRange":"Daily calorie target: {cur} kcal → {next} kcal ({delta} kcal)",
     "fb.prevKcalSimple":"Daily calories {delta} kcal",
     "fb.hintKcal":"Updates your daily calorie target; you can undo anytime.",
@@ -1685,7 +1691,7 @@ const I18N = {
     "fb.hintSavedDone":"Today's workout is already saved: \"Today only\" updates this exercise in today's log (keeping logged sets); \"Long-term\" applies from your next session.",
     "fb.hintSavedOther":"Today's saved workout doesn't include this exercise; choose \"Long-term\" to update future sessions.",
     "fb.hintDefault":"\"Today only\" affects just today; \"Long-term\" updates every future session.",
-    "fb.cardEyebrow":"AI Feedback · {date}", "fb.yourNote":"Your note: {text}",
+    "fb.cardEyebrow":"AI Coach Review · {date}", "fb.yourNote":"Your note: {text}",
     "fb.good":"Going well", "fb.issues":"Watch out for", "fb.suggestions":"Suggested adjustments",
     "fb.errMissing":"This feedback entry no longer exists",
     "toast.alreadyAdopted":"Already adopted", "toast.declined":"Marked as declined",
@@ -1727,19 +1733,20 @@ const I18N = {
     "account.unsyncedLogoutGatedConfirm":"You have unsynced workout drafts on this device that cannot be uploaded until you accept the updated consent. Signing out now will discard them on this device. Cancel to stay and accept consent so they sync, or confirm to sign out and discard them.",
     "me.eyebrow":"Me", "me.heroTitle":"{stage} · {kcal} kcal/day",
     "me.targetsTitle":"Daily Targets", "me.kcalUnit":"Calories kcal",
-    "me.formula":"Formula: BMR via {formula} = {bmr} kcal × activity {af} = TDEE {tdee} kcal ({mult}{adj}). Using {wSrc} {w} kg{bfPart}.",
+    "me.formula":"Formula: Basal metabolic rate (BMR, {formula}) {bmr} kcal × activity {af} = daily burn (TDEE) {tdee} kcal ({mult}{adj}). Using {wSrc} {w} kg{bfPart}.",
     "me.multCut":"×0.775 for Cut", "me.multBulk":"×1.075 for Lean Bulk", "me.multMaint":"×1 for Maintain",
     "me.adjPart":", plus {adj} kcal adjustment",
     "me.wAvg":"7-day avg weight", "me.wSetup":"profile weight",
     "me.bfPart":", {src} {bf}% body fat", "me.bfScale":"14-day scale avg", "me.bfSetup":"profile",
     "me.profileTitle":"My Profile", "me.editBtn":"Edit",
-    "me.body":"Body", "me.bodyVal":"{sex} · {age} yo · {h} cm · {w} kg{bf}", "me.bodyBf":" · {bf}% BF",
+    "me.body":"Body", "me.bodyVal":"{sex} · {age} yrs · {h} cm · {w} kg{bf}", "me.bodyBf":" · {bf}% body fat",
     "me.trainDays":"Schedule", "me.equipHome":"Home", "me.equipGym":"Gym",
     "me.injuries":"Injuries", "me.none":"None",
     "me.startDate":"Started", "me.startVal":"{date} · Week {wk}",
     "me.deload":"Deload", "me.deloadActive":"Deloading this week", "me.deloadEvery":"1 week every {n} weeks",
     "me.longEdits":"Long-term Exercise Changes", "me.swaps":"Swapped Exercises",
     "me.startDeload":"Start 1-week deload today",
+    "me.deloadHint":"~60% weight and half sets for 7 days so joints recover.",
     "me.historyTitle":"Profile History",
     "me.historyHint":"Previous settings are archived whenever you edit your profile. Past workouts and meals keep the targets from that day.",
     "me.noChange":"No changes",
@@ -1770,16 +1777,16 @@ const I18N = {
     "qs.goMealPrimary":"Log first meal →",
     "qs.step4Title":"Log a workout or cardio session",
     "qs.step4NextWorkoutTitle":"Final step: check today's {title} and log your sets",
-    "qs.step4NextWorkoutSub":"Tap Swap on any exercise if equipment is busy or joints feel sore.",
+    "qs.step4NextWorkoutSub":'Tap "Swap / Edit" on any exercise if equipment is busy or joints feel sore.',
     "qs.goWorkoutPrimary":"View today's workout ↓",
     "qs.step4NextRestTitle":"Final step: rest day today — log a walk or cardio session",
     "qs.step4NextRestSub":"No lifting scheduled today — log a walk or cardio session to complete the loop.",
     "qs.goRestPrimary":"View rest day / log cardio ↓",
-    "qs.tipFeedback":"Tip: Feedback runs 14-day AI Coach Reviews; send bugs or ideas in Me → Send feedback.",
+    "qs.tipFeedback":"Tip: Review runs 14-day AI Coach Reviews; send bugs or ideas in Me → Send feedback.",
     "qs.tipHomeScreen":"Tip: Tap Share → Add to Home Screen in your browser for 1-tap full-screen access.",
     "qs.reopenHint":"Reopen anytime in Me",
     "qs.doneTitle":"All set! You've got the daily loop down",
-    "qs.doneNote":"Keep logging at your own pace — run a 14-day AI Coach Review in Feedback after 1–2 weeks.",
+    "qs.doneNote":"Keep logging at your own pace — run a 14-day AI Coach Review in Review after 1–2 weeks.",
     "qs.toastDismissed":"Quick Start dismissed — reopen anytime in Me",
     "qs.reopenBtn":"Show Quick Start guide again",
     "ret.eyebrow":"WELCOME BACK",
@@ -1800,7 +1807,7 @@ const I18N = {
     "toast.favSaved":"Video saved", "toast.favRemoved":"Video removed",
     "toast.mealTypeChanged":"Changed to {type}", "toast.max4Photos":"Up to 4 photos per meal",
     "toast.mealQuickAdded":'Added "{name}"',
-    "toast.restoredWorkouts":"Restored {n} day(s) of workouts from backup",
+    "toast.restoredWorkouts":"Restored {n} {dayWord} of workouts from backup",
     "toast.rescueDrafts":"Found unsaved workout entries on {dates} — open that day and tap \"Finish & save workout\"",
     "ufb.title":"Send feedback",
     "ufb.subtitle":"Found a bug or have an idea? Tell us in under 30 seconds without leaving the app.",
@@ -2034,6 +2041,23 @@ const mobilityText = k => hasOwn(MOBILITY, k) ? t(`mobility.${k}`) : "";
 const weekdayChip = d => getLang() === "en" ? EN_WEEKDAYS[d] : "周" + WEEKDAYS[d];
 const joinList = arr => arr.join(getLang() === "en" ? ", " : "、");
 const fmtRest = r => getLang() === "en" ? String(r ?? "").replace(/\s*分钟/g, " min") : String(r ?? "");
+const fmtPlural = (n, one, many = one + "s") => Number(n) === 1 ? one : many;
+function fmtRestDuration(sec, lang = getLang()){
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60), r = s % 60;
+  if (lang === "en") return m > 0 && r === 0 ? `${m} min` : m > 0 ? `${m}m ${r}s` : `${s}s`;
+  return m > 0 && r === 0 ? `${m} 分钟` : m > 0 ? `${m}分${r}秒` : `${s} 秒`;
+}
+function fmtPresc(sets, lo, hi, timed = false, lang = getLang()){
+  const hasRange = lo !== "" && lo != null && hi !== "" && hi != null;
+  if (lang === "en") {
+    const sw = fmtPlural(sets, "set");
+    if (!hasRange) return `${sets} ${sw}`;
+    return `${sets} ${sw} × ${lo}–${hi} ${timed ? "sec" : "reps"}`;
+  }
+  if (!hasRange) return `${sets}组`;
+  return `${sets}组 × ${lo}–${hi}${timed ? "秒" : "次"}`;
+}
 const fmtConfidence = c => {
   const s = String(c ?? "").trim(), low = s.toLowerCase();
   if (getLang() === "en") return {"低":"Low","中":"Medium","高":"High","low":"Low","medium":"Medium","high":"High"}[low] || {"低":"Low","中":"Medium","高":"High"}[s] || s;
@@ -2071,24 +2095,43 @@ function fmtWhy(w){
 }
 function fmtAdjustLog(a){
   const raw = String(a?.text ?? "");
-  if (getLang() !== "en") return raw;
+  const lang = getLang();
+  if (lang !== "en") {
+    const timed = isTimed(a?.to || a?.from || "");
+    if ((a?.kind === "swap" || a?.kind === "edit") && a.from && a.sets != null) {
+      const presc = fmtPresc(a.sets, a.lo, a.hi, timed, "zh");
+      if (raw && /\d+\s*(?:组\s*)?×\s*\d+–\d+/.test(raw)) {
+        return raw.replace(/\d+\s*(?:组\s*)?×\s*\d+–\d+(?:[次秒])?/, presc);
+      }
+    }
+    const mLegacy = raw.match(/^「(.+)」长期换成 (.+) (\d+)\s*(?:组\s*)?×\s*(\d+)–(\d+)(?:[次秒])?(.*)$/);
+    if (mLegacy) {
+      const presc = fmtPresc(mLegacy[3], mLegacy[4], mLegacy[5], isTimed(mLegacy[2]), "zh");
+      return `「${mLegacy[1]}」长期换成 ${mLegacy[2]} ${presc}${mLegacy[6] || ""}`;
+    }
+    return raw;
+  }
   if (a?.kind === "kcal" && a.delta != null) return `Daily calories ${a.delta > 0 ? "+" : ""}${a.delta} kcal`;
   if (a?.kind === "deload") return "Started deload week";
   if (a?.kind === "stage" && (a.stage || a.to)) return `Phase goal set to ${stageLabel(a.stage || a.to)}`;
   if ((a?.kind === "swap" || a?.kind === "edit") && a.from) {
     const f = exName(a.from), to = exName(a.to || a.from);
-    if (a.scope === "today") return `${a.prev?.mode === "savedWorkout" ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to} ${a.sets}×${a.lo}–${a.hi}`;
-    if (a.sets != null) return `"${f}" changed long-term to ${to} ${a.sets}×${a.lo}–${a.hi}`;
+    const timed = isTimed(a.to || a.from);
+    if (a.scope === "today") return `${a.prev?.mode === "savedWorkout" ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to} ${fmtPresc(a.sets, a.lo, a.hi, timed, "en")}`;
+    if (a.sets != null) return `"${f}" changed long-term to ${to} ${fmtPresc(a.sets, a.lo, a.hi, timed, "en")}`;
     return `${f} → ${to}`;
   }
   if (raw === "热量调整归零") return "Reset calorie adjustment to 0";
   if (raw === "课表长期调整全部恢复默认") return "Reset all long-term exercise changes";
-  let m = raw.match(/^「(.+)」恢复默认$/);
-  if (m) return `"${exName(m[1])}" reset to default`;
+  let m = raw.match(/^「(.+)」恢复(?:默认|原计划动作)$/);
+  if (m) return `"${exName(m[1])}" restored to original`;
   m = raw.match(/^「(.+)」恢复原动作$/);
   if (m) return `"${exName(m[1])}" restored to original`;
-  m = raw.match(/^「(.+)」长期换成 (.+) (\d+×\d+–\d+)$/);
-  if (m) return `"${exName(m[1])}" changed long-term to ${exName(m[2])} ${m[3]}`;
+  m = raw.match(/^「(.+)」长期换成 (.+) (\d+)\s*(?:组\s*)?×\s*(\d+)–(\d+)\s*(次|秒)?$/);
+  if (m) {
+    const timed = m[6] === "秒" || isTimed(m[2]);
+    return `"${exName(m[1])}" changed long-term to ${exName(m[2])} ${fmtPresc(m[3], m[4], m[5], timed, "en")}`;
+  }
   return raw;
 }
 function fmtProfileChange(s){
@@ -2116,7 +2159,7 @@ function fmtLabelCalc(s, by){
   const raw = String(s ?? "");
   if (!raw || getLang() !== "en" || by !== "label") return raw;
   const m = raw.match(/^(每100g|每份) (\S+?)(?:（(\d+) kcal）)?、蛋白 (\S+?)g、脂肪 (\S+?)g、碳水 (\S+?)g，× (\S+)$/);
-  return m ? `${m[1] === "每100g" ? "Per 100g" : "Per serving"} ${m[2]}${m[3] ? ` (${m[3]} kcal)` : ""}, P ${m[4]}g, F ${m[5]}g, C ${m[6]}g, × ${m[7]}` : raw;
+  return m ? `${m[1] === "每100g" ? "Per 100g" : "Per serving"} ${m[2]}${m[3] ? ` (${m[3]} kcal)` : ""}, Protein ${m[4]}g, Fat ${m[5]}g, Carbs ${m[6]}g, × ${m[7]}` : raw;
 }
 
 function howTo(name){
@@ -2440,11 +2483,11 @@ function formatCardioDailyItem(c, lang = getLang(), date = S.date){
   const intLbl = cardioIntensityLabel(c.intensity, lang);
   const kcal = cardioSessionKcal(c, date);
   if (lang === "en") {
-    const meta = kcal != null ? `${intLbl} · ~${kcal} kcal` : intLbl;
-    return `${name} ${c.minutes}m (${meta})`;
+    const meta = kcal != null ? `${intLbl} · ~${kcal} kcal burned` : intLbl;
+    return `${name} ${c.minutes} min (${meta})`;
   }
-  const meta = kcal != null ? `${intLbl} · 约${kcal}kcal` : intLbl;
-  return `${name} ${c.minutes}分钟（${meta}）`;
+  const meta = kcal != null ? `${intLbl} · 净消耗约 ${kcal} kcal` : intLbl;
+  return `${name} ${c.minutes} 分钟（${meta}）`;
 }
 function openCardioDraft(date = S.date, entry = null){
   S.cardioDraft = S.cardioDraft || {};
@@ -2595,7 +2638,7 @@ async function restoreWorkouts(){
       if (changed) restored.push(date);
     } catch {}
   }
-  if (restored.length) toast(t("toast.restoredWorkouts", {n: restored.length}), 8000);
+  if (restored.length) toast(t("toast.restoredWorkouts", {n: restored.length, dayWord: fmtPlural(restored.length, "day")}), 8000);
 }
 const dayTargets = date => S.days[date]?.targets || targets();
 
@@ -2827,10 +2870,10 @@ function suggest(ex, date, deload){
   if (tm && ex.inc === 0) {
     text = last.r >= ex.hi ? t("sug.timedMax", {w:fmtW(last.w), r:last.r}) : t("sug.timedNext", {w:fmtW(last.w), r:last.r, next:last.r+5});
   } else if (ex.inc === 0) {
-    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, next:last.r+1});
-  } else if (last.r >= ex.hi) { w = r05(last.w + ex.inc); text = t("sug.addWeight", {w:fmtW(last.w), r:last.r, nextW:fmtW(w)}); }
-  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, lo:ex.lo}); }
-  else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, next:last.r+1});
+    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1});
+  } else if (last.r >= ex.hi) { w = r05(last.w + ex.inc); text = t("sug.addWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), nextW:fmtW(w)}); }
+  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo}); }
+  else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1});
   const stall = h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r;
   if (deload) { w = w != null ? r25(w*0.6) || w : w; text = t("sug.deload", {w:fmtW(w)}); }
   return {w, text, stall};
@@ -3300,8 +3343,8 @@ function restTimerBarHtml(now = Date.now(), date = S.date){
       <span id="rest-timer-val" class="num rest-time">${esc(fmtTimer(remSec))}</span>
     </div>
     <div class="rest-controls">
-      <button type="button" id="rt-minus" class="btn small" data-act="rest-adj" data-v="-15" aria-label="${esc(t("rest.minus15Aria"))}" ${rt.done ? "disabled" : ""}>-15s</button>
-      <button type="button" id="rt-plus" class="btn small" data-act="rest-adj" data-v="30" aria-label="${esc(t("rest.plus30Aria"))}">+30s</button>
+      <button type="button" id="rt-minus" class="btn small" data-act="rest-adj" data-v="-15" aria-label="${esc(t("rest.minus15Aria"))}" ${rt.done ? "disabled" : ""}>${esc(t("rest.minus15"))}</button>
+      <button type="button" id="rt-plus" class="btn small" data-act="rest-adj" data-v="30" aria-label="${esc(t("rest.plus30Aria"))}">${esc(t("rest.plus30"))}</button>
       <button type="button" id="rt-toggle" class="btn small" data-act="rest-toggle" aria-label="${esc(toggleAria)}" ${rt.done ? "disabled" : ""}>${esc(toggleLabel)}</button>
       <button type="button" id="rt-dismiss" class="btn small" data-act="rest-dismiss" aria-label="${esc(t("rest.dismissAria"))}">${esc(t("rest.dismiss"))}</button>
     </div>
@@ -3847,6 +3890,7 @@ function viewToday(){
         ${d.pain !== "none" ? `<label>${esc(t("today.painWhere"))}<input id="w-painarea" data-f="painArea" value="${esc(d.painArea)}" placeholder="${esc(t("today.painWherePh"))}"></label>` : ""}
         <label>${esc(t("today.note"))}<textarea id="w-note" data-f="note" placeholder="${esc(t("today.notePh"))}">${esc(d.note)}</textarea></label>
       </div>
+      ${done ? "" : `<p class="small muted">${esc(t("today.draftHint"))}</p>`}
       <button class="btn primary block" data-act="save-workout">${esc(done ? t("today.updateWorkout") : t("today.saveWorkout"))}</button>
       ${done ? "" : overrideRow(plan, day)}
     </section>`;
@@ -3865,7 +3909,7 @@ function viewToday(){
   // 打卡
   const c = day.checkin || {}, cf = S.cfill?.[date] || {};
   const cv = k => Object.prototype.hasOwnProperty.call(cf, k) ? cf[k] : (c[k] ?? "");
-  html += `<section class="card"><div class="row between"><h2>${esc(t("today.checkinTitle"))}</h2>${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div>
+  html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.checkinTitle") : t("today.checkinTitleDay"))}</h2>${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div>
     <p class="small muted">${esc(t("today.checkinHint"))}</p>
     <div class="grid2">
       <label>${esc(t("setup.weight"))}<input id="c-weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(cv("weight"))}" placeholder="${esc(tg.w?.toFixed?.(1) ?? "")}"></label>
@@ -3875,9 +3919,9 @@ function viewToday(){
       ${c.waist != null || Object.prototype.hasOwnProperty.call(cf, "waist") ? `<label>${esc(t("today.waistLabel"))}<input id="c-waist" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(cv("waist"))}"></label>` : ""}
     </div>
     <p class="small muted">${esc(t("today.bfScaleHint"))}</p>
-    <button class="btn" data-act="save-checkin"${S.busy.qsCheckin ? " disabled" : ""}>${esc(t("today.saveCheckin"))}</button></section>`;
+    <button class="btn" data-act="save-checkin"${S.busy.qsCheckin ? " disabled" : ""}>${esc(day.checkin ? t("today.updateCheckin") : t("today.saveCheckin"))}</button></section>`;
   // 饮食
-  html += `<section class="card"><div class="row between"><h2>${esc(t("today.foodTitle"))}</h2><button class="link" data-act="tab" data-v="food">${esc(t("today.goFood"))}</button></div>
+  html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.foodTitle") : t("today.foodTitleDay"))}</h2><button class="link" data-act="tab" data-v="food">${esc(t("today.goFood"))}</button></div>
     ${macroBars(dt, m)}</section>`;
   // 补剂
   const sup = [];
@@ -3897,13 +3941,13 @@ function exCard(e, i, d, date, plan){
   if (e.extra) exBtns.push(`<button type="button" class="chip ${S.exDel === date + "|" + i ? "bad" : ""}" data-act="ex-del" data-v="${i}">${esc(S.exDel === date + "|" + i ? t("ex.delExtraConfirm") : t("ex.delExtra"))}</button>`);
   else if (!plan.custom && !editing) exBtns.push(`<button type="button" class="chip" data-act="ed-open" data-v="${i}">${esc(plan.saved ? t("ex.editSaved") : t("ex.edit"))}</button>`);
   if (!plan.saved) {
-    const restSec = parseRestSeconds(e.rest), restDisp = fmtTimer(restSec);
+    const restSec = parseRestSeconds(e.rest), restDisp = fmtRestDuration(restSec);
     const btnText = t("rest.startBtn", { time: restDisp });
     const btnAria = t("rest.startAria", { btn: btnText, ex: exLabel });
     exBtns.push(`<button type="button" class="chip rest-btn" data-act="rest-start" data-v="${i}" data-sec="${restSec}" aria-label="${esc(btnAria)}">${esc(btnText)}</button>`);
   }
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
-    <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(e.sets)}${e.lo!==""&&e.lo!=null?` × ${esc(e.lo)}–${esc(e.hi)}${isTimed(e.name)?esc(t("ex.secSuffix")):""}`:esc(t("ex.setsSuffix"))}</span></div>
+    <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, isTimed(e.name)))}</span></div>
     ${e.why ? `<span class="small muted">${e.name !== e.orig ? esc(t("ex.swappedFrom", {orig:exName(e.orig)})) : ""}${esc(fmtWhy(e.why))}</span>` : ""}
     ${editing ? editor(e) : ""}
     ${exBtns.length ? `<div class="row">${exBtns.join("")}</div>` : ""}
@@ -3912,7 +3956,7 @@ function exCard(e, i, d, date, plan){
     ${warm}
     ${howTo(e.name)}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(isTimed(e.name)?t("ex.secCol"):t("ex.repsCol"))}</span>
-    ${de.sets.map((st,j) => `<span class="n">${j+1}</span>
+    ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}">
       <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(isTimed(e.name)?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}">`).join("")}
     </div></div>`;
@@ -4218,14 +4262,14 @@ function editor(e){
     ${S.sample ? `<div class="stack" style="gap:6px">
       <label>${esc(t("ed.whyLabel"))}<input id="ed-why" data-ed="why" value="${esc(ed.why)}" placeholder="${esc(t("ed.whyPh"))}"></label>
       <div><button type="button" class="chip on" data-act="ed-ai" ${ed.aiBusy?"disabled":""}>${esc(ed.aiBusy ? t("ed.aiBusy") : t("ed.aiAsk"))}</button></div>
-      ${(ed.ai||[]).map((a,k) => `<button type="button" class="card" data-act="ed-ai-pick" data-v="${k}" style="text-align:left;cursor:pointer;padding:10px;gap:2px;${canonExName(ed.name)===canonExName(a.name)?"border-color:var(--accent)":""}"><b class="small">${esc(exName(a.name))} · ${a.sets}×${a.lo}–${a.hi}</b><span class="small muted">${esc(a.why)}</span></button>`).join("")}
+      ${(ed.ai||[]).map((a,k) => `<button type="button" class="card" data-act="ed-ai-pick" data-v="${k}" style="text-align:left;cursor:pointer;padding:10px;gap:2px;${canonExName(ed.name)===canonExName(a.name)?"border-color:var(--accent)":""}"><b class="small">${esc(exName(a.name))} · ${esc(fmtPresc(a.sets, a.lo, a.hi, isTimed(a.name)))}</b><span class="small muted">${esc(a.why)}</span></button>`).join("")}
       ${ed.aiErr ? `<p class="small" role="alert" style="color:var(--bad)">${esc(ed.aiErr)}</p>` : ""}
       ${aiBudgetNotice()}
       <p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>
     </div>` : ""}
     <div><span class="small muted">${esc(t("ed.scopeLabel"))}</span><div class="row" style="margin-top:4px">
       <button type="button" class="chip ${ed.scope==="once"?"on":""}" aria-pressed="${ed.scope==="once"}" data-act="ed-scope" data-v="once">${esc(ed.rec ? t("ed.scopeRecOnce") : t("ed.scopeToday"))}</button>
-      <button type="button" class="chip ${ed.scope==="always"?"on":""}" aria-pressed="${ed.scope==="always"}" data-act="ed-scope" data-v="always">${esc(t("ed.scopeAlways", {day:PROGRAM[dayKey]?progLabel(dayKey):""}))}</button></div></div>
+      <button type="button" class="chip ${ed.scope==="always"?"on":""}" aria-pressed="${ed.scope==="always"}" data-act="ed-scope" data-v="always">${esc(PROGRAM[dayKey] ? t("ed.scopeAlways", {day:progLabel(dayKey)}) : t("ed.scopeAlwaysFallback"))}</button></div></div>
     <div class="grid2"><button type="button" class="btn primary" data-act="ed-save">${esc(t("common.save"))}</button>${ed.rec ? "" : `<button type="button" class="btn" data-act="ed-reset">${esc(t("ed.reset"))}</button>`}</div>
     <p class="small muted">${esc(ed.rec ? t("ed.recHint") : t("ed.planHint"))}</p>
   </div>`;
@@ -4317,7 +4361,7 @@ async function saveEdit(reset){
           : sets;
         savedLong = {...val, sets: longSets};
         p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
-        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${longSets}×${lo}–${hi}`});
+        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
       });
     }
     const longRef = savedLong ? {name:savedLong.name, sets:savedLong.sets, lo:savedLong.lo, hi:savedLong.hi} : null;
@@ -4383,7 +4427,7 @@ async function saveRecordEdit(){
           ? (fullBaselineSetsForSlot(orig, p, saved?.key || curW.key) ?? sets)
           : sets;
         p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
-        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${longSets}×${lo}–${hi}`});
+        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
       });
     }
     render(); toast(ed.scope === "always" ? t("toast.recEditedAlways") : t("toast.recEditedOnce"));
@@ -4397,7 +4441,7 @@ function macroBars(tg, m){
     return `<div class="macro"><span class="macro-lbl">${esc(l)}</span><div class="bar"><i class="${cur>tgt*1.05?"over":""}" style="width:${pct}%"></i></div><span class="num macro-val">${curFmt} / ${tgtFmt}${unit}</span></div>`;
   };
   return `<div class="macro-bars">${row("kcal",t("macro.kcal"),m.kcal,tg.kcal," kcal")}${row("protein",t("macro.protein"),m.protein,tg.protein," g")}${row("carbs",t("macro.carbs"),m.carbs,tg.carbs," g")}${row("fat",t("macro.fat"),m.fat,tg.fat," g")}</div>
-  <p class="small muted">${esc(m.n ? t("macro.summary", {n:m.n, est:m.est}) : t("macro.empty"))}</p>`;
+  <p class="small muted">${esc(m.n ? t("macro.summary", {n:m.n, est:m.est, mealWord:fmtPlural(m.n, "meal")}) : t("macro.empty"))}</p>`;
 }
 
 /* ---- 饮食 ---- */
@@ -4616,7 +4660,7 @@ function viewFood(){
     ${mode === "ai" ? `${aiBudgetNotice()}<p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>` : ""}
     ${S.assets ? "" : `<p class="small muted">${esc(t("food.localPhotoHint"))}</p>`}
   </section>
-  <section class="card"><h2>${esc(t("food.eatenTitle"))}</h2>
+  <section class="card"><h2>${esc(date === todayStr() ? t("food.eatenTitle") : t("food.eatenTitleDay"))}</h2>
     ${meals.length ? `<div class="stack">${meals.map(mealCard).join("")}</div>` : `<p class="muted">${esc(t("food.eatenEmpty"))}</p>`}
   </section></div>`;
 }
@@ -4645,7 +4689,8 @@ function mealCard(m){
       ${aiOK() ? `<button class="chip ${e.kcal==null?"on":""}" data-act="ai-meal" data-v="${esc(m.id)}" ${busy || pend ?"disabled":""}>${esc(busy || pend ? t("food.aiEstimating") : e.kcal!=null ? t("food.aiReest") : t("food.aiEst"))}</button>` : ""}
       ${photoCount(m) < 4 ? `<input id="more-${esc(m.id)}" class="file-input" type="file" accept="image/*" data-more="${esc(m.id)}" data-tag="其他" tabindex="-1" aria-hidden="true" ${S.busy["more-"+m.id]?"disabled":""}><button type="button" class="chip" data-act="pick-file" data-for="more-${esc(m.id)}" ${S.busy["more-"+m.id]?"disabled":""}>${esc(t("food.addPhotoBtn"))}<span class="sr">${esc(t("food.addPhotoSr", {type:mealTypeLabel(m.type)}))}</span></button>` : ""}
       <button class="chip ${confirm?"bad":""}" data-act="del-meal" data-v="${esc(m.id)}">${esc(confirm?t("common.confirmDelete"):t("common.delete"))}</button>
-    </div></div>`;
+    </div>
+    ${busy || pend ? `<p class="small muted">${esc(photoCount(m) > 0 || S.files[m.id] ? t("food.aiEstimatingPhotoHint") : t("food.aiEstimatingHint"))}</p>` : ""}</div>`;
 }
 function shrink(img, max, q){
   const k = Math.min(1, max / Math.max(img.width, img.height));
@@ -5083,29 +5128,30 @@ function liftCard(){
   const sel = names.includes(S.liftSel) ? S.liftSel : (names.includes(lsGet("bj-lift","")) ? lsGet("bj-lift","") : names[0]);
   const pts = by[sel].slice(-20), bw = pts.every(p => p.w === 0);
   const first = pts[0], last = pts[pts.length-1];
-  const tm = isTimed(sel), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : p.w > 0 ? `${p.w}kg×${p.r}` : `${t("unit.bw")}×${p.r}`;
+  const tm = isTimed(sel), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
   let delta = "";
   if (pts.length >= 2) { const d = bw ? last.r - first.r : Math.round((last.sc - first.sc)/first.sc*100);
     delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):t("log.unitReps")}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
   return `<section class="card"><div class="row between"><h2>${esc(t("log.liftTitle"))}</h2>
     <select id="lift-sel" aria-label="${esc(t("log.liftSelectAria"))}" style="max-width:60%">${names.map(n => `<option value="${esc(n)}" ${n===sel?"selected":""}>${esc(exName(n))}${getLang()==="en"?` (${by[n].length})`:`（${by[n].length}）`}</option>`).join("")}</select></div>
-    ${liftChart(pts, bw)}
+    ${liftChart(pts, bw, fmt)}
     <p class="small">${pts.length>=2 ? t("log.liftSummary2", {last:esc(fmt(last)), first:esc(fmt(first)), delta:esc(delta)}) : t("log.liftSummary1", {last:esc(fmt(last))})}</p>
     <p class="small muted">${esc(bw ? t("log.liftHintBw") : t("log.liftHintWeight"))}</p></section>`;
 }
-function liftChart(pts, bw){
+function liftChart(pts, bw, fmt){
   if (pts.length < 2) return "";
   const W = 320, H = 120, P = 30, vs = pts.map(p => bw ? p.r : p.sc);
   let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1) { lo -= 1; hi += 1; } const pad = (hi-lo)*0.15; lo -= pad; hi += pad;
   const x = i => P + i/(pts.length-1)*(W-P-8), y = v => 8 + (hi - v)/(hi-lo)*(H-28);
   const line = vs.map((v,i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const lab = v => bw ? Math.round(v) : Math.round(v);
+  const ptFmt = fmt || (p => `${p.w>0?p.w+"kg":t("unit.bw")} × ${p.r}`);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("log.liftChartAria"))}">
     <g stroke="var(--line)" stroke-width="1">${[lo,(lo+hi)/2,hi].map(v => `<line x1="${P}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}"/>`).join("")}</g>
     <g fill="var(--muted)" font-size="10" font-family="Barlow Condensed, sans-serif">${[lo,(lo+hi)/2,hi].map(v => `<text x="2" y="${y(v)+3}">${lab(v)}</text>`).join("")}
     <text x="${P}" y="${H-4}">${esc(pts[0].date.slice(5))}</text><text x="${W-8}" y="${H-4}" text-anchor="end">${esc(pts[pts.length-1].date.slice(5))}</text></g>
     <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
-    ${vs.map((v,i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="var(--accent)"><title>${esc(pts[i].date)} ${pts[i].w>0?pts[i].w+"kg":esc(t("unit.bw"))}×${esc(pts[i].r)}</title></circle>`).join("")}
+    ${vs.map((v,i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="var(--accent)"><title>${esc(pts[i].date)} ${esc(ptFmt(pts[i]))}</title></circle>`).join("")}
   </svg>`;
 }
 /* ---- 热量收支（只读：吃进的估算热量 − 当天消耗估算 TDEE） ---- */
@@ -5140,7 +5186,7 @@ function balanceCard(){
   const sg = v => (v > 0 ? "+" : "") + v;
   let read = "";
   if (avg != null) {
-    read = t(avg >= 0 ? "log.balReadSurplus" : "log.balReadDeficit", {n:last7.length, kcal:Math.abs(avg), wk:esc(sg(perWk.toFixed(2)))});
+    read = t(avg >= 0 ? "log.balReadSurplus" : "log.balReadDeficit", {n:last7.length, dayWord:fmtPlural(last7.length, "day"), kcal:Math.abs(avg), wk:esc(sg(perWk.toFixed(2)))});
     read += actWk != null ? esc(t("log.balReadActual", {act:sg(actWk.toFixed(2))})) : esc(t("log.balReadPeriod"));
     if (actWk != null && last7.length >= 4 && Math.abs(actWk - perWk) > 0.3) read += esc(t("log.balReadGap"));
   } else read = esc(t("log.balReadNone"));
@@ -5181,7 +5227,7 @@ function balanceText(lang = getLang()){
   const full = balanceSeries(14).filter(d => !d.none && !d.partial && !d.today);
   if (lang === "en") {
     if (!full.length) return "No days with 3+ estimated meals in the last 14 days";
-    return `Across ${full.length} fully logged day(s) in the last 14 days, avg ${Math.round(mean(full.map(d => d.bal)))} kcal/day (intake − est. expenditure incl. net cardio; negative = deficit)`;
+    return `Across ${full.length} fully logged ${fmtPlural(full.length, "day")} in the last 14 days, avg ${Math.round(mean(full.map(d => d.bal)))} kcal/day (intake − est. expenditure incl. net cardio; negative = deficit)`;
   }
   if (!full.length) return "最近 14 天没有记全三顿的日子";
   return `最近 14 天记全的 ${full.length} 天，平均每天 ${Math.round(mean(full.map(d => d.bal)))} kcal（吃进 − 估算消耗含已记有氧，负数是缺口）`;
@@ -5214,11 +5260,11 @@ function dayRow(d){
     const summary = cardio.map(c => formatCardioDailyItem(c, getLang(), d.date)).join(getLang() === "en" ? ", " : "、");
     tags.push(`<span class="chip">${esc(t("log.cardioChip", {summary}))}</span>`);
   }
-  if (m.n) tags.push(`<span class="chip">${esc(t("log.mealsChip", {n:m.n, macros:m.est?t("log.mealsMacros", {kcal:fmtMacro("kcal", m.kcal) || "0", p:fmtMacro("protein", m.protein) || "0"}):""}))}</span>`);
+  if (m.n) tags.push(`<span class="chip">${esc(t("log.mealsChip", {n:m.n, mealWord:fmtPlural(m.n, "meal"), macros:m.est?t("log.mealsMacros", {kcal:fmtMacro("kcal", m.kcal) || "0", p:fmtMacro("protein", m.protein) || "0"}):""}))}</span>`);
   if (d.checkin?.sleep) tags.push(`<span class="chip">${esc(t("log.sleepChip", {h:d.checkin.sleep}))}</span>`);
   return `<button class="day" data-act="goto" data-v="${esc(d.date)}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;text-align:left">
     <div class="stack" style="gap:4px;min-width:0"><b class="small">${esc(fmtDate(d.date))}</b><div class="row">${tags.join("")||`<span class="small muted">${esc(t("log.checkinOnly"))}</span>`}</div></div>
-    <span class="num" style="font-size:20px">${esc(d.checkin?.weight ?? "")}</span></button>`;
+    <span class="num" style="font-size:20px;white-space:nowrap;flex:none">${d.checkin?.weight != null ? `${esc(d.checkin.weight)} kg` : ""}</span></button>`;
 }
 
 /* ---- 反馈 ---- */
@@ -5243,10 +5289,10 @@ function insights(){
   // 训练出勤
   const done7 = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && d.workout?.done);
   const plannedN = (p.trainDays||[]).length;
-  if (diffDays(today, p.startDate) >= 6) out.push(done7.length >= plannedN ? {lv:"good", title:t("ins.trainGoodTitle"), text:t("ins.trainGoodBody", {done:done7.length})} : {lv:"warn", title:t("ins.trainLowTitle"), text:t("ins.trainLowBody", {done:done7.length, plan:plannedN})});
+  if (diffDays(today, p.startDate) >= 6) out.push(done7.length >= plannedN ? {lv:"good", title:t("ins.trainGoodTitle"), text:t("ins.trainGoodBody", {done:done7.length, sessionWord:fmtPlural(done7.length, "session")})} : {lv:"warn", title:t("ins.trainLowTitle"), text:t("ins.trainLowBody", {done:done7.length, plan:plannedN})});
   // 疼痛
   const pains = Object.values(S.days).filter(d => diffDays(today, d.date) < 14 && d.workout?.pain === "pain");
-  if (pains.length) out.push({lv:"bad", title:t("ins.painTitle"), text:t("ins.painBody", {n:pains.length, areas:pains.map(d => (d.workout.painArea||t("ins.painNoArea"))).join(getLang()==="en"?"; ":"；")})});
+  if (pains.length) out.push({lv:"bad", title:t("ins.painTitle"), text:t("ins.painBody", {n:pains.length, sessionWord:fmtPlural(pains.length, "session"), areas:pains.map(d => (d.workout.painArea||t("ins.painNoArea"))).join(getLang()==="en"?"; ":"；")})});
   // 疲劳
   const recent = Object.values(S.days).filter(d => d.workout?.done && d.workout.feel).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
   if (recent.length === 3 && recent.every(d => +d.workout.feel >= 4) && !isDeload(today)) out.push({lv:"warn", title:t("ins.fatigueTitle"), text:t("ins.fatigueBody"), action:{kind:"deload"}});
@@ -5300,11 +5346,12 @@ function actionBtn(rawA, src, fid, idx){
   const applied = !!(fb && (fb.applied || []).includes(idx));
   const declined = !applied && !!(fb ? (fb.declined || []).includes(idx) : S.ruleDeclined?.[key]);
   const fEx = a.from ? _ex(a.from) : "", tEx = a.to ? _ex(a.to) : "";
+  const presc = a.hasNums ? _presc(a.sets, a.lo, a.hi, a.to || a.from) : "";
   const label = a.kind === "kcal" ? _tr("fb.adoptKcal", {delta:(a.delta>0?"+":"")+a.delta})
     : a.kind === "deload" ? _tr("fb.adoptDeload")
     : a.kind === "stage" ? _tr("fb.adoptStage", {stage:stageLabel(a.stage)})
-    : a.kind === "swap" ? (a.hasNums ? _tr("fb.adoptSwapNums", {from:fEx, to:tEx, sets:a.sets, lo:a.lo, hi:a.hi}) : _tr("fb.adoptSwap", {from:fEx, to:tEx}))
-    : a.kind === "edit" ? (a.to && a.to !== a.from ? _tr("fb.adoptEditSwap", {from:fEx, to:tEx, sets:a.sets, lo:a.lo, hi:a.hi}) : _tr("fb.adoptEdit", {from:fEx, sets:a.sets, lo:a.lo, hi:a.hi}))
+    : a.kind === "swap" ? (a.hasNums ? _tr("fb.adoptSwapNums", {from:fEx, to:tEx, presc}) : _tr("fb.adoptSwap", {from:fEx, to:tEx}))
+    : a.kind === "edit" ? (a.to && a.to !== a.from ? _tr("fb.adoptEditSwap", {from:fEx, to:tEx, presc}) : _tr("fb.adoptEdit", {from:fEx, presc}))
     : null;
   if (!label) return "";
   if (applied) {
@@ -5365,7 +5412,7 @@ function normAction(raw){
   }
   return null;
 }
-const _tr = (k, v) => typeof t === "function" ? t(k, v) : (v ? Object.values(v).join(" ") : k), _ex = n => typeof exName === "function" ? exName(n) : n;
+const _tr = (k, v) => typeof t === "function" ? t(k, v) : (v ? Object.values(v).join(" ") : k), _ex = n => typeof exName === "function" ? exName(n) : n, _presc = (s, lo, hi, n) => typeof fmtPresc === "function" ? fmtPresc(s, lo, hi, typeof isTimed === "function" ? isTimed(n) : false) : `${s}×${lo}–${hi}`;
 function describeUndoConflict(entry, c){
   const p = S.profile || {}, prev = entryPrev(entry) || {};
   const after = entry ? deriveEntryAfter(entry) : null;
@@ -5374,7 +5421,7 @@ function describeUndoConflict(entry, c){
   const fmtStage = v => stageLabel(v || "auto");
   const fmtSpec = (orig, sw, ed, includeExtra = false) => {
     if (ed?.name) {
-      const base = `${_ex(ed.name)} ${ed.sets}×${ed.lo}–${ed.hi}`;
+      const base = `${_ex(ed.name)} ${_presc(ed.sets, ed.lo, ed.hi, ed.name)}`;
       if (!includeExtra) return base;
       const incStr = ed.inc === 0 ? _tr("unit.bw") : `+${ed.inc ?? 0}kg`;
       const extra = _tr("fb.conflictSpecExtra", {rest:fmtRest(ed.rest || ""), inc:incStr});
@@ -5399,9 +5446,10 @@ function describeUndoConflict(entry, c){
   };
   const fmtSaved = (pl, ex, orig) => {
     const nm = _ex(pl?.name || ex?.name || orig);
+    const canonNm = pl?.name || ex?.name || orig;
     const presc = pl?.sets != null && pl?.lo != null && pl?.hi != null
-      ? ` ${pl.sets}×${pl.lo}–${pl.hi}`
-      : (ex?.sets?.length ? ` ${ex.sets.length}${_tr("ex.setsSuffix")}` : "");
+      ? ` ${_presc(pl.sets, pl.lo, pl.hi, canonNm)}`
+      : (ex?.sets?.length ? ` ${_presc(ex.sets.length, "", "", canonNm)}` : "");
     const logged = fmtLoggedSets(ex);
     if (!logged) return `${nm}${presc}`;
     return getLang() === "en" ? `${nm}${presc} (${logged})` : `${nm}${presc}（${logged}）`;
@@ -5477,10 +5525,10 @@ function adoptPreview(a){
   const progEx = typeof PROGRAM !== "undefined" && typeof ORDER !== "undefined" ? ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from) : null;
   const cur = progEx && S.profile && typeof resolveEx === "function" ? resolveEx(progEx) : null;
   const leftName = cur && cur.name !== a.from ? _tr("fb.curEx", {from:_ex(a.from), cur:_ex(cur.name)}) : _ex(a.from);
-  const leftSpec = cur ? ` ${num(cur.sets)}×${num(cur.lo)}–${num(cur.hi)}` : "";
+  const leftSpec = cur ? ` ${_presc(num(cur.sets), num(cur.lo), num(cur.hi), cur.name || a.from)}` : "";
   const toName = _ex(a.to || cur?.name || a.from);
   const toSets = a.hasNums ? a.sets : cur?.sets, toLo = a.hasNums ? a.lo : cur?.lo, toHi = a.hasNums ? a.hi : cur?.hi;
-  const rightSpec = toSets != null && toSets !== "" ? ` ${num(toSets)}×${num(toLo)}–${num(toHi)}` : "";
+  const rightSpec = toSets != null && toSets !== "" ? ` ${_presc(num(toSets), num(toLo), num(toHi), a.to || cur?.name || a.from)}` : "";
   const td = resolveAdoptDate(a.from);
   const savedDone = !!(td && S.days?.[td]?.workout?.done);
   const hint = savedDone ? _tr("fb.hintSavedDone") : (!td && S.profile ? _tr("fb.hintSavedOther") : _tr("fb.hintDefault"));
@@ -5737,7 +5785,7 @@ async function applyAction(payload){
             prev: {mode:"savedWorkout", exIdx, hadPlan, planItem:prevPlanItem, exercise:prevExercise},
             after: {mode:"savedWorkout", exIdx, planItem:clone(w.plan[exIdx]), exercise:clone(w.exercises[exIdx])},
             feedbackId: fid, idx, reverted: false,
-            text: `只改今天（已保存记录）：「${a.from}」→ ${name} ${sets}×${lo}–${hi}`
+            text: `只改今天（已保存记录）：「${a.from}」→ ${name} ${fmtPresc(sets, lo, hi, isTimed(name), "zh")}`
           };
         } else {
           const progEx = ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from);
@@ -5766,7 +5814,7 @@ async function applyAction(payload){
             prev: {mode:"dayEdit", dayEdit:prevDayEdit},
             after: {mode:"dayEdit", dayEdit:clone(val)},
             feedbackId: fid, idx, reverted: false,
-            text: `只改今天：「${a.from}」→ ${name} ${sets}×${lo}–${hi}`
+            text: `只改今天：「${a.from}」→ ${name} ${fmtPresc(sets, lo, hi, isTimed(name), "zh")}`
           };
         }
         p.adjustLog.push(entry);
@@ -5829,7 +5877,7 @@ async function applyAction(payload){
           sets: a.sets, lo: a.lo, hi: a.hi,
           prev: {swap: prevSwap, exEdit: prevExEdit}, after: {swap: prevSwap, exEdit: clone(val)},
           feedbackId: fid, idx, reverted: false,
-          text: `「${a.from}」长期换成 ${name} ${a.sets}×${a.lo}–${a.hi}（根据反馈）`
+          text: `「${a.from}」长期换成 ${name} ${fmtPresc(a.sets, a.lo, a.hi, isTimed(name), "zh")}（根据反馈）`
         });
       }
       if (feedback) changeFeedback(feedback, idx, true);
@@ -6327,10 +6375,11 @@ function viewMe(){
       <span class="muted">${esc(t("me.startDate"))}</span><span>${esc(t("me.startVal", {date: p.startDate, wk: weekIndex(td) + 1}))}</span>
       <span class="muted">${esc(t("me.deload"))}</span><span>${esc(isDeload(td) ? t("me.deloadActive") : t("me.deloadEvery", {n: p.deloadEvery || 9}))}</span>
     </div>
-    ${Object.keys(p.exEdits||{}).length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${Object.entries(p.exEdits).map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(b.sets)}×${esc(b.lo)}–${esc(b.hi)} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""}
+    ${Object.keys(p.exEdits||{}).length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${Object.entries(p.exEdits).map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(fmtPresc(b.sets, b.lo, b.hi, isTimed(b.name)))} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""}
     ${Object.keys(p.swaps||{}).length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.swaps"))}</span><button class="link small" data-act="clear-swaps">${esc(t("fb.clearSwaps"))}</button></div><ul class="clean small">${Object.entries(p.swaps).map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b))} <button class="link" data-act="del-swap" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""}
     <div class="row">${isDeload(td)==="manual" ? `<button class="btn" data-act="stop-deload">${esc(t("fb.stopDeload"))}</button>` : `<button class="btn" data-act="start-deload">${esc(t("me.startDeload"))}</button>`}
     ${p.kcalAdjust ? `<button class="btn" data-act="reset-kcal">${esc(t("fb.resetKcal"))}</button>` : ""}</div>
+    <p class="small muted">${esc(t("me.deloadHint"))}</p>
   </section>
   ${phPg.total ? `<section class="card"><h3>${esc(t("me.historyTitle"))}</h3><p class="small muted">${esc(t("me.historyHint"))}</p>
     <ul class="clean small">${phPg.items.map(h => `<li><span class="num">${esc((h.savedAt||"").slice(0,10))}</span> ${h.changes?.length ? h.changes.map(c => esc(fmtProfileChange(c))).join(getLang() === "en" ? "; " : "；") : esc(t("me.noChange"))}</li>`).join("")}</ul>${renderPager(phPg, "profileHistory")}</section>` : ""}

@@ -1056,7 +1056,7 @@ test("UI: Me tab 意见反馈/Send feedback form, offline guard, privacy isolati
   // Login page mailto link (zh/en)
   const loginHtml = require("./helpers/public-page").pageWithScript("login.html");   // the page and its script (the en copy)
   assert.match(loginHtml, /id="help-link"[^>]*href="mailto:hendrix\.ai\.dev@gmail\.com/);
-  assert.match(loginHtml, /Can't sign in\? Email feedback/);
+  assert.match(loginHtml, /Can't sign in\? Email support/);
 
   // Privacy page mentions metadata-only alerts (no message text or account ID), storage, export, deletion, retention in zh & en
   const privacyHtml = fs.readFileSync(path.join(ROOT, "public/privacy.html"), "utf8");
