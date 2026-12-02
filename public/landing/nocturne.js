@@ -170,8 +170,18 @@
   const applyErr = document.getElementById("apply-err");
   const applySubmit = document.getElementById("apply-submit");
 
-  let contactKind = lang === "en" ? "email" : "phone";
-  let contactKindChosen = false;
+  function defaultContactModeForLang(code) {
+    return code === "en" ? "email" : "phone";
+  }
+
+  function hasActiveContactInput() {
+    const activeInput = contactKind === "phone" ? applyPhone : applyEmail;
+    return Boolean(activeInput && activeInput.value.trim());
+  }
+
+  let contactKind = defaultContactModeForLang(lang);
+  let contactModeTouched = false;
+  let resettingApplyForm = false;
   let ccChoice = null;
   let applyErrKey = null;
   let applySubmitting = false;
@@ -198,7 +208,7 @@
       makeGroup(d["apply.ccAll"], groups.rest)
     );
     applyCc.value = ccChoice || PC.defaultFor(lang);
-    applyCcWrap.hidden = false;
+    applyCcWrap.hidden = contactKind !== "phone";
     if (applyPhone) {
       applyPhone.autocomplete = "tel-national";
       applyPhone.placeholder = applyPhonePlaceholder();
@@ -209,6 +219,9 @@
     const isPhone = contactKind === "phone";
     if (applyPhoneWrap) applyPhoneWrap.hidden = !isPhone;
     if (applyEmailWrap) applyEmailWrap.hidden = isPhone;
+    if (applyCcWrap) applyCcWrap.hidden = !(isPhone && Boolean(PC && applyCc));
+    if (applyPhone) applyPhone.required = isPhone;
+    if (applyEmail) applyEmail.required = !isPhone;
     if (applyMethod) {
       for (const btn of applyMethod.querySelectorAll("button[data-kind]")) {
         btn.setAttribute("aria-pressed", String(btn.dataset.kind === contactKind));
@@ -234,30 +247,43 @@
     }
   }
 
+  function resetApplyContactState() {
+    contactModeTouched = false;
+    contactKind = defaultContactModeForLang(lang);
+    ccChoice = null;
+    renderApplyCountryCodes();
+    syncContactKind();
+  }
+
+  function resetApplyFormValues() {
+    if (!applyForm) return;
+    resettingApplyForm = true;
+    try {
+      applyForm.reset();
+    } finally {
+      resettingApplyForm = false;
+    }
+  }
+
   function resetApplyAfterSuccess() {
     if (!applyForm) return;
-    applyForm.reset();
+    resetApplyFormValues();
     applySubmitted = false;
     applyErrKey = null;
     if (applyErr) applyErr.textContent = "";
     clearInvalidMarks();
     if (applyFields) applyFields.hidden = false;
     if (applyDone) applyDone.hidden = true;
-    contactKindChosen = false;
-    contactKind = lang === "en" ? "email" : "phone";
-    ccChoice = null;
-    renderApplyCountryCodes();
-    syncContactKind();
+    resetApplyContactState();
   }
 
   function openApply(triggerEl) {
     if (!applyModal) return;
-    lastTrigger = triggerEl || document.activeElement;
+    if (applyModal.hidden) lastTrigger = triggerEl || document.activeElement;
     if (applySubmitted) resetApplyAfterSuccess();
     applyModal.hidden = false;
     document.body.classList.add("apply-open");
-    if (applySubmitted && applyDoneTitle) applyDoneTitle.focus();
-    else if (applyName) applyName.focus();
+    if (applyName) applyName.focus();
   }
 
   function closeApply() {
@@ -289,7 +315,7 @@
         const btn = e.target.closest("button[data-kind]");
         if (!btn) return;
         const nextKind = btn.dataset.kind === "email" ? "email" : "phone";
-        contactKindChosen = true;
+        contactModeTouched = true;
         if (nextKind !== contactKind) {
           contactKind = nextKind;
           syncContactKind();
@@ -300,12 +326,12 @@
     if (PC && applyCc) {
       applyCc.addEventListener("change", () => {
         ccChoice = applyCc.value;
+        contactModeTouched = true;
         if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
       });
     }
     if (applyPhone) {
       applyPhone.addEventListener("input", () => {
-        contactKindChosen = true;
         if (PC && applyCc) {
           const parts = PC.split(applyPhone.value, applyCc.value);
           if (parts && parts.iso !== applyCc.value) {
@@ -318,9 +344,17 @@
         }
       });
     }
-    if (applyEmail) {
-      applyEmail.addEventListener("input", () => { contactKindChosen = true; });
-    }
+    applyForm.addEventListener("reset", () => {
+      if (resettingApplyForm) return;
+      setApplyError(null);
+      resetApplyContactState();
+      queueMicrotask(() => {
+        if (!ccChoice && PC && applyCc) {
+          applyCc.value = PC.defaultFor(lang);
+          if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
+        }
+      });
+    });
 
     document.addEventListener("keydown", e => {
       if (applyModal.hidden) return;
@@ -425,8 +459,10 @@
           setApplyError(mapped);
           return;
         }
+        resetApplyFormValues();
         applySubmitted = true;
         setApplyError(null);
+        resetApplyContactState();
         if (applyFields) applyFields.hidden = true;
         if (applyDone) applyDone.hidden = false;
         if (applyDoneTitle) applyDoneTitle.focus();
@@ -458,9 +494,13 @@
     const mailto = "mailto:" + CONTACT + "?subject=" + encodeURIComponent(d.mailSubject) + "&body=" + encodeURIComponent(d.mailBody);
     for (const a of document.querySelectorAll("a[data-ask]")) a.href = mailto;
     for (const b of document.querySelectorAll("button[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === next));
-    if (!contactKindChosen) contactKind = next === "en" ? "email" : "phone";
+    const prevKind = contactKind;
+    if (!contactModeTouched && !hasActiveContactInput()) contactKind = defaultContactModeForLang(next);
     renderApplyCountryCodes();
     syncContactKind();
+    if (contactKind !== prevKind && (applyErrKey === "apply.err.invalid_phone" || applyErrKey === "apply.err.invalid_email")) {
+      setApplyError(null);
+    }
     if (applySubmit && applySubmitting) applySubmit.textContent = d["apply.submitting"];
     if (applyErrKey && applyErr) applyErr.textContent = d[applyErrKey] || d["apply.err.fallback"];
     if (film && film.getAttribute("src") && !film.paused) film.pause();
