@@ -1456,14 +1456,14 @@ const I18N = {
     "ex.secCol":"Seconds", "ex.repsCol":"Reps",
     "ex.ariaWeight":"{ex} · Set {n} weight", "ex.ariaSec":"{ex} · Set {n} seconds", "ex.ariaReps":"{ex} · Set {n} reps",
     "sug.firstTimed":"First time: hold until just before form breaks (target {lo}–{hi}s), log seconds, enter 0 for weight.",
-    "sug.firstReps":"First time: pick a weight you can lift for {hi} reps with 1–2 reps to spare.",
+    "sug.firstReps":"First time: pick a weight you can lift for {hi} {hiWord} with 1–2 reps to spare.",
     "sug.timedMax":"Last: {w} for {r}s (top of range). Add weight or try a harder variation.",
     "sug.timedNext":"Last: {w} for {r}s. Aim for {next}s today.",
     "sug.bwMax":"Last: {w} × {r} {repWord} (top of range). Add load or progress to a harder variation.",
-    "sug.bwNext":"Last: {w} × {r} {repWord}. Aim for {next} reps today.",
+    "sug.bwNext":"Last: {w} × {r} {repWord}. Aim for {next} {nextWord} today.",
     "sug.addWeight":"Last: {w} × {r} {repWord} hit top of range — move up to {nextW} today.",
-    "sug.belowLo":"Last: {w} × {r} {repWord} (under {lo} reps). Consolidate at this weight, or step back if you just increased.",
-    "sug.sameWeight":"Last: {w} × {r} {repWord}. Keep weight and aim for {next} reps.",
+    "sug.belowLo":"Last: {w} × {r} {repWord} (under {lo} {loWord}). Consolidate at this weight, or step back if you just increased.",
+    "sug.sameWeight":"Last: {w} × {r} {repWord}. Keep weight and aim for {next} {nextWord}.",
     "sug.deload":"Deload week: ~60% weight ({w}), half the sets, crisp form.",
     "unit.bw":"Bodyweight",
     "ed.title":'Adjust "{orig}"', "common.collapse":"Close",
@@ -1623,7 +1623,7 @@ const I18N = {
     "ins.maintVarTitle":"Weight fluctuating", "ins.maintOkTitle":"Weight steady", "ins.maintBody":"Staying within ±1 kg during maintenance is normal.",
     "ins.needWeightTitle":"Need more weight check-ins", "ins.needWeightBody":"Log morning weight for 2 weeks so calories can calibrate automatically.",
     "ins.trainGoodTitle":"Workouts on target", "ins.trainGoodBody":"Completed {done} {sessionWord} in the past 7 days.",
-    "ins.trainLowTitle":"Missed workouts", "ins.trainLowBody":"Completed {done} of {plan} planned sessions in the past 7 days. Don't cram — just pick up the next session in rotation.",
+    "ins.trainLowTitle":"Missed workouts", "ins.trainLowBody":"Completed {done} of {plan} planned {sessionWord} in the past 7 days. Don't cram — just pick up the next session in rotation.",
     "ins.painTitle":"Recent pain logged", "ins.painNoArea":"unspecified area",
     "ins.painBody":"Clear pain logged in {n} {sessionWord} over 14 days ({areas}). Mark injured joints in Me to auto-swap exercises, and see a doctor if pain persists.",
     "ins.fatigueTitle":"3 very hard sessions in a row", "ins.fatigueBody":"Consider taking a deload week early (~60% weight, half sets).",
@@ -2050,12 +2050,15 @@ function fmtRestDuration(sec, lang = getLang()){
 }
 function fmtPresc(sets, lo, hi, timed = false, lang = getLang()){
   const hasRange = lo !== "" && lo != null && hi !== "" && hi != null;
+  const equalBounds = hasRange && Number(lo) === Number(hi);
   if (lang === "en") {
     const sw = fmtPlural(sets, "set");
     if (!hasRange) return `${sets} ${sw}`;
+    if (equalBounds) return `${sets} ${sw} × ${lo} ${timed ? "sec" : fmtPlural(lo, "rep")}`;
     return `${sets} ${sw} × ${lo}–${hi} ${timed ? "sec" : "reps"}`;
   }
   if (!hasRange) return `${sets}组`;
+  if (equalBounds) return `${sets}组 × ${lo}${timed ? "秒" : "次"}`;
   return `${sets}组 × ${lo}–${hi}${timed ? "秒" : "次"}`;
 }
 const fmtConfidence = c => {
@@ -2093,44 +2096,163 @@ function fmtWhy(w){
   for (const [k, zh] of Object.entries(INJ)) if (s === zh + "有伤，已替换") return `Swapped for ${t("inj." + k).toLowerCase()}`;
   return s;
 }
+const fmtExName = (n, lang = getLang()) => {
+  const canon = canonExName(n);
+  return lang === "en" && hasOwn(EX_EN, canon) ? EX_EN[canon] : canon;
+};
+const PRESC_PARTS_RE = /^(\d+)\s*(?:(?:组|sets?)\s*)?[×xX]\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*(次|秒|reps?|sec(?:onds?)?|s)?$/i;
+const PRESC_SETS_ONLY_RE = /^(\d+)\s*(组|sets?)$/i;
+const PRESC_TAIL_RE = /^(.+)\s+(\d+\s*(?:(?:组|sets?)\s*)?[×xX]\s*\d+(?:\s*[-–—]\s*\d+)?\s*(?:次|秒|reps?|sec(?:onds?)?|s)?|\d+\s*(?:组|sets?))$/i;
+const ADJ_STAGE_MAP = {"自动":"auto","减脂":"cut","维持":"maintain","精益增肌":"bulk","auto":"auto","cut":"cut","maintain":"maintain","lean bulk":"bulk","bulk":"bulk"};
+function parsePrescOnly(str){
+  const s = String(str ?? "").trim();
+  let m = s.match(PRESC_PARTS_RE);
+  if (m) {
+    const unit = m[4] || "";
+    const timed = /^(?:秒|sec(?:onds?)?|s)$/i.test(unit) ? true : /^(?:次|reps?)$/i.test(unit) ? false : null;
+    const lo = Number(m[2]), hi = m[3] != null ? Number(m[3]) : lo;
+    return { sets: Number(m[1]), lo, hi, timed };
+  }
+  m = s.match(PRESC_SETS_ONLY_RE);
+  if (m) return { sets: Number(m[1]), lo: "", hi: "", timed: null };
+  return null;
+}
+function splitNameAndPresc(str){
+  const s = String(str ?? "").trim();
+  const m = s.match(PRESC_TAIL_RE);
+  if (m) {
+    const presc = parsePrescOnly(m[2]);
+    if (presc) return { to: m[1].trim(), presc };
+  }
+  return { to: s, presc: null };
+}
+function parseAdjustLogText(raw){
+  let body = String(raw ?? "").trim();
+  if (!body) return null;
+  let coachKind = null;
+  if (/(?:（根据反馈）|\((?:from|per) feedback\))$/i.test(body)) {
+    coachKind = "feedback";
+    body = body.replace(/\s*(?:（根据反馈）|\((?:from|per) feedback\))$/i, "").trim();
+  } else if (/(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i.test(body)) {
+    coachKind = "coach";
+    body = body.replace(/\s*(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i, "").trim();
+  }
+  if (body === "热量调整归零" || /^Reset calorie adjustment to 0$/i.test(body)) return { kind: "resetKcal" };
+  if (body === "课表长期调整全部恢复默认" || body === "课表长期调整全部恢复原计划动作" || /^Reset all (?:long-term exercise changes|exercise edits)$/i.test(body)) return { kind: "resetAllEdits" };
+  if (body === "开始减载周" || /^Started deload week$/i.test(body)) return { kind: "deload" };
+  let m = body.match(/^(?:每日热量|Daily calories)\s*([+-]?\d+)\s*kcal$/i);
+  if (m) return { kind: "kcal", delta: Number(m[1]) };
+  m = body.match(/^(?:阶段目标改为|Phase goal set to )(.+)$/i);
+  if (m) {
+    const stKey = m[1].trim().toLowerCase();
+    const st = hasOwn(ADJ_STAGE_MAP, m[1].trim()) ? ADJ_STAGE_MAP[m[1].trim()] : (hasOwn(ADJ_STAGE_MAP, stKey) ? ADJ_STAGE_MAP[stKey] : m[1].trim());
+    return { kind: "stage", stage: st };
+  }
+  m = body.match(/^「(.+)」恢复(?:默认|原计划动作|原动作)$/) || body.match(/^"(.+)" (?:restored to original|reset to default)$/i);
+  if (m) return { kind: "resetEx", from: m[1] };
+  m = body.match(/^只改今天（已保存记录）：「(.+)」→\s*(.+)$/) || body.match(/^Today only \(saved workout\):\s*"(.+)"\s*→\s*(.+)$/i);
+  if (m) {
+    const { to, presc } = splitNameAndPresc(m[2]);
+    return { kind: "swap", scope: "today", savedWorkout: true, from: m[1], to, presc, coachKind };
+  }
+  m = body.match(/^只改今天：「(.+)」→\s*(.+)$/) || body.match(/^Today only:\s*"(.+)"\s*→\s*(.+)$/i);
+  if (m) {
+    const { to, presc } = splitNameAndPresc(m[2]);
+    return { kind: "swap", scope: "today", savedWorkout: false, from: m[1], to, presc, coachKind };
+  }
+  m = body.match(/^「(.+)」长期换成\s+(.+)$/) || body.match(/^"(.+)" changed long-term to\s+(.+)$/i);
+  if (m) {
+    const { to, presc } = splitNameAndPresc(m[2]);
+    return { kind: "edit", scope: "long", from: m[1], to, presc, coachKind };
+  }
+  m = body.match(/^「(.+)」改为\s+(.+)$/) || body.match(/^"(.+)" set to\s+(.+)$/i);
+  if (m) {
+    const onlyPresc = parsePrescOnly(m[2]);
+    if (onlyPresc) return { kind: "editSame", scope: "long", from: m[1], presc: onlyPresc, coachKind };
+    const { to, presc } = splitNameAndPresc(m[2]);
+    return { kind: "edit", scope: "long", from: m[1], to, presc, coachKind };
+  }
+  m = body.match(/^(.+?)\s+(?:换成|→)\s+(.+)$/);
+  if (m) return { kind: "bareSwap", from: m[1].trim(), to: m[2].trim(), coachKind };
+  return null;
+}
+function fmtAdjustRecord(rec, lang){
+  const coachTag = rec.coachKind === "coach"
+    ? (lang === "en" ? " (AI coach)" : "（AI 建议）")
+    : rec.coachKind === "feedback"
+      ? (lang === "en" ? "" : "（根据反馈）")
+      : "";
+  if (rec.kind === "resetKcal") return lang === "en" ? "Reset calorie adjustment to 0" : "热量调整归零";
+  if (rec.kind === "resetAllEdits") return lang === "en" ? "Reset all long-term exercise changes" : "课表长期调整全部恢复原计划动作";
+  if (rec.kind === "deload") return lang === "en" ? "Started deload week" : "开始减载周";
+  if (rec.kind === "kcal" && rec.delta != null) {
+    const s = `${rec.delta > 0 ? "+" : ""}${rec.delta} kcal`;
+    return lang === "en" ? `Daily calories ${s}` : `每日热量 ${s}`;
+  }
+  if (rec.kind === "stage" && rec.stage) {
+    const lbl = hasOwn(I18N.zh, `stage.${rec.stage}`) ? stageLabel(rec.stage) : rec.stage;
+    return lang === "en" ? `Phase goal set to ${lbl}` : `阶段目标改为${lbl}`;
+  }
+  if (rec.kind === "resetEx" && rec.from) {
+    const f = fmtExName(rec.from, lang);
+    return lang === "en" ? `"${f}" restored to original` : `「${f}」恢复原计划动作`;
+  }
+  if (rec.kind === "bareSwap" && rec.from) {
+    const f = fmtExName(rec.from, lang), to = fmtExName(rec.to || rec.from, lang);
+    return lang === "en" ? `${f} → ${to}${coachTag}` : `${f} 换成 ${to}${coachTag}`;
+  }
+  if (rec.kind === "editSame" && rec.from && rec.presc) {
+    const f = fmtExName(rec.from, lang);
+    const timed = rec.presc.timed != null ? rec.presc.timed : isTimed(canonExName(rec.from));
+    const prescStr = fmtPresc(rec.presc.sets, rec.presc.lo, rec.presc.hi, timed, lang);
+    return lang === "en" ? `"${f}" set to ${prescStr}${coachTag}` : `「${f}」改为 ${prescStr}${coachTag}`;
+  }
+  if ((rec.kind === "swap" || rec.kind === "edit") && rec.from) {
+    const f = fmtExName(rec.from, lang);
+    const toCanon = canonExName(rec.to || rec.from);
+    const to = fmtExName(toCanon, lang);
+    const presc = rec.presc;
+    const prescStr = presc ? fmtPresc(presc.sets, presc.lo, presc.hi, presc.timed != null ? presc.timed : isTimed(toCanon), lang) : "";
+    if (rec.scope === "today") {
+      if (lang === "en") return `${rec.savedWorkout ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to}${prescStr ? " " + prescStr : ""}`;
+      return `${rec.savedWorkout ? "只改今天（已保存记录）" : "只改今天"}：「${f}」→ ${to}${prescStr ? " " + prescStr : ""}`;
+    }
+    if (prescStr) {
+      return lang === "en" ? `"${f}" changed long-term to ${to} ${prescStr}${coachTag}` : `「${f}」长期换成 ${to} ${prescStr}${coachTag}`;
+    }
+    return lang === "en" ? `${f} → ${to}${coachTag}` : `${f} 换成 ${to}${coachTag}`;
+  }
+  return null;
+}
 function fmtAdjustLog(a){
   const raw = String(a?.text ?? "");
   const lang = getLang();
-  if (lang !== "en") {
-    const timed = isTimed(a?.to || a?.from || "");
-    if ((a?.kind === "swap" || a?.kind === "edit") && a.from && a.sets != null) {
-      const presc = fmtPresc(a.sets, a.lo, a.hi, timed, "zh");
-      if (raw && /\d+\s*(?:组\s*)?×\s*\d+–\d+/.test(raw)) {
-        return raw.replace(/\d+\s*(?:组\s*)?×\s*\d+–\d+(?:[次秒])?/, presc);
-      }
+  if (a?.kind) {
+    let coachKind = a.viaCoach ? "feedback" : null;
+    if (!coachKind && /(?:（根据反馈）|\((?:from|per) feedback\))$/i.test(raw)) coachKind = "feedback";
+    else if (!coachKind && /(?:（AI\s*建议）|\(AI\s*(?:coach|suggestion)\))$/i.test(raw)) coachKind = "coach";
+    if (a.kind === "kcal" && a.delta != null) return fmtAdjustRecord({ kind: "kcal", delta: a.delta }, lang);
+    if (a.kind === "deload") return fmtAdjustRecord({ kind: "deload" }, lang);
+    if (a.kind === "stage" && (a.stage || a.to)) return fmtAdjustRecord({ kind: "stage", stage: a.stage || a.to }, lang);
+    if ((a.kind === "swap" || a.kind === "edit") && a.from) {
+      const presc = a.sets != null && a.sets !== ""
+        ? { sets: a.sets, lo: a.lo, hi: a.hi, timed: a.timed != null ? !!a.timed : null }
+        : null;
+      return fmtAdjustRecord({
+        kind: a.kind,
+        scope: a.scope || "long",
+        savedWorkout: a.prev?.mode === "savedWorkout",
+        from: a.from,
+        to: a.to || a.from,
+        presc,
+        coachKind
+      }, lang);
     }
-    const mLegacy = raw.match(/^「(.+)」长期换成 (.+) (\d+)\s*(?:组\s*)?×\s*(\d+)–(\d+)(?:[次秒])?(.*)$/);
-    if (mLegacy) {
-      const presc = fmtPresc(mLegacy[3], mLegacy[4], mLegacy[5], isTimed(mLegacy[2]), "zh");
-      return `「${mLegacy[1]}」长期换成 ${mLegacy[2]} ${presc}${mLegacy[6] || ""}`;
-    }
-    return raw;
   }
-  if (a?.kind === "kcal" && a.delta != null) return `Daily calories ${a.delta > 0 ? "+" : ""}${a.delta} kcal`;
-  if (a?.kind === "deload") return "Started deload week";
-  if (a?.kind === "stage" && (a.stage || a.to)) return `Phase goal set to ${stageLabel(a.stage || a.to)}`;
-  if ((a?.kind === "swap" || a?.kind === "edit") && a.from) {
-    const f = exName(a.from), to = exName(a.to || a.from);
-    const timed = isTimed(a.to || a.from);
-    if (a.scope === "today") return `${a.prev?.mode === "savedWorkout" ? "Today only (saved workout)" : "Today only"}: "${f}" → ${to} ${fmtPresc(a.sets, a.lo, a.hi, timed, "en")}`;
-    if (a.sets != null) return `"${f}" changed long-term to ${to} ${fmtPresc(a.sets, a.lo, a.hi, timed, "en")}`;
-    return `${f} → ${to}`;
-  }
-  if (raw === "热量调整归零") return "Reset calorie adjustment to 0";
-  if (raw === "课表长期调整全部恢复默认") return "Reset all long-term exercise changes";
-  let m = raw.match(/^「(.+)」恢复(?:默认|原计划动作)$/);
-  if (m) return `"${exName(m[1])}" restored to original`;
-  m = raw.match(/^「(.+)」恢复原动作$/);
-  if (m) return `"${exName(m[1])}" restored to original`;
-  m = raw.match(/^「(.+)」长期换成 (.+) (\d+)\s*(?:组\s*)?×\s*(\d+)–(\d+)\s*(次|秒)?$/);
-  if (m) {
-    const timed = m[6] === "秒" || isTimed(m[2]);
-    return `"${exName(m[1])}" changed long-term to ${exName(m[2])} ${fmtPresc(m[3], m[4], m[5], timed, "en")}`;
+  const parsed = parseAdjustLogText(raw);
+  if (parsed) {
+    const out = fmtAdjustRecord(parsed, lang);
+    if (out) return out;
   }
   return raw;
 }
@@ -2864,16 +2986,16 @@ function history(name, before, n=3){
 function suggest(ex, date, deload){
   const h = history(ex.name, date, 3);
   const tm = isTimed(ex.name);
-  if (!h.length) return {w:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi})};
+  if (!h.length) return {w:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi, hiWord:fmtPlural(ex.hi, "rep")})};
   const last = h[0];
   let w = last.w, text;
   if (tm && ex.inc === 0) {
     text = last.r >= ex.hi ? t("sug.timedMax", {w:fmtW(last.w), r:last.r}) : t("sug.timedNext", {w:fmtW(last.w), r:last.r, next:last.r+5});
   } else if (ex.inc === 0) {
-    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1});
+    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   } else if (last.r >= ex.hi) { w = r05(last.w + ex.inc); text = t("sug.addWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), nextW:fmtW(w)}); }
-  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo}); }
-  else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1});
+  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo, loWord:fmtPlural(ex.lo, "rep")}); }
+  else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   const stall = h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r;
   if (deload) { w = w != null ? r25(w*0.6) || w : w; text = t("sug.deload", {w:fmtW(w)}); }
   return {w, text, stall};
@@ -4361,7 +4483,7 @@ async function saveEdit(reset){
           : sets;
         savedLong = {...val, sets: longSets};
         p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
-        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+        (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
       });
     }
     const longRef = savedLong ? {name:savedLong.name, sets:savedLong.sets, lo:savedLong.lo, hi:savedLong.hi} : null;
@@ -4427,7 +4549,7 @@ async function saveRecordEdit(){
           ? (fullBaselineSetsForSlot(orig, p, saved?.key || curW.key) ?? sets)
           : sets;
         p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
-        (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+        (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
       });
     }
     render(); toast(ed.scope === "always" ? t("toast.recEditedAlways") : t("toast.recEditedOnce"));
@@ -5131,7 +5253,7 @@ function liftCard(){
   const tm = isTimed(sel), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
   let delta = "";
   if (pts.length >= 2) { const d = bw ? last.r - first.r : Math.round((last.sc - first.sc)/first.sc*100);
-    delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):t("log.unitReps")}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
+    delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):(getLang()==="en"?fmtPlural(Math.abs(d), "rep"):t("log.unitReps"))}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
   return `<section class="card"><div class="row between"><h2>${esc(t("log.liftTitle"))}</h2>
     <select id="lift-sel" aria-label="${esc(t("log.liftSelectAria"))}" style="max-width:60%">${names.map(n => `<option value="${esc(n)}" ${n===sel?"selected":""}>${esc(exName(n))}${getLang()==="en"?` (${by[n].length})`:`（${by[n].length}）`}</option>`).join("")}</select></div>
     ${liftChart(pts, bw, fmt)}
@@ -5289,7 +5411,7 @@ function insights(){
   // 训练出勤
   const done7 = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && d.workout?.done);
   const plannedN = (p.trainDays||[]).length;
-  if (diffDays(today, p.startDate) >= 6) out.push(done7.length >= plannedN ? {lv:"good", title:t("ins.trainGoodTitle"), text:t("ins.trainGoodBody", {done:done7.length, sessionWord:fmtPlural(done7.length, "session")})} : {lv:"warn", title:t("ins.trainLowTitle"), text:t("ins.trainLowBody", {done:done7.length, plan:plannedN})});
+  if (diffDays(today, p.startDate) >= 6) out.push(done7.length >= plannedN ? {lv:"good", title:t("ins.trainGoodTitle"), text:t("ins.trainGoodBody", {done:done7.length, sessionWord:fmtPlural(done7.length, "session")})} : {lv:"warn", title:t("ins.trainLowTitle"), text:t("ins.trainLowBody", {done:done7.length, plan:plannedN, sessionWord:fmtPlural(plannedN, "session")})});
   // 疼痛
   const pains = Object.values(S.days).filter(d => diffDays(today, d.date) < 14 && d.workout?.pain === "pain");
   if (pains.length) out.push({lv:"bad", title:t("ins.painTitle"), text:t("ins.painBody", {n:pains.length, sessionWord:fmtPlural(pains.length, "session"), areas:pains.map(d => (d.workout.painArea||t("ins.painNoArea"))).join(getLang()==="en"?"; ":"；")})});
@@ -5781,7 +5903,7 @@ async function applyAction(payload){
           savedW = clone(w);
           entry = {
             id: uid(), date: today, dayDate, scope: "today", kind: a.kind, from: a.from, to: name,
-            sets, lo, hi,
+            sets, lo, hi, timed: isTimed(name),
             prev: {mode:"savedWorkout", exIdx, hadPlan, planItem:prevPlanItem, exercise:prevExercise},
             after: {mode:"savedWorkout", exIdx, planItem:clone(w.plan[exIdx]), exercise:clone(w.exercises[exIdx])},
             feedbackId: fid, idx, reverted: false,
@@ -5810,7 +5932,7 @@ async function applyAction(payload){
           day.exEdits = {...(day.exEdits || {}), [a.from]: clone(val)};
           entry = {
             id: uid(), date: today, dayDate, scope: "today", kind: a.kind, from: a.from, to: name,
-            sets, lo, hi,
+            sets, lo, hi, timed: isTimed(name),
             prev: {mode:"dayEdit", dayEdit:prevDayEdit},
             after: {mode:"dayEdit", dayEdit:clone(val)},
             feedbackId: fid, idx, reverted: false,
@@ -5874,7 +5996,7 @@ async function applyAction(payload){
         p.exEdits = {...(p.exEdits || {}), [a.from]: clone(val)};
         p.adjustLog.push({
           id: uid(), date: today, scope: "long", kind: a.kind, from: a.from, to: name,
-          sets: a.sets, lo: a.lo, hi: a.hi,
+          sets: a.sets, lo: a.lo, hi: a.hi, timed: isTimed(name), viaCoach: true,
           prev: {swap: prevSwap, exEdit: prevExEdit}, after: {swap: prevSwap, exEdit: clone(val)},
           feedbackId: fid, idx, reverted: false,
           text: `「${a.from}」长期换成 ${name} ${fmtPresc(a.sets, a.lo, a.hi, isTimed(name), "zh")}（根据反馈）`

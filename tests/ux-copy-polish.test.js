@@ -163,6 +163,186 @@ test('shared formatters: fmtRestDuration, fmtPresc, fmtPlural, fmtAdjustLog (leg
   assert.match(cardioZh, /^坡度快走 20 分钟（中等强度 · 净消耗约 \d+ kcal）$/);
 });
 
+test('Codex Round 1 regressions: bidirectional text-only adjustLog, numeric substrings in exercise names, fmtPresc equal bounds, and English singulars', () => {
+  const { ctx } = createEnv({ lang: 'zh' });
+
+  // 1. fmtPresc equal-bound collapsing (lo === hi) in zh & en
+  assert.equal(vm.runInContext('fmtPresc(1, 1, 1, false, "zh")', ctx), '1组 × 1次');
+  assert.equal(vm.runInContext('fmtPresc(1, 1, 1, false, "en")', ctx), '1 set × 1 rep');
+  assert.equal(vm.runInContext('fmtPresc(3, 1, 1, false, "en")', ctx), '3 sets × 1 rep');
+  assert.equal(vm.runInContext('fmtPresc(3, 15, 15, false, "zh")', ctx), '3组 × 15次');
+  assert.equal(vm.runInContext('fmtPresc(3, 15, 15, false, "en")', ctx), '3 sets × 15 reps');
+  assert.equal(vm.runInContext('fmtPresc(1, 45, 45, true, "zh")', ctx), '1组 × 45秒');
+  assert.equal(vm.runInContext('fmtPresc(1, 45, 45, true, "en")', ctx), '1 set × 45 sec');
+
+  // 2. Bidirectional localization of text-only adjustLog records (Chinese units, English units, bare ranges)
+  const bidirectionalCases = [
+    [
+      '「平板杠铃卧推」长期换成 上斜哑铃卧推 3 sets × 8–12 reps',
+      '「平板杠铃卧推」长期换成 上斜哑铃卧推 3组 × 8–12次',
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Bench Press 3 sets × 8–12 reps'
+    ],
+    [
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Bench Press 3 sets × 8–12 reps',
+      '「平板杠铃卧推」长期换成 上斜哑铃卧推 3组 × 8–12次',
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Bench Press 3 sets × 8–12 reps'
+    ],
+    [
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Press 3 sets × 8–12 reps',
+      '「平板杠铃卧推」长期换成 Incline Dumbbell Press 3组 × 8–12次',
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Press 3 sets × 8–12 reps'
+    ],
+    [
+      '「深蹲」改为 3×15',
+      '「深蹲」改为 3组 × 15次',
+      '"Barbell Squat" set to 3 sets × 15 reps'
+    ],
+    [
+      '"Barbell Squat" set to 1 set × 1 rep',
+      '「深蹲」改为 1组 × 1次',
+      '"Barbell Squat" set to 1 set × 1 rep'
+    ],
+    [
+      '"Plank (sec)" set to 1 set × 45 sec',
+      '「平板支撑（秒）」改为 1组 × 45秒',
+      '"Plank (sec)" set to 1 set × 45 sec'
+    ],
+    [
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Bench Press 1 set',
+      '「平板杠铃卧推」长期换成 上斜哑铃卧推 1组',
+      '"Barbell Bench Press" changed long-term to Incline Dumbbell Bench Press 1 set'
+    ],
+    [
+      '「深蹲」长期换成 腿举 3×8–12（AI 建议）',
+      '「深蹲」长期换成 腿举 3组 × 8–12次（AI 建议）',
+      '"Barbell Squat" changed long-term to Leg Press 3 sets × 8–12 reps (AI coach)'
+    ],
+    [
+      '"Barbell Squat" changed long-term to Leg Press 3 sets × 8–12 reps (AI coach)',
+      '「深蹲」长期换成 腿举 3组 × 8–12次（AI 建议）',
+      '"Barbell Squat" changed long-term to Leg Press 3 sets × 8–12 reps (AI coach)'
+    ],
+    [
+      'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps',
+      '只改今天：「深蹲」→ 腿举 3组 × 8–12次',
+      'Today only: "Barbell Squat" → Leg Press 3 sets × 8–12 reps'
+    ],
+    [
+      'Reset calorie adjustment to 0',
+      '热量调整归零',
+      'Reset calorie adjustment to 0'
+    ],
+    [
+      '"Barbell Squat" restored to original',
+      '「深蹲」恢复原计划动作',
+      '"Barbell Squat" restored to original'
+    ],
+    [
+      'Phase goal set to Lean Bulk',
+      '阶段目标改为精益增肌',
+      'Phase goal set to Lean Bulk'
+    ],
+    [
+      'Started deload week',
+      '开始减载周',
+      'Started deload week'
+    ]
+  ];
+
+  for (const [raw, expectedZh, expectedEn] of bidirectionalCases) {
+    vm.runInContext('setLang("zh");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-11-20", text:${JSON.stringify(raw)} })`, ctx), expectedZh, `zh for: ${raw}`);
+    vm.runInContext('setLang("en");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-11-20", text:${JSON.stringify(raw)} })`, ctx), expectedEn, `en for: ${raw}`);
+  }
+
+  // 3. Structured AND text-only adjustments where exercise names contain numeric ranges/numbers
+  const structuredTempo = {
+    kind: 'edit', scope: 'long', from: '平板杠铃卧推', to: 'Tempo 3×8–12',
+    sets: 2, lo: 4, hi: 6, viaCoach: true,
+    text: '「平板杠铃卧推」长期换成 Tempo 3×8–12 2×4–6（根据反馈）'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structuredTempo)})`, ctx),
+    '「平板杠铃卧推」长期换成 Tempo 3×8–12 2组 × 4–6次（根据反馈）'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structuredTempo)})`, ctx),
+    '"Barbell Bench Press" changed long-term to Tempo 3×8–12 2 sets × 4–6 reps'
+  );
+
+  // Text-only records with numeric exercise names: Tempo 3×8–12, 侧平举（轻重量，只抬到 70°）, 21礼炮弯举 3×7
+  const numericNameCases = [
+    [
+      '「平板杠铃卧推」长期换成 Tempo 3×8–12 2×4–6（根据反馈）',
+      '「平板杠铃卧推」长期换成 Tempo 3×8–12 2组 × 4–6次（根据反馈）',
+      '"Barbell Bench Press" changed long-term to Tempo 3×8–12 2 sets × 4–6 reps'
+    ],
+    [
+      '「侧平举（轻重量，只抬到 70°）」长期换成 21礼炮弯举 3×7 3×8–12',
+      '「侧平举（轻重量，只抬到 70°）」长期换成 21礼炮弯举 3×7 3组 × 8–12次',
+      '"Lateral Raise (Light, to 70°)" changed long-term to 21礼炮弯举 3×7 3 sets × 8–12 reps'
+    ],
+    [
+      '"Lateral Raise (Light, to 70°)" changed long-term to 21礼炮弯举 3×7 3 sets × 15 reps',
+      '「侧平举（轻重量，只抬到 70°）」长期换成 21礼炮弯举 3×7 3组 × 15次',
+      '"Lateral Raise (Light, to 70°)" changed long-term to 21礼炮弯举 3×7 3 sets × 15 reps'
+    ],
+    [
+      '平板杠铃卧推 换成 Tempo 3×8–12',
+      '平板杠铃卧推 换成 Tempo 3×8–12',
+      'Barbell Bench Press → Tempo 3×8–12'
+    ]
+  ];
+  for (const [raw, expectedZh, expectedEn] of numericNameCases) {
+    vm.runInContext('setLang("zh");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-11-20", text:${JSON.stringify(raw)} })`, ctx), expectedZh, `numeric zh for: ${raw}`);
+    vm.runInContext('setLang("en");', ctx);
+    assert.equal(vm.runInContext(`fmtAdjustLog({ date:"2026-11-20", text:${JSON.stringify(raw)} })`, ctx), expectedEn, `numeric en for: ${raw}`);
+  }
+
+  // Structured with source/target numeric exercise names (侧平举 70° -> 21礼炮弯举 3×7)
+  const structured21 = {
+    kind: 'edit', scope: 'today', from: '侧平举（轻重量，只抬到 70°）', to: '21礼炮弯举 3×7',
+    sets: 3, lo: 15, hi: 15, text: '只改今天：「侧平举（轻重量，只抬到 70°）」→ 21礼炮弯举 3×7 3×15'
+  };
+  vm.runInContext('setLang("zh");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structured21)})`, ctx),
+    '只改今天：「侧平举（轻重量，只抬到 70°）」→ 21礼炮弯举 3×7 3组 × 15次'
+  );
+  vm.runInContext('setLang("en");', ctx);
+  assert.equal(
+    vm.runInContext(`fmtAdjustLog(${JSON.stringify(structured21)})`, ctx),
+    'Today only: "Lateral Raise (Light, to 70°)" → 21礼炮弯举 3×7 3 sets × 15 reps'
+  );
+
+  // 4. Review low-attendance singular vs plural (0 of 1 planned session vs 0 of 3 planned sessions)
+  const env1 = createEnv({ lang: 'en', today: '2026-12-02', profile: { trainDays: [1] }, days: {} });
+  vm.runInContext('S.tab = "fb"; render();', env1.ctx);
+  assert.match(env1.appEl.innerHTML, /Completed 0 of 1 planned session in the past 7 days\./);
+
+  const env3 = createEnv({ lang: 'en', today: '2026-12-02', profile: { trainDays: [1, 3, 5] }, days: {} });
+  vm.runInContext('S.tab = "fb"; render();', env3.ctx);
+  assert.match(env3.appEl.innerHTML, /Completed 0 of 3 planned sessions in the past 7 days\./);
+
+  // 5. Additional English singular checks: suggest() 1 rep & liftCard() +1 rep delta
+  const sug1 = vm.runInContext('suggest({ name:"平板杠铃卧推", sets:1, lo:1, hi:1, inc:2.5, rest:"3 分钟" }, "2026-12-02", false)', env1.ctx);
+  assert.match(sug1.text, /lift for 1 rep with/);
+
+  const envLift = createEnv({
+    lang: 'en', today: '2026-12-02',
+    days: {
+      '2026-11-25': { date: '2026-11-25', workout: { done: true, key: 'pull', exercises: [{ name: '引体向上（能做 6 个后负重）', sets: [{ w: '0', r: '5' }] }] } },
+      '2026-11-30': { date: '2026-11-30', workout: { done: true, key: 'pull', exercises: [{ name: '引体向上（能做 6 个后负重）', sets: [{ w: '0', r: '6' }] }] } }
+    }
+  });
+  vm.runInContext('S.tab = "log"; render();', envLift.ctx);
+  assert.match(envLift.appEl.innerHTML, /\+1 rep vs first/);
+});
+
 test('all 30 bilingual microcopy improvements render cleanly across Today, Meals, Progress, Review, Me, and Login (zh & en)', () => {
   const days = {
     '2026-11-30': {
