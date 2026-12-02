@@ -1100,11 +1100,15 @@ test('headless Chromium E2E (390×844): custom searchable exercise dropdown work
   await exCard3.locator('#ex-h-3').waitFor({ state: 'visible' });
   assert.equal(await exCard3.locator('#ex-h-3').textContent(), '侧平举');
 
-  // Open 调整「侧平举」这一项
+  // Open 调整「侧平举」这一项 and scroll editor header cleanly into upper viewport for normal downward-open checks
   await exCard3.locator('button[data-act="ed-open"]').click();
   const inp = page.locator('#ed-name');
   const listbox = page.locator('#ed-listbox');
   await inp.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const h = document.getElementById('ed-heading');
+    if (h) window.scrollBy(0, h.getBoundingClientRect().top - 80);
+  });
 
   // Verify input attributes suppress iOS Contact AutoFill & native datalist
   const attrs = await inp.evaluate(el => ({
@@ -1254,5 +1258,181 @@ test('headless Chromium E2E (390×844): custom searchable exercise dropdown work
   await page.locator('button[data-act="ed-save"]').click();
   await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === 'Seated Hip Abduction');
 
+  // 11. Codex P1 regression: at 390×844 with #ed-name positioned right above fixed bottom nav (y ≈ 730-750), popup flips ABOVE #ed-name and >= 3 options hit .ex-combo-opt (never nav)
+  await page.evaluate(async () => { await setLang('zh', { persistProfile: false }); });
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  const positioned = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const nav = document.getElementById('tabs');
+    const navRect = nav.getBoundingClientRect();
+    const curRect = combo.getBoundingClientRect();
+    // Scroll so combo bottom sits near y ≈ 740 (just above fixed bottom nav at ~782)
+    const targetBottom = Math.min(744, navRect.top - 36);
+    const delta = curRect.bottom - targetBottom;
+    window.scrollBy(0, delta);
+    const afterRect = combo.getBoundingClientRect();
+    return { comboTop: afterRect.top, comboBottom: afterRect.bottom, navTop: navRect.top };
+  });
+  assert.ok(positioned.comboBottom >= 710 && positioned.comboBottom < positioned.navTop, `expected #ed-name near bottom nav, got ${JSON.stringify(positioned)}`);
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  const flipCheck = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const list = document.getElementById('ed-listbox');
+    const nav = document.getElementById('tabs');
+    const comboRect = combo.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    const opts = [...list.querySelectorAll('.ex-combo-opt')];
+    const hitOpts = [];
+    for (const opt of opts) {
+      const r = opt.getBoundingClientRect();
+      if (r.top >= listRect.top + 1 && r.bottom <= listRect.bottom - 1 && r.height > 0) {
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        hitOpts.push({
+          val: opt.dataset.edVal,
+          hitIsOpt: !!hit?.closest('.ex-combo-opt'),
+          hitIsNav: !!hit?.closest('nav#tabs')
+        });
+      }
+    }
+    return {
+      isFlipped: combo.classList.contains('is-flipped'),
+      comboTop: comboRect.top,
+      listTop: listRect.top,
+      listBottom: listRect.bottom,
+      navTop: navRect.top,
+      hitOpts
+    };
+  });
+  assert.equal(flipCheck.isFlipped, true, `dropdown must flip above #ed-name near bottom nav: ${JSON.stringify(flipCheck)}`);
+  assert.ok(flipCheck.listBottom <= flipCheck.comboTop, `flipped listbox bottom (${flipCheck.listBottom}) must be <= combo top (${flipCheck.comboTop})`);
+  assert.ok(flipCheck.listBottom <= flipCheck.navTop, `flipped listbox bottom (${flipCheck.listBottom}) must stay above bottom nav (${flipCheck.navTop})`);
+  assert.ok(flipCheck.listTop >= 0, `flipped listbox top (${flipCheck.listTop}) must stay on screen`);
+  assert.ok(flipCheck.hitOpts.length >= 3, `at least 3 visible options must be clickable, got ${JSON.stringify(flipCheck.hitOpts)}`);
+  for (const h of flipCheck.hitOpts) {
+    assert.equal(h.hitIsOpt, true, `option ${h.val} center must hit .ex-combo-opt, not occluded`);
+    assert.equal(h.hitIsNav, false, `option ${h.val} center must never hit bottom nav`);
+  }
+
+  // 12. Codex P2 regression: Escape during IME composition (isComposing=true, keyCode=229, compositionstart) must NOT close open dropdown or editor
+  const imeResults = await page.evaluate(() => {
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    inp.focus();
+
+    const dispatchEsc = (opts = {}) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: !!opts.isComposing });
+      if (opts.keyCode != null) Object.defineProperty(ev, 'keyCode', { value: opts.keyCode });
+      inp.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+
+    // Open dropdown: composing Escape (isComposing=true)
+    const prev1 = dispatchEsc({ isComposing: true });
+    const openAfterIsComposing = !list.hidden && !!S.ed;
+
+    // Open dropdown: composing Escape (keyCode=229)
+    const prev2 = dispatchEsc({ keyCode: 229 });
+    const openAfterKeyCode229 = !list.hidden && !!S.ed;
+
+    // Open dropdown: compositionstart -> Escape -> compositionend
+    inp.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    const prev3 = dispatchEsc({});
+    const openDuringComp = !list.hidden && !!S.ed;
+    inp.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+
+    // Non-composing Escape #1 closes dropdown, keeps editor open
+    const prev4 = dispatchEsc({});
+    const closedListKeptEditor = list.hidden && !!S.ed && !!document.getElementById('ed-name');
+
+    // Closed dropdown: composing Escape (isComposing=true & keyCode=229) must NOT close editor
+    const prev5 = dispatchEsc({ isComposing: true });
+    const editorKeptIsComposing = !!S.ed && !!document.getElementById('ed-name');
+    const prev6 = dispatchEsc({ keyCode: 229 });
+    const editorKeptKeyCode229 = !!S.ed && !!document.getElementById('ed-name');
+
+    // Non-composing Escape #2 closes editor
+    const prev7 = dispatchEsc({});
+    const editorClosed = !S.ed && !document.getElementById('ed-name');
+
+    return {
+      prev1, openAfterIsComposing,
+      prev2, openAfterKeyCode229,
+      prev3, openDuringComp,
+      prev4, closedListKeptEditor,
+      prev5, editorKeptIsComposing,
+      prev6, editorKeptKeyCode229,
+      prev7, editorClosed
+    };
+  });
+  assert.equal(imeResults.prev1, false);
+  assert.equal(imeResults.openAfterIsComposing, true);
+  assert.equal(imeResults.prev2, false);
+  assert.equal(imeResults.openAfterKeyCode229, true);
+  assert.equal(imeResults.prev3, false);
+  assert.equal(imeResults.openDuringComp, true);
+  assert.equal(imeResults.prev4, true);
+  assert.equal(imeResults.closedListKeptEditor, true);
+  assert.equal(imeResults.prev5, false);
+  assert.equal(imeResults.editorKeptIsComposing, true);
+  assert.equal(imeResults.prev6, false);
+  assert.equal(imeResults.editorKeptKeyCode229, true);
+  assert.equal(imeResults.prev7, true);
+  assert.equal(imeResults.editorClosed, true);
+
   assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
+});
+
+test('Codex P2 regression: prototype property names ("constructor", "toString", "__proto__", "hasOwnProperty", "valueOf") in custom exercise history never crash filtering or card rendering', async () => {
+  const date = '2026-12-01';
+  const app = createApp({
+    today: date,
+    profileOverrides: {
+      swaps: { '二头弯举': 'toString' },
+      exEdits: {}
+    },
+    days: {
+      [date]: { date, override: 'push', meals: [] },
+      '2026-11-28': {
+        date: '2026-11-28',
+        meals: [],
+        workout: {
+          key: 'legs',
+          done: true,
+          exercises: [
+            { name: 'constructor', sets: [{ w: '20', r: '10' }] },
+            { name: '__proto__', sets: [{ w: '10', r: '10' }] },
+            { name: 'hasOwnProperty', sets: [{ w: '10', r: '10' }] },
+            { name: 'valueOf', sets: [{ w: '10', r: '10' }] }
+          ]
+        }
+      }
+    }
+  });
+
+  // 1. Empty open succeeds without throwing and contains saved prototype-named exercises
+  const emptyOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "", ddFilter: false })', app.ctx);
+  const emptyVals = emptyOpts.map(o => o.value);
+  assert.ok(emptyVals.includes('constructor'));
+  assert.ok(emptyVals.includes('toString'));
+  assert.ok(emptyVals.includes('hasOwnProperty'));
+  assert.ok(emptyVals.includes('valueOf'));
+
+  // 2. Searching "髋" succeeds without throwing TypeError
+  const hipOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "髋", ddFilter: true })', app.ctx);
+  assert.ok(hipOpts.some(o => o.value === '坐姿髋外展'));
+
+  // 3. Searching "con" succeeds without throwing and includes "constructor"
+  const conOpts = vm.runInContext('edDropdownOptions("侧平举", { name: "con", ddFilter: true })', app.ctx);
+  assert.ok(conOpts.some(o => o.kind === 'catalog' && o.value === 'constructor'), 'searching "con" must include saved custom exercise "constructor"');
+
+  // 4. Saving "constructor" as today's exercise renders howTo("constructor") cleanly without crashing
+  await app.click('ed-open', '3');
+  app.input('#ed-name', 'constructor');
+  await app.click('ed-save');
+  assert.equal(getPrescText(app.appEl.innerHTML, 3)?.name, 'constructor');
 });

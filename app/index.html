@@ -261,9 +261,11 @@ details.how[open] > *:not(summary){margin-top:6px}
 .ex-combo-clear{font-size:20px;line-height:1}
 .ex-combo-toggle svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s ease}
 .ex-combo.is-open .ex-combo-toggle svg{transform:rotate(180deg)}
-.ex-combo-list{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:9;max-height:228px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--surface);border:1.5px solid var(--accent);border-radius:10px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;gap:2px}
+.ex-combo-list{position:absolute;top:calc(100% + 6px);bottom:auto;left:0;right:0;z-index:9;max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--surface);border:1.5px solid var(--accent);border-radius:10px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.16);display:flex;flex-direction:column;gap:2px}
+.ex-combo.is-flipped .ex-combo-list{top:auto;bottom:calc(100% + 6px);box-shadow:0 -10px 26px rgba(0,0,0,.16)}
 .ex-combo-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 10px;border-radius:7px;color:var(--ink);font-size:15px;line-height:1.35;cursor:pointer;text-align:left;user-select:none}
 .ex-combo-opt:hover,.ex-combo-opt.is-active{background:var(--accent-soft);color:var(--ink)}
+.ex-combo-opt.is-active{outline:2px solid var(--accent);outline-offset:-2px}
 .ex-combo-opt.is-selected .ex-opt-name{font-weight:700}
 .ex-combo-opt.is-selected .ex-opt-tag{color:var(--accent);font-weight:600}
 .ex-combo-opt:hover .ex-opt-tag,.ex-combo-opt.is-active .ex-opt-tag{color:var(--ink)}
@@ -625,6 +627,7 @@ const EX_SEARCH_KW = {
   "健腹轮":"核心 腹 ab wheel rollout core",
   "帕洛夫抗旋转推举":"核心 抗旋转 龙门架 pallof press core"
 };
+const EX_SEARCH_KW_MAP = new Map(Object.entries(EX_SEARCH_KW));
 const EX_ZH_BY_EN = Object.fromEntries(Object.entries(EX_EN).map(([z, e]) => [e.toLowerCase(), z]));
 const CUES_EN = {
   "上斜杠铃卧推":["Set bench around 30°, retract and depress shoulder blades against pad","Lower bar below collarbone with forearms vertical","Plant feet firmly, keep glutes on bench, and avoid hard elbow lockout"],
@@ -2116,9 +2119,10 @@ function fmtLabelCalc(s, by){
 
 function howTo(name){
   const b = baseName(name), cueDict = getLang() === "en" ? CUES_EN : CUES;
-  const cues = cueDict[name] || cueDict[b] || CUES[name] || CUES[b] || [], kw = SEARCH_KW[b] || b;
+  const cues = (hasOwn(cueDict, name) ? cueDict[name] : null) || (hasOwn(cueDict, b) ? cueDict[b] : null) || (hasOwn(CUES, name) ? CUES[name] : null) || (hasOwn(CUES, b) ? CUES[b] : null) || [];
+  const kw = hasOwn(SEARCH_KW, b) ? SEARCH_KW[b] : b;
   const ytQ = getLang() === "en" ? exName(b) + " form tutorial" : kw + " 动作教学";
-  const mine = S.library?.links?.[b];
+  const mine = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
   const open = S.openCues?.has(b);
   const back = (S.profile?.injuries || []).includes("lowback") ? `<li>${esc(t("cue.lowback"))}</li>` : "";
   return `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
@@ -2928,6 +2932,7 @@ function render(){
       if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
     }
   }
+  if (S.ed?.ddOpen) positionExComboList({ allowScroll: false });
 }
 function banner(){
   if (S.loadError) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
@@ -3975,7 +3980,8 @@ function edDropdownOptions(orig, ed){
     const canon = ordered[idx];
     const disp = exName(canon);
     const en = hasOwn(EX_EN, canon) ? EX_EN[canon] : "";
-    const kw = EX_SEARCH_KW[canon] || EX_SEARCH_KW[baseName(canon)] || "";
+    const rawKw = EX_SEARCH_KW_MAP.get(canon) ?? EX_SEARCH_KW_MAP.get(baseName(canon)) ?? "";
+    const kw = typeof rawKw === "string" ? rawKw : "";
     const isAlt = altSet.has(canon);
     const isSelected = !!curCanon && curCanon === canon;
     const isUserSaved = userCustomSet.has(canon);
@@ -4030,7 +4036,41 @@ function renderEdListboxItems(orig, ed){
     return `<div role="option" tabindex="-1" id="ed-opt-${idx}" class="${cls}" aria-selected="${o.isSelected ? "true" : "false"}" data-ed-opt="${idx}" data-ed-val="${esc(o.value)}" data-ed-kind="${o.kind}"><span class="ex-opt-name">${esc(o.label)}</span>${tag ? `<span class="ex-opt-tag">${esc(tag)}</span>` : ""}</div>`;
   }).join("");
 }
-function syncEdDropdown(){
+function positionExComboList({ allowScroll = false } = {}){
+  if (!S.ed?.ddOpen) return;
+  const combo = $("#ed-combo");
+  const listEl = $("#ed-listbox");
+  if (!combo || !listEl || typeof combo.getBoundingClientRect !== "function") return;
+  const measure = () => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    const vvTop = vv ? vv.offsetTop : 0;
+    const vvH = vv ? vv.height : (typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : 844);
+    const vvBottom = vvTop + vvH;
+    const bottomNav = $("#tabs");
+    const navRect = bottomNav && !bottomNav.hidden && typeof bottomNav.getBoundingClientRect === "function" ? bottomNav.getBoundingClientRect() : null;
+    const usableBottom = Math.min(vvBottom, navRect && navRect.height > 0 && navRect.top < vvBottom ? navRect.top : vvBottom) - 8;
+    const topBar = $(".top");
+    const topRect = topBar && typeof topBar.getBoundingClientRect === "function" ? topBar.getBoundingClientRect() : null;
+    const topObs = topRect && topRect.height > 0 && topRect.bottom > vvTop && topRect.top <= vvTop + 12 ? topRect.bottom : vvTop;
+    const usableTop = Math.max(vvTop, topObs) + 8;
+    const wrapRect = combo.getBoundingClientRect();
+    return {
+      spaceBelow: usableBottom - wrapRect.bottom - 6,
+      spaceAbove: wrapRect.top - usableTop - 6
+    };
+  };
+  let { spaceBelow, spaceAbove } = measure();
+  if (allowScroll && spaceBelow < 110 && spaceAbove < 110 && typeof combo.scrollIntoView === "function") {
+    try { combo.scrollIntoView({ behavior: "auto", block: "center" }); } catch { try { combo.scrollIntoView(); } catch {} }
+    ({ spaceBelow, spaceAbove } = measure());
+  }
+  const flip = spaceBelow < 180 && spaceAbove > spaceBelow;
+  combo.classList?.toggle?.("is-flipped", flip);
+  const avail = flip ? spaceAbove : spaceBelow;
+  const maxH = Math.max(110, Math.min(220, Math.floor(avail)));
+  if (listEl.style) listEl.style.maxHeight = `${maxH}px`;
+}
+function syncEdDropdown({ allowScroll = false } = {}){
   const ed = S.ed;
   if (!ed) return;
   const combo = $("#ed-combo");
@@ -4039,7 +4079,10 @@ function syncEdDropdown(){
   const toggleBtn = $("#ed-toggle");
   const listEl = $("#ed-listbox");
   const open = !!ed.ddOpen;
-  if (combo?.classList) combo.classList.toggle("is-open", open);
+  if (combo?.classList) {
+    combo.classList.toggle("is-open", open);
+    if (!open) combo.classList.remove("is-flipped");
+  }
   if (clearBtn) clearBtn.hidden = !String(ed.name ?? "");
   if (toggleBtn?.setAttribute) toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
   if (inp?.setAttribute) inp.setAttribute("aria-expanded", open ? "true" : "false");
@@ -4049,6 +4092,7 @@ function syncEdDropdown(){
       const opts = edDropdownOptions(ed.orig, ed);
       if (ed.ddActive >= opts.length) ed.ddActive = opts.length ? opts.length - 1 : -1;
       listEl.innerHTML = renderEdListboxItems(ed.orig, ed);
+      positionExComboList({ allowScroll });
       if (ed.ddActive >= 0 && inp?.setAttribute) {
         const activeId = `ed-opt-${ed.ddActive}`;
         inp.setAttribute("aria-activedescendant", activeId);
@@ -4059,6 +4103,7 @@ function syncEdDropdown(){
       }
     } else {
       listEl.innerHTML = "";
+      if (listEl.style) listEl.style.maxHeight = "";
       inp?.removeAttribute?.("aria-activedescendant");
     }
   } else if (!open) {
@@ -4146,6 +4191,7 @@ function syncEditorInputsFromDom(){
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const longTerm = !!(S.profile.exEdits || {})[e.orig];
+  S.exComboComposing = false;
   S.ed = {
     date:S.date, i, orig:e.orig, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
     why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
@@ -6280,6 +6326,21 @@ function closeEdDropdownOnOutside(ev){
   S.ed.ddActive = -1;
   syncEdDropdown();
 }
+function onExComboViewportChange(){
+  if (S.ed?.ddOpen) positionExComboList({ allowScroll: false });
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("scroll", onExComboViewportChange, { passive: true });
+  window.addEventListener("resize", onExComboViewportChange, { passive: true });
+  window.visualViewport?.addEventListener?.("resize", onExComboViewportChange);
+  window.visualViewport?.addEventListener?.("scroll", onExComboViewportChange);
+}
+document.addEventListener("compositionstart", ev => {
+  if (ev.target?.id === "ed-name") S.exComboComposing = true;
+});
+document.addEventListener("compositionend", ev => {
+  if (ev.target?.id === "ed-name") S.exComboComposing = false;
+});
 document.addEventListener("focusin", ev => {
   if (!S.ed) return;
   const tEl = ev.target;
@@ -6289,7 +6350,7 @@ document.addEventListener("focusin", ev => {
       S.ed.ddOpen = true;
       S.ed.ddActive = -1;
       if (!String(tEl.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
-      syncEdDropdown();
+      syncEdDropdown({ allowScroll: true });
     }
     return;
   }
@@ -6308,11 +6369,13 @@ document.addEventListener("mousedown", ev => {
   closeEdDropdownOnOutside(ev);
 });
 document.addEventListener("keydown", ev => {
-  if (S.ed && ev.target?.id === "ed-name" && !ev.isComposing && ev.keyCode !== 229) {
+  if (ev.isComposing || S.exComboComposing || ev.keyCode === 229) return;
+  if (S.ed && ev.target?.id === "ed-name") {
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
       const opts = edDropdownOptions(S.ed.orig, S.ed);
-      if (!S.ed.ddOpen) {
+      const wasOpen = !!S.ed.ddOpen;
+      if (!wasOpen) {
         S.ed.ddOpen = true;
         S.ed.ddActive = opts.length ? (ev.key === "ArrowDown" ? 0 : opts.length - 1) : -1;
       } else if (!opts.length) {
@@ -6322,7 +6385,7 @@ document.addEventListener("keydown", ev => {
       } else {
         S.ed.ddActive = S.ed.ddActive <= 0 ? opts.length - 1 : S.ed.ddActive - 1;
       }
-      syncEdDropdown();
+      syncEdDropdown({ allowScroll: !wasOpen });
       return;
     }
     if (ev.key === "Enter" && S.ed.ddOpen) {
@@ -6351,7 +6414,7 @@ document.addEventListener("keydown", ev => {
     suppressEdFocusOpen = false;
     ev.preventDefault();
   }
-  else if (S.ed) { const i = S.ed.i; S.ed = null; render(); focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); ev.preventDefault(); }
+  else if (S.ed) { const i = S.ed.i; S.ed = null; S.exComboComposing = false; render(); focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); ev.preventDefault(); }
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
   else if (S.ufb && !S.ufb.busy) { closeTesterFeedback(true); ev.preventDefault(); }
@@ -6373,7 +6436,7 @@ document.addEventListener("click", async ev => {
     S.ed.ddOpen = true;
     S.ed.ddActive = -1;
     if (!String(ev.target.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
-    syncEdDropdown();
+    syncEdDropdown({ allowScroll: true });
     return;
   }
   const b = ev.target.closest("[data-act]"); if (!b) return;
@@ -6994,7 +7057,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "ed-open": openEditor(+v); render(); focusEl($("#ed-heading") || $("#ed-name")); break;
-    case "ed-cancel": { const i = S.ed?.i; S.ed = null; render(); if (i != null) focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); break; }
+    case "ed-cancel": { const i = S.ed?.i; S.ed = null; S.exComboComposing = false; render(); if (i != null) focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); break; }
     case "ed-pick": {
       selectEditorExercise(v);
       break;
@@ -7002,13 +7065,14 @@ document.addEventListener("click", async ev => {
     case "ed-clear": {
       syncEditorInputsFromDom();
       if (!S.ed) break;
+      const wasOpen = !!S.ed.ddOpen;
       S.ed.name = "";
       S.ed.ddOpen = true;
       S.ed.ddFilter = false;
       S.ed.ddActive = -1;
       const inp = $("#ed-name");
       if (inp) inp.value = "";
-      syncEdDropdown();
+      syncEdDropdown({ allowScroll: !wasOpen });
       suppressEdFocusOpen = true;
       focusEl(inp);
       suppressEdFocusOpen = false;
@@ -7021,7 +7085,7 @@ document.addEventListener("click", async ev => {
       S.ed.ddOpen = opening;
       S.ed.ddActive = -1;
       if (opening) S.ed.ddFilter = false;
-      syncEdDropdown();
+      syncEdDropdown({ allowScroll: opening });
       if (opening) {
         suppressEdFocusOpen = true;
         focusEl($("#ed-name"));
@@ -7238,10 +7302,11 @@ document.addEventListener("input", ev => {
     S.ed[el.dataset.ed] = el.value;
     if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true;
     if (el.dataset.ed === "name") {
+      const wasOpen = !!S.ed.ddOpen;
       S.ed.ddOpen = true;
       S.ed.ddFilter = String(el.value ?? "").trim().length > 0;
       S.ed.ddActive = -1;
-      syncEdDropdown();
+      syncEdDropdown({ allowScroll: !wasOpen });
     }
     return;
   }

@@ -915,6 +915,40 @@ test('headless Chromium axe-core audit: zero serious/critical violations across 
       await page.locator('#ed-listbox [data-ed-kind="custom"]').waitFor({ state: 'visible' });
       await page.locator('#ed-name').press('ArrowDown');
       await assertAxeClean(context, page, `${cfg.name}/today-exercise-combobox-custom`);
+      // Verify keyboard-active option ring indicator (>= 3.0:1 vs listbox bg & option fill) and active text (>= 4.5:1) in both light & dark themes
+      const activeOptContrast = await page.evaluate(() => {
+        const list = document.querySelector('#ed-listbox');
+        const active = document.querySelector('#ed-listbox .ex-combo-opt.is-active');
+        const listStyle = getComputedStyle(list);
+        const activeStyle = getComputedStyle(active);
+        const parseRgb = str => {
+          const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+          if (!m) throw new Error(`unexpected color: ${str}`);
+          return [Number(m[1]), Number(m[2]), Number(m[3])];
+        };
+        const lum = rgb => {
+          const [r, g, b] = rgb.map(v => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a, b) => {
+          const l1 = lum(parseRgb(a)), l2 = lum(parseRgb(b));
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        return {
+          outlineWidth: parseFloat(activeStyle.outlineWidth),
+          outlineStyle: activeStyle.outlineStyle,
+          outlineVsListBg: ratio(activeStyle.outlineColor, listStyle.backgroundColor),
+          outlineVsOptBg: ratio(activeStyle.outlineColor, activeStyle.backgroundColor),
+          textVsOptBg: ratio(activeStyle.color, activeStyle.backgroundColor)
+        };
+      });
+      assert.ok(activeOptContrast.outlineWidth >= 2 && activeOptContrast.outlineStyle === 'solid', `${cfg.name}: active option must have solid >=2px outline, got ${JSON.stringify(activeOptContrast)}`);
+      assert.ok(activeOptContrast.outlineVsListBg >= 3.0, `${cfg.name}: active option outline vs listbox bg must be >= 3.0, got ${activeOptContrast.outlineVsListBg.toFixed(2)}`);
+      assert.ok(activeOptContrast.outlineVsOptBg >= 3.0, `${cfg.name}: active option outline vs option bg must be >= 3.0, got ${activeOptContrast.outlineVsOptBg.toFixed(2)}`);
+      assert.ok(activeOptContrast.textVsOptBg >= 4.5, `${cfg.name}: active option text vs option bg must be >= 4.5, got ${activeOptContrast.textVsOptBg.toFixed(2)}`);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#ed-listbox').isVisible(), false, 'first Escape closes exercise dropdown');
       await page.keyboard.press('Escape');
