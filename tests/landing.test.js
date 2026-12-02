@@ -265,6 +265,254 @@ test('language choice follows login.html: ?lang, then saved bj-lang, then browse
   for (const key of ['bj-lang', 'bj-lang-set-at', 'bj-lang-pending']) assert.match(JS, new RegExp('write\\("' + key + '"'));
 });
 
+test('invite-request modal defaults to email in en and phone in zh, and honors untouched vs touched language switches', async () => {
+  const ritualPhone = require('../public/site/phone-rules.js');
+
+  function makeEl(id, { tag = 'div', dataset = {}, attrs = {}, hidden = false, value = '' } = {}) {
+    const listeners = {};
+    const attrMap = { ...attrs };
+    return {
+      id,
+      tagName: tag.toUpperCase(),
+      dataset: { ...dataset },
+      hidden,
+      value,
+      textContent: '',
+      placeholder: '',
+      autocomplete: '',
+      required: false,
+      disabled: false,
+      children: [],
+      classList: {
+        _set: new Set(),
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); },
+        toggle(c, on) { if (on === undefined ? !this._set.has(c) : on) this._set.add(c); else this._set.delete(c); },
+        contains(c) { return this._set.has(c); }
+      },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+      dispatch(type, event = {}) {
+        const e = { target: this, preventDefault() {}, ...event };
+        for (const fn of listeners[type] || []) fn(e);
+      },
+      setAttribute(k, v) { attrMap[k] = String(v); },
+      getAttribute(k) { return k in attrMap ? attrMap[k] : null; },
+      removeAttribute(k) { delete attrMap[k]; },
+      hasAttribute(k) { return k in attrMap; },
+      replaceChildren(...nodes) { this.children = nodes; },
+      appendChild(node) { this.children.push(node); return node; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      closest(sel) {
+        if (sel === 'button[data-kind]' && this.dataset.kind) return this;
+        return null;
+      },
+      contains() { return false; },
+      focus() {}
+    };
+  }
+
+  function mountLanding({ lang = 'en', search = '', hash = '' } = {}) {
+    const phoneBtn = makeEl('', { tag: 'button', dataset: { kind: 'phone' }, attrs: { 'aria-pressed': 'true' } });
+    const emailBtn = makeEl('', { tag: 'button', dataset: { kind: 'email' }, attrs: { 'aria-pressed': 'false' } });
+    const zhBtn = makeEl('', { tag: 'button', dataset: { lang: 'zh' }, attrs: { 'aria-pressed': String(lang === 'zh') } });
+    const enBtn = makeEl('', { tag: 'button', dataset: { lang: 'en' }, attrs: { 'aria-pressed': String(lang === 'en') } });
+    const openBtn = makeEl('', { tag: 'button', dataset: { openApply: '' } });
+
+    const applyModal = makeEl('apply-modal', { hidden: true });
+    const applyDialog = makeEl('', { tag: 'div' });
+    const applyForm = makeEl('apply-form', { tag: 'form' });
+    const applyFields = makeEl('apply-fields');
+    const applyDone = makeEl('apply-done', { hidden: true });
+    const applyDoneTitle = makeEl('apply-done-title');
+    const applyName = makeEl('apply-name', { tag: 'input' });
+    const applyMethod = makeEl('apply-method');
+    const applyPhoneWrap = makeEl('apply-phone-wrap', { hidden: false });
+    const applyEmailWrap = makeEl('apply-email-wrap', { hidden: true });
+    const applyCcWrap = makeEl('apply-cc-wrap', { hidden: true });
+    const applyCc = makeEl('apply-cc', { tag: 'select' });
+    const applyPhone = makeEl('apply-phone', { tag: 'input', attrs: { inputmode: 'tel' } });
+    const applyEmail = makeEl('apply-email', { tag: 'input', attrs: { inputmode: 'email' } });
+    const applyGoal = makeEl('apply-goal', { tag: 'textarea' });
+    const applyNote = makeEl('apply-note', { tag: 'textarea' });
+    const applyWebsite = makeEl('apply-website', { tag: 'input' });
+    const applyErr = makeEl('apply-err');
+    const applySubmit = makeEl('apply-submit', { tag: 'button' });
+    const topEl = makeEl('top');
+    const heroEl = makeEl('hero');
+    const finaleEl = makeEl('finale');
+    const rigEl = makeEl('rig');
+
+    applyMethod.querySelectorAll = sel => (sel === 'button[data-kind]' ? [phoneBtn, emailBtn] : []);
+    applyModal.querySelector = sel => (sel === '.apply-dialog' ? applyDialog : null);
+    applyForm.reset = () => {
+      for (const field of [applyName, applyPhone, applyEmail, applyGoal, applyNote, applyWebsite]) field.value = '';
+      applyForm.dispatch('reset');
+    };
+
+    const byId = {
+      'apply-modal': applyModal, 'apply-form': applyForm, 'apply-fields': applyFields, 'apply-done': applyDone,
+      'apply-done-title': applyDoneTitle, 'apply-name': applyName, 'apply-method': applyMethod,
+      'apply-phone-wrap': applyPhoneWrap, 'apply-email-wrap': applyEmailWrap, 'apply-cc-wrap': applyCcWrap,
+      'apply-cc': applyCc, 'apply-phone': applyPhone, 'apply-email': applyEmail, 'apply-goal': applyGoal,
+      'apply-note': applyNote, 'apply-website': applyWebsite, 'apply-err': applyErr, 'apply-submit': applySubmit,
+      top: topEl, hero: heroEl, finale: finaleEl, rig: rigEl
+    };
+
+    const root = makeEl('', { attrs: { 'data-lang': lang } });
+    root.lang = lang === 'en' ? 'en' : 'zh-CN';
+    const body = makeEl('body');
+    const docListeners = {};
+    const document = {
+      documentElement: root,
+      body,
+      title: '',
+      activeElement: null,
+      getElementById: id => byId[id] || null,
+      querySelectorAll(sel) {
+        if (sel === 'button[data-lang]') return [zhBtn, enBtn];
+        if (sel === '[data-open-apply]') return [openBtn];
+        return [];
+      },
+      createElement: tag => makeEl('', { tag }),
+      addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+      contains: () => true
+    };
+    const posted = [];
+    const ctx = {
+      document,
+      window: null,
+      location: { search, hash },
+      localStorage: { getItem: () => null, setItem() {} },
+      matchMedia: () => ({ matches: true, addEventListener() {} }),
+      addEventListener() {},
+      URLSearchParams,
+      Option: function Option(text, value) { return { text, value }; },
+      ritualPhone,
+      queueMicrotask,
+      fetch: async (url, init) => {
+        posted.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 201, json: async () => ({ ok: true }) };
+      }
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(JS, ctx);
+    return {
+      applyModal, applyForm, applyFields, applyDone, applyName, applyMethod, applyPhoneWrap, applyEmailWrap,
+      applyCcWrap, applyCc, applyPhone, applyEmail, applyGoal, applyErr, phoneBtn, emailBtn, zhBtn, enBtn, openBtn, posted
+    };
+  }
+
+  // Direct load at /#apply in en opens in Email mode with consistent ARIA, hidden, required & country-code state
+  const enApply = mountLanding({ lang: 'en', hash: '#apply' });
+  assert.equal(enApply.applyModal.hidden, false);
+  assert.equal(enApply.emailBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(enApply.phoneBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(enApply.applyEmailWrap.hidden, false);
+  assert.equal(enApply.applyPhoneWrap.hidden, true);
+  assert.equal(enApply.applyCcWrap.hidden, true);
+  assert.equal(enApply.applyEmail.required, true);
+  assert.equal(enApply.applyPhone.required, false);
+
+  // Direct load at /#apply in zh opens in Phone (+86/CN) mode
+  const zhApply = mountLanding({ lang: 'zh', hash: '#apply' });
+  assert.equal(zhApply.applyModal.hidden, false);
+  assert.equal(zhApply.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(zhApply.emailBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(zhApply.applyPhoneWrap.hidden, false);
+  assert.equal(zhApply.applyCcWrap.hidden, false);
+  assert.equal(zhApply.applyCc.value, 'CN');
+  assert.equal(zhApply.applyEmailWrap.hidden, true);
+  assert.equal(zhApply.applyPhone.required, true);
+  assert.equal(zhApply.applyEmail.required, false);
+
+  // Untouched zh -> en switches to Email; en -> zh switches back to Phone
+  zhApply.enBtn.dispatch('click');
+  assert.equal(zhApply.emailBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(zhApply.applyEmailWrap.hidden, false);
+  assert.equal(zhApply.applyPhoneWrap.hidden, true);
+  assert.equal(zhApply.applyCcWrap.hidden, true);
+  zhApply.zhBtn.dispatch('click');
+  assert.equal(zhApply.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(zhApply.applyPhoneWrap.hidden, false);
+  assert.equal(zhApply.applyCcWrap.hidden, false);
+
+  // Typing then clearing input back to empty still allows untouched language switch
+  zhApply.applyPhone.value = '138';
+  zhApply.applyPhone.dispatch('input');
+  zhApply.enBtn.dispatch('click');
+  assert.equal(zhApply.phoneBtn.getAttribute('aria-pressed'), 'true', 'non-empty phone value preserved across zh -> en');
+  zhApply.applyPhone.value = '';
+  zhApply.applyPhone.dispatch('input');
+  zhApply.zhBtn.dispatch('click');
+  zhApply.enBtn.dispatch('click');
+  assert.equal(zhApply.emailBtn.getAttribute('aria-pressed'), 'true', 'clearing untouched phone allows zh -> en to switch to email');
+
+  // Manual click on Phone in en locks choice across en -> zh -> en until reset
+  zhApply.applyMethod.dispatch('click', { target: zhApply.phoneBtn });
+  assert.equal(zhApply.phoneBtn.getAttribute('aria-pressed'), 'true');
+  zhApply.zhBtn.dispatch('click');
+  zhApply.enBtn.dispatch('click');
+  assert.equal(zhApply.phoneBtn.getAttribute('aria-pressed'), 'true', 'manual click preserves phone across language toggles');
+
+  // Programmatic form.reset() restores en default (Email)
+  zhApply.applyForm.reset();
+  await new Promise(r => queueMicrotask(r));
+  assert.equal(zhApply.emailBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(zhApply.applyEmailWrap.hidden, false);
+  assert.equal(zhApply.applyPhoneWrap.hidden, true);
+  assert.equal(zhApply.applyCcWrap.hidden, true);
+
+  // Scenario A (Codex P1): typing a national phone in zh without touching country <select> preserves CN (+86) across zh -> en and submits +86...
+  const draftCountry = mountLanding({ lang: 'zh', search: '?apply=1' });
+  assert.equal(draftCountry.applyCc.value, 'CN');
+  draftCountry.applyName.value = 'Chen';
+  draftCountry.applyPhone.value = '13802228000';
+  draftCountry.applyPhone.dispatch('input');
+  draftCountry.applyGoal.value = 'Lean out';
+  draftCountry.enBtn.dispatch('click');
+  assert.equal(draftCountry.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(draftCountry.applyCc.value, 'CN', 'non-empty zh phone draft keeps CN (+86) after switching to en');
+  await draftCountry.applyForm.dispatch('submit');
+  await new Promise(r => setImmediate(r));
+  assert.equal(draftCountry.posted.length, 1);
+  assert.equal(draftCountry.posted[0].body.contactKind, 'phone');
+  assert.equal(draftCountry.posted[0].body.contactValue, '+8613802228000');
+
+  // Scenario B (Codex P2): typing "+1" in zh infers US, deleting it immediately restores CN (+86) and stays CN after zh -> en -> zh
+  const inferredClear = mountLanding({ lang: 'zh', hash: '#apply' });
+  assert.equal(inferredClear.applyCc.value, 'CN');
+  inferredClear.applyPhone.value = '+1';
+  inferredClear.applyPhone.dispatch('input');
+  assert.equal(inferredClear.applyCc.value, 'US');
+  inferredClear.applyPhone.value = '';
+  inferredClear.applyPhone.dispatch('input');
+  assert.equal(inferredClear.applyCc.value, 'CN', 'clearing inferred +1 immediately resets country to CN (+86)');
+  inferredClear.enBtn.dispatch('click');
+  assert.equal(inferredClear.emailBtn.getAttribute('aria-pressed'), 'true');
+  inferredClear.zhBtn.dispatch('click');
+  assert.equal(inferredClear.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(inferredClear.applyCc.value, 'CN', 'zh -> en -> zh after clearing +1 returns to phone with CN (+86)');
+
+  // Scenario C: manually changing country <select> (US in zh) persists across clear and language switches until form.reset()
+  const manualCc = mountLanding({ lang: 'zh', hash: '#apply' });
+  assert.equal(manualCc.applyCc.value, 'CN');
+  manualCc.applyCc.value = 'US';
+  manualCc.applyCc.dispatch('change');
+  manualCc.applyPhone.value = '4155550199';
+  manualCc.applyPhone.dispatch('input');
+  manualCc.applyPhone.value = '';
+  manualCc.applyPhone.dispatch('input');
+  assert.equal(manualCc.applyCc.value, 'US', 'manual country choice stays US after clearing phone input');
+  manualCc.enBtn.dispatch('click');
+  manualCc.zhBtn.dispatch('click');
+  assert.equal(manualCc.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(manualCc.applyCc.value, 'US', 'manual country choice stays US across zh -> en -> zh');
+  manualCc.applyForm.reset();
+  await new Promise(r => queueMicrotask(r));
+  assert.equal(manualCc.applyCc.value, 'CN', 'form.reset() clears manual country choice back to zh CN (+86)');
+});
+
 test('the display font subset covers every Chinese character in serif headings on the page', () => {
   const chars = new Set([...read('public/landing/fonts/serif-display.chars.txt')]);
   const { zh } = loadI18N();

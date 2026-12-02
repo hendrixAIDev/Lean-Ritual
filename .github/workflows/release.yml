@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -30,10 +30,15 @@ jobs:
       - name: Install FFmpeg for demo-video cover tests
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffmpeg -version >/dev/null
-          ffprobe -version >/dev/null
+          if ! REQUIRE_FFMPEG=1 node --test tests/demo-video-cover.test.js; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+            echo "/usr/bin" >> "$GITHUB_PATH"
+            export PATH="/usr/bin:$PATH"
+            test "$(command -v ffmpeg)" = "/usr/bin/ffmpeg"
+            test "$(command -v ffprobe)" = "/usr/bin/ffprobe"
+            REQUIRE_FFMPEG=1 node --test tests/demo-video-cover.test.js
+          fi
       - run: npm test
         env:
           REQUIRE_FFMPEG: '1'
