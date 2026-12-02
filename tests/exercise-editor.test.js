@@ -1506,6 +1506,129 @@ test('headless Chromium E2E (390×844): custom searchable exercise dropdown work
   assert.equal(midComp.clearedRef, true);
   assert.equal(midComp.editorClosed, true);
 
+  // 15. Codex Round 3 P2 regression: cramped popup suppresses aria-expanded, AT listbox, aria-activedescendant, and keyboard selection (390×844 -> 390×275 -> 390×150 and simulated 140px visualViewport)
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('button[data-act="ed-reset"]').click();
+  await page.waitForFunction(() => document.querySelector('#ex-h-3')?.textContent === '侧平举');
+  await exCard3.locator('button[data-act="ed-open"]').click();
+  await page.locator('#ed-name').waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    window.scrollBy(0, combo.getBoundingClientRect().top - 90);
+  });
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#ed-name').inputValue(), '侧平举');
+
+  await page.setViewportSize({ width: 390, height: 275 });
+  await page.waitForTimeout(80);
+  await page.setViewportSize({ width: 390, height: 150 });
+  await page.waitForTimeout(80);
+
+  const crampedState = await page.evaluate(() => {
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    return {
+      expanded: inp.getAttribute('aria-expanded'),
+      activeDesc: inp.getAttribute('aria-activedescendant'),
+      listCramped: list.classList.contains('is-cramped'),
+      listAriaHidden: list.getAttribute('aria-hidden'),
+      listDisplay: getComputedStyle(list).display,
+      ddActive: S.ed?.ddActive
+    };
+  });
+  assert.equal(crampedState.expanded, 'false', `cramped input must report aria-expanded="false": ${JSON.stringify(crampedState)}`);
+  assert.equal(crampedState.activeDesc, null);
+  assert.equal(crampedState.listCramped, true);
+  assert.equal(crampedState.listAriaHidden, 'true');
+  assert.equal(crampedState.listDisplay, 'none');
+  assert.equal(crampedState.ddActive, -1);
+
+  // Two real ArrowDown presses + Enter while cramped must NOT select invisible option
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), null);
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '侧平举', 'Enter while cramped must not pick invisible option');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), null);
+
+  // Resize back to 390×844 while open -> recovers aria-expanded="true" and ArrowDown×2 + Enter selects 弹力带侧平举
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(80);
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-expanded'), 'true');
+  assert.equal(await listbox.isVisible(), true);
+  await page.locator('#ed-name').press('ArrowDown');
+  await page.locator('#ed-name').press('ArrowDown');
+  assert.equal(await page.locator('#ed-name').getAttribute('aria-activedescendant'), 'ed-opt-1');
+  await page.locator('#ed-name').press('Enter');
+  assert.equal(await page.locator('#ed-name').inputValue(), '弹力带侧平举');
+  assert.equal(await listbox.isVisible(), false);
+
+  // Simulated reduced visualViewport (140px tall cramped before scroll, plus 90px tall permanently cramped)
+  await page.locator('#ed-name').click();
+  await listbox.waitFor({ state: 'visible' });
+  const simVV = await page.evaluate(() => {
+    const combo = document.getElementById('ed-combo');
+    const inp = document.getElementById('ed-name');
+    const list = document.getElementById('ed-listbox');
+    const origVV = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    let simHeight = 140;
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      get: () => ({ offsetTop: 0, height: simHeight, width: 390, addEventListener() {}, removeEventListener() {} })
+    });
+    try {
+      // (a) 140px-tall visualViewport with #ed-combo centered at y=48..94 -> both sides < 48px -> cramped; Enter does not select
+      window.scrollBy(0, combo.getBoundingClientRect().top - 48);
+      positionExComboList({ allowScroll: false });
+      const beforeVal = inp.value;
+      const crampedAt140 = list.classList.contains('is-cramped');
+      const expandedAt140 = inp.getAttribute('aria-expanded');
+      const hiddenAt140 = list.getAttribute('aria-hidden');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const valAfterEnterCramped140 = inp.value;
+
+      // (b) 90px-tall visualViewport (even scrolling to y=10 leaves < 48px) -> ArrowDown×2 + Enter keeps cramped & selects nothing
+      simHeight = 90;
+      positionExComboList({ allowScroll: true });
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const activeAt90 = inp.getAttribute('aria-activedescendant');
+      const expandedAt90 = inp.getAttribute('aria-expanded');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const valAfter90 = inp.value;
+
+      // (c) Back to 140px-tall visualViewport at y=48..94 -> ArrowDown repositions (scrolls to y=10) to reveal list, then moves active row
+      simHeight = 140;
+      window.scrollBy(0, combo.getBoundingClientRect().top - 48);
+      positionExComboList({ allowScroll: false });
+      const crampedBeforeReveal = list.classList.contains('is-cramped');
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const expandedAfterReveal = inp.getAttribute('aria-expanded');
+      const activeAfterReveal = inp.getAttribute('aria-activedescendant');
+      return {
+        beforeVal, crampedAt140, expandedAt140, hiddenAt140, valAfterEnterCramped140,
+        activeAt90, expandedAt90, valAfter90,
+        crampedBeforeReveal, expandedAfterReveal, activeAfterReveal
+      };
+    } finally {
+      if (origVV) Object.defineProperty(window, 'visualViewport', origVV);
+      else delete window.visualViewport;
+    }
+  });
+  assert.equal(simVV.crampedAt140, true);
+  assert.equal(simVV.expandedAt140, 'false');
+  assert.equal(simVV.hiddenAt140, 'true');
+  assert.equal(simVV.valAfterEnterCramped140, simVV.beforeVal);
+  assert.equal(simVV.expandedAt90, 'false');
+  assert.equal(simVV.activeAt90, null);
+  assert.equal(simVV.valAfter90, simVV.beforeVal);
+  assert.equal(simVV.crampedBeforeReveal, true);
+  assert.equal(simVV.expandedAfterReveal, 'true');
+  assert.equal(simVV.activeAfterReveal, 'ed-opt-0');
+
   assert.deepEqual(pageErrors, [], `unexpected page errors: ${JSON.stringify(pageErrors)}`);
 });
 
