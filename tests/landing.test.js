@@ -462,6 +462,55 @@ test('invite-request modal defaults to email in en and phone in zh, and honors u
   assert.equal(zhApply.applyEmailWrap.hidden, false);
   assert.equal(zhApply.applyPhoneWrap.hidden, true);
   assert.equal(zhApply.applyCcWrap.hidden, true);
+
+  // Scenario A (Codex P1): typing a national phone in zh without touching country <select> preserves CN (+86) across zh -> en and submits +86...
+  const draftCountry = mountLanding({ lang: 'zh', search: '?apply=1' });
+  assert.equal(draftCountry.applyCc.value, 'CN');
+  draftCountry.applyName.value = 'Chen';
+  draftCountry.applyPhone.value = '13802228000';
+  draftCountry.applyPhone.dispatch('input');
+  draftCountry.applyGoal.value = 'Lean out';
+  draftCountry.enBtn.dispatch('click');
+  assert.equal(draftCountry.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(draftCountry.applyCc.value, 'CN', 'non-empty zh phone draft keeps CN (+86) after switching to en');
+  await draftCountry.applyForm.dispatch('submit');
+  await new Promise(r => setImmediate(r));
+  assert.equal(draftCountry.posted.length, 1);
+  assert.equal(draftCountry.posted[0].body.contactKind, 'phone');
+  assert.equal(draftCountry.posted[0].body.contactValue, '+8613802228000');
+
+  // Scenario B (Codex P2): typing "+1" in zh infers US, deleting it immediately restores CN (+86) and stays CN after zh -> en -> zh
+  const inferredClear = mountLanding({ lang: 'zh', hash: '#apply' });
+  assert.equal(inferredClear.applyCc.value, 'CN');
+  inferredClear.applyPhone.value = '+1';
+  inferredClear.applyPhone.dispatch('input');
+  assert.equal(inferredClear.applyCc.value, 'US');
+  inferredClear.applyPhone.value = '';
+  inferredClear.applyPhone.dispatch('input');
+  assert.equal(inferredClear.applyCc.value, 'CN', 'clearing inferred +1 immediately resets country to CN (+86)');
+  inferredClear.enBtn.dispatch('click');
+  assert.equal(inferredClear.emailBtn.getAttribute('aria-pressed'), 'true');
+  inferredClear.zhBtn.dispatch('click');
+  assert.equal(inferredClear.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(inferredClear.applyCc.value, 'CN', 'zh -> en -> zh after clearing +1 returns to phone with CN (+86)');
+
+  // Scenario C: manually changing country <select> (US in zh) persists across clear and language switches until form.reset()
+  const manualCc = mountLanding({ lang: 'zh', hash: '#apply' });
+  assert.equal(manualCc.applyCc.value, 'CN');
+  manualCc.applyCc.value = 'US';
+  manualCc.applyCc.dispatch('change');
+  manualCc.applyPhone.value = '4155550199';
+  manualCc.applyPhone.dispatch('input');
+  manualCc.applyPhone.value = '';
+  manualCc.applyPhone.dispatch('input');
+  assert.equal(manualCc.applyCc.value, 'US', 'manual country choice stays US after clearing phone input');
+  manualCc.enBtn.dispatch('click');
+  manualCc.zhBtn.dispatch('click');
+  assert.equal(manualCc.phoneBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(manualCc.applyCc.value, 'US', 'manual country choice stays US across zh -> en -> zh');
+  manualCc.applyForm.reset();
+  await new Promise(r => queueMicrotask(r));
+  assert.equal(manualCc.applyCc.value, 'CN', 'form.reset() clears manual country choice back to zh CN (+86)');
 });
 
 test('the display font subset covers every Chinese character in serif headings on the page', () => {

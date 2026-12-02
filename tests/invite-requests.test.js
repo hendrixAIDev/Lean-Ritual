@@ -921,6 +921,61 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
 
     assert.deepEqual([zhToggle.log.errors, zhToggle.log.csp, zhToggle.log.external], [[], [], []]);
     await zhToggle.context.close();
+
+    // 3e. Codex regression scenarios A, B, and C for phone country state across language switches
+    // Scenario A (P1): zh /?lang=zh&apply=1 -> type 13802228000 (without touching country <select>) -> close -> EN -> reopen -> submit => +8613802228000
+    const draftCountry = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
+    await draftCountry.page.goto(base + "/?lang=zh&apply=1");
+    await draftCountry.page.locator("#apply-modal").waitFor({ state: "visible" });
+    await assertContactMode(draftCountry.page, "phone", "scenario A: zh ?apply=1 defaults to phone");
+    assert.equal(await draftCountry.page.locator("#apply-cc").inputValue(), "CN");
+    await draftCountry.page.fill("#apply-name", "Wei");
+    await draftCountry.page.fill("#apply-phone", "13802228000");
+    await draftCountry.page.fill("#apply-goal", "Cut fat steadily");
+    await draftCountry.page.keyboard.press("Escape");
+    await draftCountry.page.locator("#apply-modal").waitFor({ state: "hidden" });
+    await draftCountry.page.getByRole("button", { name: "EN" }).click();
+    await draftCountry.page.locator('.hero [data-open-apply]').click();
+    await draftCountry.page.locator("#apply-modal").waitFor({ state: "visible" });
+    await assertContactMode(draftCountry.page, "phone", "scenario A: phone mode kept after zh -> en with draft");
+    assert.equal(await draftCountry.page.locator("#apply-cc").inputValue(), "CN", "scenario A: country stays CN (+86) after zh -> en");
+    await draftCountry.page.click("#apply-submit");
+    await draftCountry.page.locator("#apply-done").waitFor({ state: "visible" });
+    assert.deepEqual([draftCountry.log.errors, draftCountry.log.csp, draftCountry.log.external], [[], [], []]);
+    await draftCountry.context.close();
+
+    // Scenario B (P2): fresh zh modal -> type "+1" (inferred US) -> clear to empty => immediately resets to CN (+86), and zh -> en -> zh stays Phone + CN
+    const clearInferred = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
+    await clearInferred.page.goto(base + "/?lang=zh#apply");
+    await clearInferred.page.locator("#apply-modal").waitFor({ state: "visible" });
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN");
+    await clearInferred.page.fill("#apply-phone", "+1");
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario B: +1 infers US");
+    await clearInferred.page.fill("#apply-phone", "");
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario B: clearing +1 immediately resets to CN (+86)");
+    await clearInferred.page.keyboard.press("Escape");
+    await clearInferred.page.getByRole("button", { name: "EN" }).click();
+    await clearInferred.page.getByRole("button", { name: "中" }).click();
+    await clearInferred.page.locator('.hero [data-open-apply]').click();
+    await clearInferred.page.locator("#apply-modal").waitFor({ state: "visible" });
+    await assertContactMode(clearInferred.page, "phone", "scenario B: zh -> en -> zh after clearing +1 returns to phone");
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario B: country stays CN (+86) after zh -> en -> zh");
+
+    // Scenario C: manually selecting US (+1) in zh preserves US across input clear and language switches until form.reset()
+    await clearInferred.page.selectOption("#apply-cc", "US");
+    await clearInferred.page.fill("#apply-phone", "4155550199");
+    await clearInferred.page.fill("#apply-phone", "");
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario C: manual US choice preserved after clearing input");
+    await clearInferred.page.keyboard.press("Escape");
+    await clearInferred.page.getByRole("button", { name: "EN" }).click();
+    await clearInferred.page.getByRole("button", { name: "中" }).click();
+    await clearInferred.page.locator('.hero [data-open-apply]').click();
+    await assertContactMode(clearInferred.page, "phone", "scenario C: manual country select locks phone mode across zh -> en -> zh");
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario C: manual US choice preserved across zh -> en -> zh");
+    await clearInferred.page.evaluate(() => document.getElementById("apply-form").reset());
+    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario C: form.reset() restores zh CN (+86) default");
+    assert.deepEqual([clearInferred.log.errors, clearInferred.log.csp, clearInferred.log.external], [[], [], []]);
+    await clearInferred.context.close();
   }
 
   const db = new DatabaseSync(path.join(dataDir, "bojin.db"), { readOnly: true });
@@ -930,7 +985,8 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     { name: "林小满", contact_kind: "phone", contact_value: "+8613800138888", lang: "zh", status: "pending" },
     { name: "Taylor", contact_kind: "email", contact_value: "taylor@example.com", lang: "en", status: "pending" },
     { name: "Jordan", contact_kind: "phone", contact_value: "+14155552671", lang: "en", status: "pending" },
-    { name: "Morgan", contact_kind: "email", contact_value: "morgan@example.com", lang: "en", status: "pending" }
+    { name: "Morgan", contact_kind: "email", contact_value: "morgan@example.com", lang: "en", status: "pending" },
+    { name: "Wei", contact_kind: "phone", contact_value: "+8613802228000", lang: "en", status: "pending" }
   ]);
 });
 

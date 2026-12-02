@@ -182,7 +182,9 @@
   let contactKind = defaultContactModeForLang(lang);
   let contactModeTouched = false;
   let resettingApplyForm = false;
-  let ccChoice = null;
+  let countryManuallySelected = false;
+  let manualCountry = null;
+  let phoneDraftCountry = null;
   let applyErrKey = null;
   let applySubmitting = false;
   let applySubmitted = false;
@@ -191,6 +193,15 @@
   function applyPhonePlaceholder() {
     const d = I18N[lang];
     return PC && applyCc ? (PC.example(applyCc.value) || d["apply.phoneNationalPh"]) : d["apply.phoneFallbackPh"];
+  }
+
+  function effectiveApplyCountry(code) {
+    if (!PC) return null;
+    if (countryManuallySelected && manualCountry) return manualCountry;
+    if (applyPhone && applyPhone.value.trim()) {
+      return phoneDraftCountry || (applyCc && applyCc.value) || PC.defaultFor(code);
+    }
+    return PC.defaultFor(code);
   }
 
   function renderApplyCountryCodes() {
@@ -203,11 +214,12 @@
       for (const o of items) g.appendChild(new Option(o.label, o.iso));
       return g;
     };
+    const nextCountry = effectiveApplyCountry(lang);
     applyCc.replaceChildren(
       makeGroup(d["apply.ccCommon"], groups.common),
       makeGroup(d["apply.ccAll"], groups.rest)
     );
-    applyCc.value = ccChoice || PC.defaultFor(lang);
+    applyCc.value = nextCountry;
     applyCcWrap.hidden = contactKind !== "phone";
     if (applyPhone) {
       applyPhone.autocomplete = "tel-national";
@@ -250,7 +262,9 @@
   function resetApplyContactState() {
     contactModeTouched = false;
     contactKind = defaultContactModeForLang(lang);
-    ccChoice = null;
+    countryManuallySelected = false;
+    manualCountry = null;
+    phoneDraftCountry = null;
     renderApplyCountryCodes();
     syncContactKind();
   }
@@ -325,22 +339,35 @@
     }
     if (PC && applyCc) {
       applyCc.addEventListener("change", () => {
-        ccChoice = applyCc.value;
+        countryManuallySelected = true;
+        manualCountry = applyCc.value;
+        phoneDraftCountry = null;
         contactModeTouched = true;
         if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
       });
     }
     if (applyPhone) {
       applyPhone.addEventListener("input", () => {
-        if (PC && applyCc) {
-          const parts = PC.split(applyPhone.value, applyCc.value);
-          if (parts && parts.iso !== applyCc.value) {
-            ccChoice = parts.iso;
+        if (!PC || !applyCc || countryManuallySelected) return;
+        const raw = applyPhone.value.trim();
+        if (!raw) {
+          phoneDraftCountry = null;
+          const fallbackIso = PC.defaultFor(lang);
+          if (applyCc.value !== fallbackIso) {
+            applyCc.value = fallbackIso;
+            applyPhone.placeholder = applyPhonePlaceholder();
+          }
+          return;
+        }
+        const parts = PC.split(applyPhone.value, applyCc.value);
+        if (parts) {
+          phoneDraftCountry = parts.iso;
+          if (parts.iso !== applyCc.value) {
             applyCc.value = parts.iso;
             applyPhone.placeholder = applyPhonePlaceholder();
-          } else if (parts) {
-            ccChoice = parts.iso;
           }
+        } else if (!phoneDraftCountry) {
+          phoneDraftCountry = applyCc.value || PC.defaultFor(lang);
         }
       });
     }
@@ -349,7 +376,7 @@
       setApplyError(null);
       resetApplyContactState();
       queueMicrotask(() => {
-        if (!ccChoice && PC && applyCc) {
+        if (!countryManuallySelected && !phoneDraftCountry && PC && applyCc) {
           applyCc.value = PC.defaultFor(lang);
           if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
         }
@@ -479,6 +506,14 @@
   }
 
   function apply(next) {
+    const prevLang = lang;
+    if (PC && !countryManuallySelected) {
+      if (applyPhone && applyPhone.value.trim()) {
+        if (!phoneDraftCountry) phoneDraftCountry = (applyCc && applyCc.value) || PC.defaultFor(prevLang);
+      } else {
+        phoneDraftCountry = null;
+      }
+    }
     lang = next;
     const d = I18N[next];
     root.lang = next === "zh" ? "zh-CN" : "en";

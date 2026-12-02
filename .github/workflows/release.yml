@@ -30,29 +30,15 @@ jobs:
       - name: Install FFmpeg for demo-video cover tests
         run: |
           set -euo pipefail
-          has_usable_ffmpeg() {
-            command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1 || return 1
-            local tmp_mp4 rc=0
-            tmp_mp4=$(mktemp "${RUNNER_TEMP:-/tmp}/ffmpeg-check.XXXXXX")
-            ffmpeg -v error -y \
-              -f lavfi -i color=c=#0C7560:s=16x16:r=1:d=0.1 \
-              -f lavfi -i color=c=#DC2626:s=16x16:r=1:d=0.1 \
-              -f lavfi -i sine=frequency=440:sample_rate=48000:duration=0.2 \
-              -filter_complex '[0:v][1:v]concat=n=2:v=1:a=0[v]' \
-              -map '[v]' -map 2:a:0 \
-              -c:v libx264 -pix_fmt yuv420p -preset ultrafast \
-              -c:a aac -f mp4 -movflags +faststart "$tmp_mp4" \
-              && ffmpeg -v error -i "$tmp_mp4" -frames:v 1 -c:v mjpeg -f image2pipe - >/dev/null \
-              && ffprobe -v error -print_format json -show_streams "$tmp_mp4" >/dev/null \
-              || rc=$?
-            rm -f "$tmp_mp4"
-            return "$rc"
-          }
-          if ! has_usable_ffmpeg; then
+          if ! REQUIRE_FFMPEG=1 node --test tests/demo-video-cover.test.js; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
+            echo "/usr/bin" >> "$GITHUB_PATH"
+            export PATH="/usr/bin:$PATH"
+            test "$(command -v ffmpeg)" = "/usr/bin/ffmpeg"
+            test "$(command -v ffprobe)" = "/usr/bin/ffprobe"
+            REQUIRE_FFMPEG=1 node --test tests/demo-video-cover.test.js
           fi
-          has_usable_ffmpeg
       - run: npm test
         env:
           REQUIRE_FFMPEG: '1'
