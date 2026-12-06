@@ -278,6 +278,28 @@ details.how[open] > *:not(summary){margin-top:6px}
 .ex-combo-opt.is-custom:hover,.ex-combo-opt.is-custom.is-active{color:var(--ink)}
 .hero{padding-block:8px 4px;display:flex;flex-direction:column;gap:6px}
 .hero .big{font-size:40px;color:var(--accent)}
+.sess-bar{display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--sunk);border-radius:8px;min-width:0}
+.sess-pills{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.sess-pills .chip{max-width:100%;white-space:normal;text-align:left;line-height:1.25}
+.sess-confirm{background:var(--surface);border:1.5px solid var(--warn);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.ex-empty{background:var(--sunk);border:1px dashed var(--line);border-radius:8px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.addex-bar{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.srp-card{border-color:var(--accent);background:var(--surface)}
+.seg-modes{display:grid;grid-template-columns:1fr;gap:8px}
+.seg-opt{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;min-height:44px}
+.seg-opt.on{border-color:var(--accent);background:var(--accent-soft)}
+.seg-opt b{font-size:14px;line-height:1.35}
+.seg-opt span{font-size:12px;color:var(--muted);line-height:1.35}
+.rt-list{display:flex;flex-direction:column;gap:10px}
+.rt-item{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface);min-width:0}
+.rt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rt-ex-list{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.rt-ex-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--line);flex-wrap:wrap;min-width:0}
+.rt-ex-row:first-child{border-top:none;padding-top:0}
+.rt-ex-meta{min-width:0;display:flex;flex-direction:column;gap:2px}
+.rt-ex-inputs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;width:100%}
+.ed-danger-box{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.qs-rt-link{display:inline-flex;align-items:center;min-height:44px;text-align:left;line-height:1.35}
 @media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
@@ -1303,7 +1325,99 @@ const I18N = {
     "ufb.errBadType":"截图格式不支持，请换 JPG、PNG 或 WebP 图片",
     "ufb.errTooLarge":"截图不能超过 15 MB",
     "ufb.errRateLimited":"今天提交的意见反馈已达上限，请明天再试",
-    "ufb.errFail":"提交失败，请稍后再试"
+    "ufb.errFail":"提交失败，请稍后再试",
+    "sched.fixed":"固定周几",
+    "sched.flexible":"时间不固定（弹性轮换）",
+    "sched.flexShort":"弹性排期 · 每周约 {n} 次",
+    "sched.daysPerWeek":"每周大概练几次",
+    "sched.timesPerWeek":"每周 {n} 次",
+    "sched.flexToggle":"去健身房时间不固定（按顺序轮换，不绑死周几）",
+    "sched.flexToggleHint":"不按周一三五固定排休，哪天到馆就接上一次继续下一练；想休息时点「今天休息」即可。",
+    "setup.planModeLabel":"选择训练排课方式",
+    "setup.modeProgramTitle":"按《薄肌纲领》帮我排（适合新手）",
+    "setup.modeProgramDesc":"经典的推 / 拉 / 腿+肩三分化，自动匹配新手与伤病替换动作。",
+    "setup.modeCustomTitle":"我有常练计划（AI 导入或自选）",
+    "setup.modeCustomDesc":"粘贴你的备忘录让 AI 一句话整理成模板，或留空直接进主页边练边加。",
+    "setup.buildCustomEmpty":"完成建档（进主页边练边加）",
+    "setup.customHint":"可直接粘贴手机备忘录，也可以留空——进主页后点「+ 添加动作」边练边存成常练模板。",
+    "rt.importLabel":"粘贴或用一句话描述你的常练分化与动作",
+    "rt.importPh":"例如：推日 卧推4组8次、哑铃推举3组10次、侧平举4组15次；拉日 高位下拉4组10次、划船3组10次…",
+    "rt.importBtn":"AI 帮我整理成模板",
+    "rt.importBusy":"AI 正在整理你的课表…",
+    "rt.importNoAi":"当前服务器未开启 AI，你可以点下方「+ 手动新建模板」或直接进主页边练边加。",
+    "rt.importPreviewTitle":"预览与调整（保存前可改名或删改动作）",
+    "rt.addManualBtn":"+ 手动新建模板",
+    "rt.routineNameLbl":"课表名称",
+    "rt.routineNamePh":"例如：推日 / 胸+三头",
+    "rt.removeRoutine":"删除课表",
+    "rt.removeRoutineConfirm":"确认删除？",
+    "rt.addExToRoutine":"+ 往这个课表加动作",
+    "rt.exNameShort":"动作名",
+    "rt.removeExShort":"移除",
+    "rt.moveUp":"上移",
+    "rt.moveDown":"下移",
+    "rt.rename":"改名",
+    "rt.saveName":"保存名称",
+    "rt.defaultName":"我的常练 {n}",
+    "rt.customSuffix":"（常练版）",
+    "rt.importReady":"已整理出 {n} 个常练模板，请确认后保存",
+    "rt.saveImportedBtn":"保存并启用这些模板",
+    "rt.appendImportedBtn":"追加到我的常练模板",
+    "rt.replaceImportedBtn":"替换现有常练模板",
+    "rt.maxLimit":"最多保存 {max} 个常练模板",
+    "rt.exCount":"{n} 个动作",
+    "rt.errEmptyText":"请先输入或粘贴你的常练计划",
+    "rt.errTooLong":"训练计划描述最多 2000 字，请精简后再试",
+    "rt.errNameEmpty":"请输入课表名称",
+    "rt.errNoEx":"每个课表至少保留 1 个有效动作",
+    "today.switcherLabel":"今天练哪一套？",
+    "today.switcherFlexHint":"弹性排期：按顺序接下一练，也可以一键换练别的模板或点「今天休息」。",
+    "today.nextBadge":"接下一练：{name} ★",
+    "today.customPill":"+ 自选空课表",
+    "today.restPill":"今天休息",
+    "today.switchConfirmMsg":"当前课表已填写未保存的数据，确认切换到「{target}」吗？（切回原课表时草稿仍会保留）",
+    "today.switchConfirmOk":"确认切换",
+    "today.switchConfirmStay":"继续当前训练",
+    "today.emptyCustomMsg":"点下方「+ 添加动作」选你今天想练的动作",
+    "today.addExBtn":"+ 添加动作",
+    "today.addExTitle":"添加动作到今天",
+    "today.addExSubmit":"确认添加",
+    "today.addScopeOnce":"只加今天",
+    "today.addScopeAlways":"长期加入「{name}」",
+    "today.weekFlexHint":"弹性排期模式不绑定固定周几，到馆按顺序轮换；点击任意日期可提前安排或查看记录。",
+    "today.weekFlexNext":"弹性轮换 · 下一练：{name}",
+    "ed.removeBtn":"移除这个动作",
+    "ed.removeScopeOnce":"只今天不练",
+    "ed.removeScopeAlways":"长期从「{name}」移除",
+    "ed.removeConfirmHint":"请选择移除范围（其他动作已填的组数和重量不受影响）：",
+    "ed.scopeAlwaysRoutine":"以后每次「{name}」都用这个",
+    "srp.title":"要把今天这 {n} 个动作存为常练模板吗？下次到馆可一键调出",
+    "srp.nameLbl":"给这套常练模板起个名字",
+    "srp.saveBtn":"存为常练模板",
+    "srp.dismissBtn":"暂不",
+    "srp.toastSaved":"已存为常练模板「{name}」，下次到馆可一键调出",
+    "me.routinesTitle":"排期模式与常练模板",
+    "me.scheduleModeLbl":"训练排期模式",
+    "me.planSourceLbl":"当前默认使用的课表",
+    "me.sourceCustom":"我的常练模板",
+    "me.sourceProgram":"《薄肌纲领》默认课表",
+    "me.routinesEmpty":"还没有保存常练模板。可以在下方用 AI 一句话导入，或在「今天」练完后一键存为常练模板。",
+    "me.openImportBtn":"AI 一句话导入常练模板",
+    "me.closeImportBtn":"收起导入",
+    "me.toastScheduleSaved":"排期模式已更新",
+    "me.toastSourceSaved":"默认课表已切换",
+    "me.toastRoutineSaved":"常练模板已保存",
+    "me.toastRoutineDeleted":"常练模板已删除",
+    "toast.exRemoved":"已移除这个动作",
+    "toast.exRemovedAlways":"已从「{name}」长期移除",
+    "toast.exAddedAlways":"已加入「{name}」：{ex}",
+    "qs.customLink":"已有常练习惯或去馆时间不固定？点此导入常练计划 / 开启弹性排期 →",
+    "qs.step4ProgramSub":"可随时在顶部一键切换今日课表或点「今天休息」；每个动作都能点「换动作 / 调整」或「移除」，底部还能点「+ 添加动作」，练完可一键存为常练模板。",
+    "qs.step4CustomReadyTitle":"第 4 步：开练你的常练模板「{name}」",
+    "qs.step4CustomReadySub":"你的常练模板已就绪！顶部一键选今天要练的模板，记下重量和次数，下次开练会自动记住上次数据。",
+    "qs.step4CustomEmptyTitle":"第 4 步：添加今天想练的动作",
+    "qs.step4CustomEmptySub":"点训练卡里的「+ 添加动作」挑今天练的动作，练完保存即可一键「存为常练模板」，以后到馆一键调出！",
+    "qs.tipCustom":"自由排课：支持时间不固定弹性轮换、训练中自由增删动作并一键存为常练模板，以及在「我的」里用 AI 一句话导入你现有的常练计划。"
   },
   en: {
     "app.title":"Lean Ritual",
@@ -1836,7 +1950,99 @@ const I18N = {
     "ufb.errBadType":"Unsupported image format. Please use JPG, PNG, or WebP.",
     "ufb.errTooLarge":"Screenshot must be 15 MB or smaller.",
     "ufb.errRateLimited":"Daily feedback limit reached. Please try again tomorrow.",
-    "ufb.errFail":"Couldn't send feedback. Please try again."
+    "ufb.errFail":"Couldn't send feedback. Please try again.",
+    "sched.fixed":"Fixed weekdays",
+    "sched.flexible":"Flexible rolling schedule",
+    "sched.flexShort":"Flexible · ~{n} sessions/wk",
+    "sched.daysPerWeek":"Roughly how many sessions per week",
+    "sched.timesPerWeek":"{n} / wk",
+    "sched.flexToggle":"Flexible days — rotate in order instead of fixed weekdays",
+    "sched.flexToggleHint":"No fixed weekday lock-in: whenever you hit the gym, pick up the next session in order, or tap Rest today anytime.",
+    "setup.planModeLabel":"Choose how to build your workouts",
+    "setup.modeProgramTitle":"Auto-build program (for beginners)",
+    "setup.modeProgramDesc":"Classic Push / Pull / Legs + Shoulders split with automatic beginner and injury swaps.",
+    "setup.modeCustomTitle":"I have my own routine (AI import or custom)",
+    "setup.modeCustomDesc":"Paste from Notes to organize with AI in seconds, or leave blank and add exercises as you train.",
+    "setup.buildCustomEmpty":"Finish setup — add exercises as I train",
+    "setup.customHint":"Paste your routine notes below, or leave it blank to pick exercises via \"+ Add exercise\" on Today and save as a reusable routine.",
+    "rt.importLabel":"Paste from Notes or describe your split & exercises in plain words",
+    "rt.importPh":"e.g. Push: Bench Press 4 sets x 8 reps, DB OHP 3x10, Lateral Raise 4x15; Pull: Lat Pulldown 4x10, Cable Row 3x10…",
+    "rt.importBtn":"Organize with AI",
+    "rt.importBusy":"Organizing your routines with AI…",
+    "rt.importNoAi":"AI is not enabled on this server. Tap \"+ Add routine manually\" below or build as you train on Today.",
+    "rt.importPreviewTitle":"Preview & edit before saving",
+    "rt.addManualBtn":"+ Add routine manually",
+    "rt.routineNameLbl":"Routine name",
+    "rt.routineNamePh":"e.g. Push / Upper Body",
+    "rt.removeRoutine":"Delete routine",
+    "rt.removeRoutineConfirm":"Confirm delete?",
+    "rt.addExToRoutine":"+ Add exercise",
+    "rt.exNameShort":"Exercise name",
+    "rt.removeExShort":"Remove",
+    "rt.moveUp":"Move up",
+    "rt.moveDown":"Move down",
+    "rt.rename":"Rename",
+    "rt.saveName":"Save name",
+    "rt.defaultName":"My Routine {n}",
+    "rt.customSuffix":" (Custom)",
+    "rt.importReady":"Organized {n} routines — review and edit below",
+    "rt.saveImportedBtn":"Save & use these routines",
+    "rt.appendImportedBtn":"Add to my routines",
+    "rt.replaceImportedBtn":"Replace existing routines",
+    "rt.maxLimit":"You can save up to {max} custom routines.",
+    "rt.exCount":"{n} exercises",
+    "rt.errEmptyText":"Please paste or describe your workout routine first.",
+    "rt.errTooLong":"Routine description can be at most 2,000 characters.",
+    "rt.errNameEmpty":"Please enter a routine name.",
+    "rt.errNoEx":"Keep at least 1 exercise in each routine.",
+    "today.switcherLabel":"Pick today's session",
+    "today.switcherFlexHint":"Flexible rotation: your next session is highlighted, or tap any routine or Rest today.",
+    "today.nextBadge":"Next: {name} ★",
+    "today.customPill":"+ Custom workout",
+    "today.restPill":"Rest today",
+    "today.switchConfirmMsg":"You have unsaved entries in this session. Switch to \"{target}\"? (Your draft is kept if you switch back.)",
+    "today.switchConfirmOk":"Switch session",
+    "today.switchConfirmStay":"Stay here",
+    "today.emptyCustomMsg":"Tap \"+ Add exercise\" below to build today's workout",
+    "today.addExBtn":"+ Add exercise",
+    "today.addExTitle":"Add exercise",
+    "today.addExSubmit":"Add exercise",
+    "today.addScopeOnce":"Today only",
+    "today.addScopeAlways":"Add to \"{name}\" every time",
+    "today.weekFlexHint":"Flexible schedule rotates in order whenever you train; tap any day to preview or adjust.",
+    "today.weekFlexNext":"Flexible rotation · Next: {name}",
+    "ed.removeBtn":"Remove exercise",
+    "ed.removeScopeOnce":"Skip today",
+    "ed.removeScopeAlways":"Remove from \"{name}\"",
+    "ed.removeConfirmHint":"Choose how to remove this exercise (your logged drafts on other exercises stay intact):",
+    "ed.scopeAlwaysRoutine":"Update \"{name}\" every time",
+    "srp.title":"Save today's {n} exercises as a reusable routine for 1-tap access next time?",
+    "srp.nameLbl":"Routine name",
+    "srp.saveBtn":"Save routine",
+    "srp.dismissBtn":"Not now",
+    "srp.toastSaved":"Saved \"{name}\" — ready for 1-tap access next time!",
+    "me.routinesTitle":"Schedule & Custom Routines",
+    "me.scheduleModeLbl":"Schedule mode",
+    "me.planSourceLbl":"Active workout plan",
+    "me.sourceCustom":"My custom routines",
+    "me.sourceProgram":"Default Lean Ritual program",
+    "me.routinesEmpty":"No custom routines saved yet. Import with AI below or tap \"Save routine\" after finishing a customized workout on Today.",
+    "me.openImportBtn":"Import routine with AI",
+    "me.closeImportBtn":"Hide importer",
+    "me.toastScheduleSaved":"Schedule mode updated",
+    "me.toastSourceSaved":"Active plan updated",
+    "me.toastRoutineSaved":"Custom routines saved",
+    "me.toastRoutineDeleted":"Custom routine deleted",
+    "toast.exRemoved":"Exercise removed",
+    "toast.exRemovedAlways":"Removed from \"{name}\"",
+    "toast.exAddedAlways":"Added {ex} to \"{name}\"",
+    "qs.customLink":"Already have a routine or flexible gym days? Import routine / enable flexible schedule →",
+    "qs.step4ProgramSub":"Switch sessions or tap Rest today anytime at the top. Use Swap / Edit, Remove, or \"+ Add exercise\" on the card, and save any customized workout as a reusable routine.",
+    "qs.step4CustomReadyTitle":"Step 4: Start your \"{name}\" routine",
+    "qs.step4CustomReadySub":"Your custom routines are ready! Pick whichever session you're training today, log weights and reps, and we'll remember your numbers next time.",
+    "qs.step4CustomEmptyTitle":"Step 4: Add today's exercises",
+    "qs.step4CustomEmptySub":"Tap \"+ Add exercise\" on your workout card to pick today's lifts — after saving, tap \"Save routine\" once for 1-tap access next time!",
+    "qs.tipCustom":"Flexible routines: switch to flexible non-weekday rotation, add/remove exercises freely and save reusable routines, or import your own split with AI in Me."
   }
 };
 
@@ -1873,6 +2079,9 @@ const API_ERR_EN = {
   ai_failed:"AI is temporarily unavailable. Try again later or enter manually.",
   truncated:"AI response was cut off. Try again or shorten your note.",
   invalid_json:"Invalid AI response format. Please try again.",
+  routine_text_empty:"Please paste or describe your workout routine first.",
+  routine_text_too_long:"Routine description can be at most 2,000 characters.",
+  routine_not_recognized:"Could not recognize a workout routine from that text. Try listing your days and exercises.",
   missing_feedback:"This feedback entry no longer exists.",
   server_error:"Server error. Please try again later.",
   http_400:"Invalid request.",
@@ -1937,6 +2146,9 @@ const API_ERR_ZH = {
   ai_failed:"AI 服务暂时不可用，请稍后再试或手动填写",
   truncated:"AI 的回答太长被截断了",
   invalid_json:"AI 回答格式无效",
+  routine_text_empty:"请先输入或粘贴你的常练训练计划。",
+  routine_text_too_long:"训练计划描述最多 2000 字，请精简后再试。",
+  routine_not_recognized:"没有识别出有效的训练动作，请写明分化与动作名称。",
   missing_feedback:"这条反馈已不存在",
   server_error:"服务器出错"
 };
@@ -2028,8 +2240,23 @@ async function setLang(next, { persistProfile = true } = {}){
 
 const exName = n => { const s = String(n ?? ""); return getLang() === "en" && hasOwn(EX_EN, s) ? EX_EN[s] : s; };
 const canonExName = n => { const s = String(n ?? "").trim(); return hasOwn(EX_ZH_BY_EN, s.toLowerCase()) ? EX_ZH_BY_EN[s.toLowerCase()] : s; };
-const progTitle = k => k === "custom" ? t("prog.custom") : PROGRAM[k] ? t(`prog.${k}.title`) : t("prog.workout");
-const progLabel = k => PROGRAM[k] ? t(`prog.${k}.label`) : t("prog.workout");
+const isTimedEx = e => !!(e?.timed || isTimed(typeof e === "string" ? e : e?.name));
+const progTitle = (k, fallbackName = "") => {
+  if (k === "custom" || k === "free") return t("prog.custom");
+  if (PROGRAM[k]) return t(`prog.${k}.title`);
+  const rt = typeof findCustomRoutine === "function" ? findCustomRoutine(k) : null;
+  if (rt) return rt.name;
+  if (fallbackName) return fallbackName;
+  return t("prog.workout");
+};
+const progLabel = (k, fallbackName = "") => {
+  if (k === "custom" || k === "free") return t("prog.custom");
+  if (PROGRAM[k]) return t(`prog.${k}.label`);
+  const rt = typeof findCustomRoutine === "function" ? findCustomRoutine(k) : null;
+  if (rt) return rt.name;
+  if (fallbackName) return fallbackName;
+  return t("prog.workout");
+};
 const slotLabel = k => t(`slot.${k}`);
 const slotTip = k => t(`slotTip.${k}`);
 const stageLabel = k => t(`stage.${k}`);
@@ -2291,10 +2518,10 @@ function fmtProfileChange(s){
   if (getLang() !== "en") return raw;
   const idx = raw.indexOf("：");
   if (idx < 0) return raw;
-  const fieldMap = {"性别":"Sex","年龄":"Age","身高":"Height","体重":"Weight","体脂":"Body fat","步数":"Steps","经验":"Experience","目标":"Goal","训练日":"Schedule","时段":"Time","地点":"Equipment","伤病":"Injuries","伤病说明":"Injury notes","补剂":"Supplements"};
+  const fieldMap = {"性别":"Sex","年龄":"Age","身高":"Height","体重":"Weight","体脂":"Body fat","步数":"Steps","经验":"Experience","目标":"Goal","排期模式":"Schedule mode","课表来源":"Plan source","每周次数":"Sessions/wk","训练日":"Schedule","时段":"Time","地点":"Equipment","伤病":"Injuries","伤病说明":"Injury notes","补剂":"Supplements"};
   const k = raw.slice(0, idx), rest = raw.slice(idx + 1);
   if (!hasOwn(fieldMap, k)) return raw;
-  const valMap = {"m":"Male","f":"Female","男":"Male","女":"Female","auto":"Auto","cut":"Cut","maintain":"Maintain","bulk":"Lean Bulk","自动":"Auto","减脂":"Cut","维持":"Maintain","精益增肌":"Lean Bulk","am":"Morning","pm":"Afternoon","eve":"Evening","上午":"Morning","下午":"Afternoon","晚上":"Evening","home":"Home","gym":"Gym","在家":"Home","健身房":"Gym","new":"Beginner (<1 yr)","mid":"1–3 yrs","adv":"3+ yrs","无":"None","空":"Empty"};
+  const valMap = {"m":"Male","f":"Female","男":"Male","女":"Female","auto":"Auto","cut":"Cut","maintain":"Maintain","bulk":"Lean Bulk","自动":"Auto","减脂":"Cut","维持":"Maintain","精益增肌":"Lean Bulk","am":"Morning","pm":"Afternoon","eve":"Evening","上午":"Morning","下午":"Afternoon","晚上":"Evening","home":"Home","gym":"Gym","在家":"Home","健身房":"Gym","new":"Beginner (<1 yr)","mid":"1–3 yrs","adv":"3+ yrs","固定周几":"Fixed weekdays","弹性轮换":"Flexible rolling","常练模板":"Custom routines","薄肌纲领":"Lean Ritual program","无":"None","空":"Empty"};
   const suppMap = {"protein":"Protein powder","creatine":"Creatine","caffeine":"Caffeine","vitd":"Vitamin D3","fishoil":"Fish oil"};
   const trSide = v => {
     if (k === "伤病说明") return v === "空" ? "Empty" : v;
@@ -2373,7 +2600,8 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[] };
+  drafts:lsGet("bj-drafts",{}), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -2444,10 +2672,106 @@ function write(path, data){
 }
 /* 数据规则：只加字段不删字段；读到旧数据先补默认值；写入时保留所有未知字段 */
 const SCHEMA_VERSION = 2;
+const CUSTOM_ROUTINES_MAX = 10;
+const CUSTOM_ROUTINE_EX_MAX = 15;
+const CUSTOM_ROUTINE_NAME_MAX = 40;
+const CUSTOM_EX_NAME_MAX = 80;
+const RESERVED_SESSION_KEYS = new Set(["push", "pull", "legs", "custom", "free", "rest"]);
+function clampIntVal(v, min, max, fallback){
+  if (v === undefined || v === null || v === "" || typeof v === "boolean") return fallback;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+function cleanRoutineText(s, max){
+  return clipText(String(s ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " "), max);
+}
+function makeRoutineId(seen = new Set()){
+  let id;
+  do { id = "rt_" + uid().slice(0, 8); } while (seen.has(id) || RESERVED_SESSION_KEYS.has(id));
+  seen.add(id);
+  return id;
+}
+function sanitizeCustomExercise(raw){
+  if (!raw || typeof raw !== "object") return null;
+  const cleaned = cleanRoutineText(raw.name, CUSTOM_EX_NAME_MAX);
+  const name = canonExName(cleaned);
+  if (!name) return null;
+  const timed = raw.timed === true || isTimed(name);
+  const sets = clampIntVal(raw.sets, 1, 10, 3);
+  const lo = clampIntVal(raw.lo, 1, 300, timed ? 30 : 8);
+  const rawHi = raw.hi !== undefined && raw.hi !== null && raw.hi !== "" ? raw.hi : (timed ? Math.max(lo, 60) : Math.max(lo, 12));
+  const hi = Math.max(lo, clampIntVal(rawHi, 1, 600, Math.max(lo, timed ? 60 : 12)));
+  const meta = typeof exMeta === "function" ? exMeta(name) : null;
+  let restSec;
+  if (Number.isFinite(Number(raw.restSec)) && Number(raw.restSec) > 0) restSec = clampIntVal(raw.restSec, 30, 300, 90);
+  else if (typeof raw.rest === "string" && raw.rest.trim() && typeof parseRestSeconds === "function") restSec = clampIntVal(parseRestSeconds(raw.rest), 30, 300, 90);
+  else if (meta?.rest && typeof parseRestSeconds === "function") restSec = clampIntVal(parseRestSeconds(meta.rest), 30, 300, 90);
+  else restSec = timed ? 60 : (hi <= 8 ? 150 : 90);
+  const bw = raw.bw === true || raw.inc === 0 || (raw.bw === undefined && meta?.inc === 0);
+  const rawInc = (raw.inc === undefined || raw.inc === null || raw.inc === "" || typeof raw.inc === "boolean") ? NaN : Number(raw.inc);
+  const inc = bw ? 0 : (Number.isFinite(rawInc) && rawInc > 0 && rawInc <= 20 ? Math.round(rawInc * 2) / 2 : (meta?.inc ?? (hi <= 8 ? 2.5 : 1)));
+  return { name, sets, lo, hi, timed, restSec, inc, bw };
+}
+function sanitizeCustomRoutines(list){
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < list.length && out.length < CUSTOM_ROUTINES_MAX; i++) {
+    const item = list[i];
+    if (!item || typeof item !== "object") continue;
+    const rawEx = Array.isArray(item.exercises) ? item.exercises : [];
+    const exercises = [];
+    for (let j = 0; j < rawEx.length && exercises.length < CUSTOM_ROUTINE_EX_MAX; j++) {
+      const ex = sanitizeCustomExercise(rawEx[j]);
+      if (ex) exercises.push(ex);
+    }
+    if (!exercises.length) continue;
+    const rawId = typeof item.id === "string" ? item.id.trim() : "";
+    let id = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) && !seen.has(rawId)
+      ? rawId
+      : makeRoutineId(seen);
+    seen.add(id);
+    const name = cleanRoutineText(item.name, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", {n: out.length + 1});
+    out.push({ id, name, exercises });
+  }
+  return out;
+}
+function getScheduleMode(p = S.profile){
+  return p?.scheduleMode === "flexible" ? "flexible" : "fixed";
+}
+function getPlanSource(p = S.profile){
+  return p?.planSource === "custom" ? "custom" : "program";
+}
+function getCustomRoutines(p = S.profile){
+  return sanitizeCustomRoutines(p?.customRoutines);
+}
+function findCustomRoutine(id, p = S.profile){
+  if (!id || typeof id !== "string") return null;
+  return getCustomRoutines(p).find(r => r.id === id) || null;
+}
+function isCustomRoutineKey(k, p = S.profile){
+  return !!findCustomRoutine(k, p);
+}
+function getDaysPerWeek(p = S.profile){
+  if (getScheduleMode(p) === "flexible") {
+    const fallback = Math.max(2, Math.min(6, (p?.trainDays || []).length || 3));
+    return clampIntVal(p?.daysPerWeek, 2, 6, fallback);
+  }
+  return (p?.trainDays || []).length;
+}
+function normOverrideKey(v){
+  if (!v) return null;
+  if (v === "free") return "custom";
+  return v;
+}
 function migrateProfile(p){
   if (!p) return p;
   const out = {kcalAdjust:0, deloadEvery:9, swaps:{}, adjustLog:[], injuries:[], supps:[], trainDays:[1,3,5], slot:"eve", equipment:"gym", ...p, schema:SCHEMA_VERSION};
   if (typeof out.guideDismissed !== "boolean") delete out.guideDismissed;
+  if (out.scheduleMode !== undefined && out.scheduleMode !== "fixed" && out.scheduleMode !== "flexible") out.scheduleMode = "fixed";
+  if (out.planSource !== undefined && out.planSource !== "program" && out.planSource !== "custom") out.planSource = "program";
+  if (Array.isArray(out.customRoutines)) out.customRoutines = sanitizeCustomRoutines(out.customRoutines);
+  if (out.daysPerWeek !== undefined) out.daysPerWeek = clampIntVal(out.daysPerWeek, 2, 6, 3);
   return out;
 }
 const CARDIO_TYPES = ["incline_walk", "run", "bike", "stairmaster", "elliptical", "row", "swim", "jump_rope", "hiit", "other"];
@@ -2895,21 +3219,51 @@ function isDeload(date, p = S.profile){
   const every = +p.deloadEvery || 9, wi = weekIndex(date, p);
   return wi > 0 && (wi+1) % (every+1) === 0 ? "scheduled" : false;
 }
-function nextKey(date){
-  // 只按推/拉/腿轮换；自选训练不占轮换。未来日期按“今天起每个训练日依次轮下去”推算
+function activeRotation(p = S.profile){
+  if (getPlanSource(p) === "custom") return getCustomRoutines(p).map(r => r.id);
+  return ORDER;
+}
+function isValidSessionKey(k, p = S.profile){
+  const nk = normOverrideKey(k);
+  if (!nk || nk === "rest") return false;
+  return nk === "custom" || !!PROGRAM[nk] || isCustomRoutineKey(nk, p);
+}
+function activeDraftKeyForDate(date, p = S.profile){
+  const day = S.days[date] || {};
+  if (day.workoutDraft && hasDraftData(day.workoutDraft) && isValidSessionKey(day.workoutDraft.key, p)) {
+    return normOverrideKey(day.workoutDraft.key);
+  }
+  const prefix = date + "|";
+  for (const [k, d] of Object.entries(S.drafts || {})) {
+    if (!k.startsWith(prefix) || !hasDraftData(d)) continue;
+    const sk = normOverrideKey(d.key || k.slice(prefix.length));
+    if (isValidSessionKey(sk, p)) return sk;
+  }
+  if (day.lockedKey && isValidSessionKey(day.lockedKey, p)) return normOverrideKey(day.lockedKey);
+  return null;
+}
+function nextKey(date, p = S.profile){
+  // 按当前启用的轮换列表（薄肌纲领推/拉/腿 或 用户常练模板）顺序轮换；自选空课表不占轮换
+  const rot = activeRotation(p);
+  if (!rot.length) return "custom";
+  const rotSet = new Set(rot);
   const t = todayStr();
-  const done = Object.values(S.days).filter(d => d.workout?.done && ORDER.includes(d.workout.key));
+  const done = Object.values(S.days).filter(d => d.workout?.done && rotSet.has(d.workout.key));
   const before = dt => done.filter(d => d.date < dt).sort((a,b)=>b.date.localeCompare(a.date))[0]?.workout.key;
+  if (getScheduleMode(p) === "flexible") {
+    const lastFlex = before(date);
+    return lastFlex && rotSet.has(lastFlex) ? rot[(rot.indexOf(lastFlex)+1) % rot.length] : rot[0];
+  }
   let last = before(date > t ? t : date);
-  const nx = () => last ? ORDER[(ORDER.indexOf(last)+1) % 3] : "push";
+  const nx = () => last && rotSet.has(last) ? rot[(rot.indexOf(last)+1) % rot.length] : rot[0];
   if (date <= t) return nx();
   for (let d = t; d < date; d = addDays(d, 1)) {
     const day = S.days[d] || {};
     let k = null;
     if (day.workout?.done) k = day.workout.key;
-    else if (day.override && day.override !== "rest") k = day.override;
-    else if (day.override !== "rest" && (S.profile.trainDays || []).includes(parseD(d).getDay())) k = nx();
-    if (ORDER.includes(k)) last = k;
+    else if (day.override && day.override !== "rest") k = normOverrideKey(day.override);
+    else if (day.override !== "rest" && (p?.trainDays || []).includes(parseD(d).getDay())) k = nx();
+    if (rotSet.has(k)) last = k;
   }
   return nx();
 }
@@ -2934,14 +3288,58 @@ function resolveExForProfile(ex, p){
   if (pe) Object.assign(o, pe, {why:"你设定的长期调整"});
   return o;
 }
-// 加练：任何一练（推/拉/腿）都能在后面追加动作，存在 day.extra.ex；保存训练时并入 workout.plan（带 extra:true）
-const extraEx = day => (day.extra?.ex || []).map(e => ({name:e.name || "未命名动作", sets:+e.sets || 3, lo:e.lo === "" ? "" : (+e.lo || ""), hi:e.hi === "" ? "" : (+e.hi || ""), rest:"1–2 分钟", inc:0, orig:e.name || "未命名动作", why:"加练", extra:true}));
+function resolveCustomRoutineEx(ex, p){
+  const restSec = clampIntVal(ex.restSec, 30, 300, ex.timed ? 60 : (ex.hi <= 8 ? 150 : 90));
+  let o = {
+    name: ex.name, sets: ex.sets, lo: ex.lo, hi: ex.hi,
+    timed: !!ex.timed || isTimed(ex.name),
+    restSec,
+    rest: fmtRestDuration(restSec, "zh"),
+    inc: ex.bw ? 0 : (ex.inc ?? (ex.hi <= 8 ? 2.5 : 1)),
+    bw: !!ex.bw,
+    orig: ex.name,
+    why: null
+  };
+  const sw = (p?.swaps || {})[ex.name];
+  if (sw) {
+    const sm = exMeta(sw);
+    Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, {why:"根据反馈调整"});
+  }
+  const pe = (p?.exEdits || {})[ex.name];
+  if (pe) Object.assign(o, pe, {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
+  return o;
+}
+// 加练/今日临时添加：存在 day.extra.ex；保存训练时并入 workout.plan（带 extra:true）
+const extraEx = day => (day.extra?.ex || []).map((e, idx) => {
+  const nm = e.name || "未命名动作";
+  const timed = !!(e.timed || isTimed(nm));
+  const restSec = e.restSec ? clampIntVal(e.restSec, 30, 300, 90) : null;
+  const meta = exMeta(nm);
+  return {
+    name: nm, sets: +e.sets || 3, lo: e.lo === "" ? "" : (+e.lo || ""), hi: e.hi === "" ? "" : (+e.hi || ""),
+    timed, restSec: restSec || undefined, rest: restSec ? fmtRestDuration(restSec, "zh") : (e.rest || meta?.rest || "1–2 分钟"),
+    inc: e.bw ? 0 : (e.inc != null ? +e.inc : (meta?.inc ?? 0)), bw: !!e.bw,
+    orig: nm, why: "加练", extra: true, extraIdx: idx
+  };
+});
 function fullBaselineSetsForSlot(orig, p = S.profile, key = null){
   const pe = (p?.exEdits || {})[orig];
   if (pe && pe.sets != null) return pe.sets;
+  const rt = key ? findCustomRoutine(key, p) : null;
+  if (rt) {
+    const re = rt.exercises.find(x => x.name === orig);
+    if (re) return re.sets;
+  }
   const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
   const progEx = list.find(x => x.name === orig);
-  return progEx ? resolveExForProfile(progEx, p).sets : null;
+  if (progEx) return resolveExForProfile(progEx, p).sets;
+  const added = key && p?.programAdded?.[key] ? p.programAdded[key].find(x => x.name === orig) : null;
+  if (added) return added.sets;
+  for (const r of getCustomRoutines(p)) {
+    const re = r.exercises.find(x => x.name === orig);
+    if (re) return re.sets;
+  }
+  return null;
 }
 function resolveDayExEdit(day, orig, p = S.profile){
   const de = (day?.exEdits || {})[orig];
@@ -2953,32 +3351,81 @@ function resolveDayExEdit(day, orig, p = S.profile){
   }
   return de;
 }
+function applyDayEditAndDeload(e, day, p, deload){
+  const de = resolveDayExEdit(day, e.orig, p);
+  if (de) {
+    const {fromLong: _fl, exactSets: _es, ...rest} = de;
+    const next = {...e, ...rest, timed: rest.timed !== undefined ? !!rest.timed : isTimed(rest.name || e.name), why:rest.why || "只今天替换"};
+    return deload && !de.exactSets ? {...next, sets:Math.max(1, Math.ceil(next.sets/2))} : next;
+  }
+  return deload ? {...e, sets:Math.max(1, Math.ceil(e.sets/2))} : e;
+}
 function planFor(date){
   const p = S.profile, day = S.days[date] || {};
   const dow = parseD(date).getDay();
-  const isTrainDay = (p.trainDays || []).includes(dow);
-  let key = day.workout?.done ? day.workout.key : (day.override || (isTrainDay ? nextKey(date) : null));
-  if (day.override === "rest" && !day.workout?.done) key = null;
+  const flex = getScheduleMode(p) === "flexible";
+  const isTrainDay = flex ? true : (p.trainDays || []).includes(dow);
+  const rawOverride = normOverrideKey(day.override);
+  let key;
+  if (day.workout?.done) {
+    key = normOverrideKey(day.workout.key) || "custom";
+  } else if (rawOverride === "rest") {
+    key = null;
+  } else if (rawOverride && isValidSessionKey(rawOverride, p)) {
+    key = rawOverride;
+  } else {
+    const draftKeyLocked = activeDraftKeyForDate(date, p);
+    if (draftKeyLocked) key = draftKeyLocked;
+    else key = isTrainDay ? nextKey(date, p) : null;
+  }
   const deload = isDeload(date);
   const slot = day.slot || p.slot || "eve";
   if (!key) return {key:null, isTrainDay, deload, slot};
-  if (day.workout?.done) return {key, isTrainDay, deload:day.workout.deload ? "saved" : false, slot:day.workout.slot || slot, ex:[...savedPlan(day.workout), ...extraEx(day)], title:PROGRAM[key]?.title || (key === "custom" ? "自选训练" : "训练"), saved:true};
+  if (day.workout?.done) {
+    const rName = day.workout.routineName || findCustomRoutine(key, p)?.name || "";
+    const title = PROGRAM[key]?.title || rName || (key === "custom" ? "自选训练" : "训练");
+    return {
+      key, isTrainDay, deload:day.workout.deload ? "saved" : false, slot:day.workout.slot || slot,
+      ex:[...savedPlan(day.workout), ...extraEx(day)], title, routineId: day.workout.routineId || (isCustomRoutineKey(key, p) ? key : undefined),
+      routineName: rName || undefined, saved:true
+    };
+  }
   if (key === "custom") {
-    const cex = (day.custom?.ex || []).map(e => ({name:e.name || "未命名动作", sets:+e.sets || 3, lo:e.lo === "" ? "" : (+e.lo || ""), hi:e.hi === "" ? "" : (+e.hi || ""), rest:"1–2 分钟", inc:0, orig:e.name || "未命名动作", why:null}));
+    const cex = (day.custom?.ex || []).map((e, idx) => {
+      const nm = e.name || "未命名动作";
+      const timed = !!(e.timed || isTimed(nm));
+      const restSec = e.restSec ? clampIntVal(e.restSec, 30, 300, 90) : null;
+      const meta = exMeta(nm);
+      return {
+        name: nm, sets: +e.sets || 3, lo: e.lo === "" ? "" : (+e.lo || ""), hi: e.hi === "" ? "" : (+e.hi || ""),
+        timed, restSec: restSec || undefined, rest: restSec ? fmtRestDuration(restSec, "zh") : (e.rest || meta?.rest || "1–2 分钟"),
+        inc: e.bw ? 0 : (e.inc != null ? +e.inc : (meta?.inc ?? 0)), bw: !!e.bw,
+        orig: nm, why: null, customIdx: idx
+      };
+    });
     return {key, isTrainDay, deload:false, slot, ex:cex, title:"自选训练", custom:true};
   }
+  const removedToday = new Set(Array.isArray(day.removedEx) ? day.removedEx : []);
+  const rt = findCustomRoutine(key, p);
+  if (rt) {
+    const ex = rt.exercises
+      .filter(e => !removedToday.has(e.name))
+      .map(e => resolveCustomRoutineEx(e, p))
+      .map(e => applyDayEditAndDeload(e, day, p, deload))
+      .concat(extraEx(day));
+    return {key:rt.id, isTrainDay, deload, slot, ex, title:rt.name, routineId:rt.id, routineName:rt.name, isCustomRoutine:true};
+  }
   if (!PROGRAM[key]) return {key:null, isTrainDay, deload, slot};
-  const ex = PROGRAM[key].ex
-    .map(resolveEx)
-    .map(e => {
-      const de = resolveDayExEdit(day, e.orig, p);
-      if (de) {
-        const {fromLong: _fl, exactSets: _es, ...rest} = de;
-        const next = {...e, ...rest, why:rest.why || "只今天替换"};
-        return deload && !de.exactSets ? {...next, sets:Math.max(1, Math.ceil(next.sets/2))} : next;
-      }
-      return deload ? {...e, sets:Math.max(1, Math.ceil(e.sets/2))} : e;
-    })
+  const removedLong = new Set(Array.isArray(p?.programRemoved?.[key]) ? p.programRemoved[key] : []);
+  const addedLong = Array.isArray(p?.programAdded?.[key]) ? p.programAdded[key].map(sanitizeCustomExercise).filter(Boolean) : [];
+  const baseEx = PROGRAM[key].ex
+    .filter(e => !removedLong.has(e.name) && !removedToday.has(e.name))
+    .map(resolveEx);
+  const longAddedEx = addedLong
+    .filter(e => !removedToday.has(e.name))
+    .map(e => resolveCustomRoutineEx(e, p));
+  const ex = [...baseEx, ...longAddedEx]
+    .map(e => applyDayEditAndDeload(e, day, p, deload))
     .concat(extraEx(day));
   return {key, isTrainDay, deload, slot, ex, title:PROGRAM[key].title};
 }
@@ -3006,7 +3453,7 @@ function history(name, before, n=3){
   const out = [];
   const days = Object.values(S.days).filter(d => d.date < before && d.workout?.done).sort((a,b)=>b.date.localeCompare(a.date));
   for (const d of days) {
-    const e = (d.workout.exercises || []).find(x => x.name === name);
+    const e = (d.workout.exercises || []).find(x => sameExName(x.name, name));
     const s0 = e?.sets?.find(s => numOr(s.w) != null && numOr(s.r) != null);
     if (s0) out.push({date:d.date, w:+s0.w, r:+s0.r, sets:e.sets});
     if (out.length >= n) break;
@@ -3015,13 +3462,13 @@ function history(name, before, n=3){
 }
 function suggest(ex, date, deload){
   const h = history(ex.name, date, 3);
-  const tm = isTimed(ex.name);
+  const tm = isTimedEx(ex);
   if (!h.length) return {w:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi, hiWord:fmtPlural(ex.hi, "rep")})};
   const last = h[0];
   let w = last.w, text;
-  if (tm && ex.inc === 0) {
+  if (tm && (ex.inc === 0 || ex.bw)) {
     text = last.r >= ex.hi ? t("sug.timedMax", {w:fmtW(last.w), r:last.r}) : t("sug.timedNext", {w:fmtW(last.w), r:last.r, next:last.r+5});
-  } else if (ex.inc === 0) {
+  } else if (ex.inc === 0 || ex.bw) {
     text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   } else if (last.r >= ex.hi) { w = r05(last.w + ex.inc); text = t("sug.addWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), nextW:fmtW(w)}); }
   else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo, loWord:fmtPlural(ex.lo, "rep")}); }
@@ -3126,10 +3573,10 @@ function render(){
       suppressEdFocusOpen = true;
       try { nextEl.focus({preventScroll: true}); } catch { try { nextEl.focus(); } catch {} }
       suppressEdFocusOpen = prevSup;
-      if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
+      if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" && keepFocus.id !== "addex-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
     }
   }
-  if (S.ed?.ddOpen) positionExComboList({ allowScroll: false });
+  if (S.ed?.ddOpen || S.addEx?.ddOpen) positionExComboList({ allowScroll: false });
 }
 function banner(){
   if (S.loadError) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
@@ -3170,10 +3617,134 @@ function viewConsentGate(){
     <button type="button" class="btn" data-act="delete-account">${esc(t("account.deleteBtn"))}</button></details>
   </section></div>`;
 }
+function ensureSetupUi(){
+  if (!S.setupUi) {
+    const p = S.profile;
+    S.setupUi = {
+      planSource: getPlanSource(p),
+      scheduleMode: getScheduleMode(p),
+      daysPerWeek: clampIntVal(p?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, (p?.trainDays || []).length || 3))),
+      importText: "",
+      routines: clone(getCustomRoutines(p)),
+      busy: false,
+      err: null,
+      msg: null,
+      draft: null
+    };
+  }
+  return S.setupUi;
+}
+function syncSetupFormIntoUi(){
+  const ui = ensureSetupUi();
+  const form = $("#setup");
+  if (!form || typeof FormData === "undefined") return ui;
+  try {
+    const fd = new FormData(form);
+    const g = k => fd.get(k), all = k => fd.getAll(k);
+    ui.draft = {
+      ...(ui.draft || {}),
+      sex: g("sex") || ui.draft?.sex || "m",
+      age: g("age") ?? "",
+      height: g("height") ?? "",
+      weight: g("weight") ?? "",
+      bf: g("bf") ?? "",
+      steps: g("steps") ? +g("steps") : (ui.draft?.steps ?? 9500),
+      exp: g("exp") || ui.draft?.exp || "new",
+      stage: g("stage") || ui.draft?.stage || "auto",
+      trainDays: all("trainDays").length ? all("trainDays").map(Number) : (ui.draft?.trainDays || S.profile?.trainDays || [1,3,5]),
+      slot: g("slot") || ui.draft?.slot || "eve",
+      equipment: g("equipment") || ui.draft?.equipment || "gym",
+      injuries: all("injuries"),
+      injNote: g("injNote") ?? "",
+      supps: all("supps")
+    };
+  } catch {}
+  const txtEl = $("#setup-rt-text");
+  if (txtEl && txtEl.value !== undefined) ui.importText = txtEl.value;
+  return ui;
+}
+function renderRoutinePreviewList(routines, ctx){
+  if (!Array.isArray(routines) || !routines.length) return "";
+  return `<div class="stack" id="${ctx}-rt-preview" style="gap:10px">
+    <span class="small muted">${esc(t("rt.importPreviewTitle"))}</span>
+    <div class="rt-list">${routines.map((rt, ri) => `<div class="rt-item" data-rt-card="${ri}">
+      <div class="rt-head">
+        <label style="flex:1 1 160px">${esc(t("rt.routineNameLbl"))}<input id="${ctx}-rt-name-${ri}" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-field="name" value="${esc(rt.name)}" placeholder="${esc(t("rt.routineNamePh"))}"></label>
+        <button type="button" class="btn danger small" data-act="rt-prev-del" data-ctx="${ctx}" data-v="${ri}">${esc(t("rt.removeRoutine"))}</button>
+      </div>
+      <ul class="rt-ex-list">${(rt.exercises || []).map((ex, ei) => `<li class="rt-ex-row">
+        <div class="row between" style="width:100%">
+          <input id="${ctx}-rt-${ri}-ex-${ei}-name" type="text" maxlength="${CUSTOM_EX_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.exNameShort"))}" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="name" value="${esc(exName(ex.name))}" style="flex:1 1 140px">
+          <span class="chip">${esc(fmtPresc(ex.sets, ex.lo, ex.hi, isTimedEx(ex)))}</span>
+          <button type="button" class="btn danger small" data-act="rt-prev-ex-del" data-ctx="${ctx}" data-v="${ri}:${ei}">${esc(t("rt.removeExShort"))}</button>
+        </div>
+        <div class="rt-ex-inputs">
+          <label>${esc(t("today.sets"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="10" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="sets" value="${esc(ex.sets)}"></label>
+          <label>${esc(t("today.minReps"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="300" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="lo" value="${esc(ex.lo)}"></label>
+          <label>${esc(t("today.maxReps"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="600" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="hi" value="${esc(ex.hi)}"></label>
+        </div>
+      </li>`).join("")}</ul>
+      <div><button type="button" class="chip" data-act="rt-prev-ex-add" data-ctx="${ctx}" data-v="${ri}">${esc(t("rt.addExToRoutine"))}</button></div>
+    </div>`).join("")}</div>
+  </div>`;
+}
+function renderRoutineImporterBox(state, ctx){
+  const canAi = !!(window.ritual?.importRoutine && S.sample);
+  const txtId = ctx === "setup" ? "setup-rt-text" : "me-rt-text";
+  return `<div class="stack" id="${ctx}-rt-importer" style="gap:10px">
+    <label>${esc(t("rt.importLabel"))}<textarea id="${txtId}" rows="4" maxlength="2000" data-rt-import-text="${ctx}" placeholder="${esc(t("rt.importPh"))}" ${state.busy?"disabled":""}>${esc(state.importText || "")}</textarea></label>
+    ${canAi ? `<div class="row">
+      <button type="button" class="btn primary" data-act="rt-ai-import" data-ctx="${ctx}" ${state.busy?"disabled":""}>${esc(state.busy ? t("rt.importBusy") : t("rt.importBtn"))}</button>
+      <button type="button" class="btn" data-act="rt-prev-add" data-ctx="${ctx}" ${state.busy?"disabled":""}>${esc(t("rt.addManualBtn"))}</button>
+    </div>
+    ${aiBudgetNotice()}
+    <p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>`
+    : `<p class="tip">${esc(t("rt.importNoAi"))}</p>
+      <div><button type="button" class="btn" data-act="rt-prev-add" data-ctx="${ctx}">${esc(t("rt.addManualBtn"))}</button></div>`}
+    ${state.err ? `<p class="small" role="alert" style="color:var(--bad)">${esc(state.err)}</p>` : ""}
+    ${state.msg ? `<p class="small" style="color:var(--good)">${esc(state.msg)}</p>` : ""}
+    ${renderRoutinePreviewList(state.routines, ctx)}
+  </div>`;
+}
+async function runRoutineAiImport(ctx){
+  const state = ctx === "setup" ? syncSetupFormIntoUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
+  if (state.busy) return;
+  const txtEl = $(ctx === "setup" ? "#setup-rt-text" : "#me-rt-text");
+  if (txtEl && txtEl.value !== undefined) state.importText = txtEl.value;
+  const trimmed = String(state.importText || "").trim();
+  if (!trimmed) { state.err = t("rt.errEmptyText"); state.msg = null; render(); focusEl(txtEl); return; }
+  if (Array.from(trimmed).length > 2000) { state.err = t("rt.errTooLong"); state.msg = null; render(); focusEl(txtEl); return; }
+  state.busy = true; state.err = null; state.msg = null; render();
+  try {
+    if (!window.ritual?.importRoutine) {
+      throw { code: "sampling_disabled" };
+    }
+    const res = await window.ritual.importRoutine({ text: trimmed, lang: getLang() });
+    const parsed = sanitizeCustomRoutines(Array.isArray(res) ? res : res?.routines);
+    if (!parsed.length) {
+      state.err = apiErrMsg({ code: "routine_not_recognized" }, t("rt.errNoEx"));
+    } else {
+      state.routines = parsed;
+      state.msg = t("rt.importReady", { n: parsed.length });
+    }
+  } catch (err) {
+    state.err = apiErrMsg(err, sampleErr(err, "analyze"));
+  } finally {
+    state.busy = false;
+    render();
+  }
+}
 function viewSetup(){
-  const p = S.profile || {sex:"m", steps:9500, exp:"new", stage:"auto", trainDays:[1,3,5], slot:"eve", equipment:"gym", injuries:[], supps:["creatine","protein"]};
+  const ui = ensureSetupUi();
+  const base = S.profile || {sex:"m", steps:9500, exp:"new", stage:"auto", trainDays:[1,3,5], slot:"eve", equipment:"gym", injuries:[], supps:["creatine","protein"]};
+  const p = ui.draft ? { ...base, ...ui.draft } : base;
+  const isCustomPlan = ui.planSource === "custom";
+  const isFlex = ui.scheduleMode === "flexible";
   const ck = (name, val, arr, label) => `<label><input type="checkbox" name="${name}" value="${val}" ${arr.includes(val)?"checked":""}><span>${esc(label)}</span></label>`;
   const rd = (name, val, cur, label) => `<label><input type="radio" name="${name}" value="${val}" ${String(cur)===String(val)?"checked":""}><span>${esc(label)}</span></label>`;
+  const submitLabel = S.profile
+    ? t("setup.saveEdit")
+    : (isCustomPlan && !ui.routines.length ? t("setup.buildCustomEmpty") : t("setup.buildPlan"));
   return `<form id="setup" class="stack" novalidate>
   <div class="hero"><div class="row between"><span class="eyebrow">${esc(t("setup.eyebrow"))}</span>${langSwitch()}</div><h1>${esc(S.profile ? t("setup.editTitle") : t("setup.newTitle"))}</h1>
   <p class="muted">${esc(t("setup.intro"))}</p></div>
@@ -3191,16 +3762,38 @@ function viewSetup(){
         ${[[4000,t("setup.steps4000")],[6500,t("setup.steps6500")],[9500,t("setup.steps9500")],[12000,t("setup.steps12000")]].map(([v,l])=>`<option value="${v}" ${+p.steps===v?"selected":""}>${esc(l)}</option>`).join("")}
       </select></label>
     </div>
-  </section>
-  <section class="card"><div class="row"><span class="sec-n num">2</span><h2>${esc(t("setup.sec2"))}</h2></div>
-    <span class="lbl" id="lbl-exp">${esc(t("setup.exp"))}</span>
-    <div class="checks" role="radiogroup" aria-labelledby="lbl-exp">${rd("exp","new",p.exp,t("setup.expNew"))}${rd("exp","mid",p.exp,t("setup.expMid"))}${rd("exp","adv",p.exp,t("setup.expAdv"))}</div>
-    <p class="small muted">${esc(t("setup.expHint"))}</p>
     <span class="lbl" id="lbl-stage">${esc(t("setup.goal"))}</span>
     <div class="checks" role="radiogroup" aria-labelledby="lbl-stage">${rd("stage","auto",p.stage,t("setup.goalAuto"))}${rd("stage","cut",p.stage,stageLabel("cut"))}${rd("stage","maintain",p.stage,stageLabel("maintain"))}${rd("stage","bulk",p.stage,stageLabel("bulk"))}</div>
     <p class="small muted">${esc(t("setup.goalHint"))}</p>
-    <span class="lbl" id="lbl-tdays">${esc(t("setup.trainDays"))}</span>
-    <div class="checks" role="group" aria-labelledby="lbl-tdays">${[1,2,3,4,5,6,0].map(d => ck("trainDays", String(d), (p.trainDays||[]).map(String), weekdayChip(d))).join("")}</div>
+  </section>
+  <section class="card"><div class="row"><span class="sec-n num">2</span><h2>${esc(t("setup.sec2"))}</h2></div>
+    <input type="hidden" name="planSource" value="${esc(ui.planSource)}">
+    <input type="hidden" name="scheduleMode" value="${esc(ui.scheduleMode)}">
+    <input type="hidden" name="daysPerWeek" value="${esc(ui.daysPerWeek)}">
+    <span class="lbl" id="lbl-planmode">${esc(t("setup.planModeLabel"))}</span>
+    <div class="seg-modes" role="radiogroup" aria-labelledby="lbl-planmode">
+      <button type="button" class="seg-opt ${!isCustomPlan?"on":""}" role="radio" aria-checked="${!isCustomPlan}" data-act="setup-plan-mode" data-v="program"><b>${esc(t("setup.modeProgramTitle"))}</b><span>${esc(t("setup.modeProgramDesc"))}</span></button>
+      <button type="button" class="seg-opt ${isCustomPlan?"on":""}" role="radio" aria-checked="${isCustomPlan}" data-act="setup-plan-mode" data-v="custom"><b>${esc(t("setup.modeCustomTitle"))}</b><span>${esc(t("setup.modeCustomDesc"))}</span></button>
+    </div>
+    ${!isCustomPlan ? `
+      <span class="lbl" id="lbl-exp">${esc(t("setup.exp"))}</span>
+      <div class="checks" role="radiogroup" aria-labelledby="lbl-exp">${rd("exp","new",p.exp,t("setup.expNew"))}${rd("exp","mid",p.exp,t("setup.expMid"))}${rd("exp","adv",p.exp,t("setup.expAdv"))}</div>
+      <p class="small muted">${esc(t("setup.expHint"))}</p>
+      <label class="checkline top-align"><input id="setup-flex-chk" type="checkbox" ${isFlex?"checked":""}><span>${esc(t("sched.flexToggle"))}</span></label>
+      <p class="small muted">${esc(t("sched.flexToggleHint"))}</p>
+      ${isFlex ? `
+        <span class="lbl" id="lbl-dpw">${esc(t("sched.daysPerWeek"))}</span>
+        <div class="row" role="group" aria-labelledby="lbl-dpw">${[2,3,4,5,6].map(n => `<button type="button" class="chip ${ui.daysPerWeek===n?"on":""}" aria-pressed="${ui.daysPerWeek===n}" data-act="setup-dpw" data-v="${n}">${esc(t("sched.timesPerWeek", {n}))}</button>`).join("")}</div>
+      ` : `
+        <span class="lbl" id="lbl-tdays">${esc(t("setup.trainDays"))}</span>
+        <div class="checks" role="group" aria-labelledby="lbl-tdays">${[1,2,3,4,5,6,0].map(d => ck("trainDays", String(d), (p.trainDays||[]).map(String), weekdayChip(d))).join("")}</div>
+      `}
+    ` : `
+      <p class="small muted">${esc(t("setup.customHint"))}</p>
+      <span class="lbl" id="lbl-dpw">${esc(t("sched.daysPerWeek"))}</span>
+      <div class="row" role="group" aria-labelledby="lbl-dpw">${[2,3,4,5,6].map(n => `<button type="button" class="chip ${ui.daysPerWeek===n?"on":""}" aria-pressed="${ui.daysPerWeek===n}" data-act="setup-dpw" data-v="${n}">${esc(t("sched.timesPerWeek", {n}))}</button>`).join("")}</div>
+      ${renderRoutineImporterBox(ui, "setup")}
+    `}
     <span class="lbl" id="lbl-slot">${esc(t("setup.slot"))}</span>
     <div class="checks" role="radiogroup" aria-labelledby="lbl-slot">${Object.keys(SLOT).map(k => rd("slot",k,p.slot,slotLabel(k))).join("")}</div>
     <span class="lbl" id="lbl-equip">${esc(t("setup.equip"))}</span>
@@ -3215,13 +3808,13 @@ function viewSetup(){
     <div class="checks" role="group" aria-labelledby="lbl-supps">${[["protein",t("setup.suppProtein")],["creatine",t("setup.suppCreatine")],["caffeine",t("setup.suppCaffeine")],["vitd",t("setup.suppVitd")],["fishoil",t("setup.suppFishoil")]].map(([k,l]) => ck("supps",k,p.supps||[],l)).join("")}</div>
   </section>
   <p id="setup-err" class="small" role="alert" style="color:var(--bad)" hidden></p>
-  <button class="btn primary block" type="submit">${esc(S.profile ? t("setup.saveEdit") : t("setup.buildPlan"))}</button>
+  <button class="btn primary block" type="submit">${esc(submitLabel)}</button>
   ${S.profile ? `<button class="btn block" type="button" data-act="cancel-edit">${esc(t("common.cancel"))}</button>` : ""}
   </form>`;
 }
 function profileDiff(a, b){
-  const lbl = {sex:"性别",age:"年龄",height:"身高",weight:"体重",bf:"体脂",steps:"步数",exp:"经验",stage:"目标",trainDays:"训练日",slot:"时段",equipment:"地点",injuries:"伤病",injNote:"伤病说明",supps:"补剂"};
-  const fmt = (k, v) => k === "stage" ? ({auto:"自动",...STAGE}[v] || v) : k === "trainDays" ? (v||[]).map(d=>"周"+WEEKDAYS[d]).join("") : k === "injuries" ? ((v||[]).map(x=>INJ[x]).join("、") || "无") : k === "slot" ? SLOT[v] : k === "equipment" ? (v==="home"?"在家":"健身房") : Array.isArray(v) ? v.join("、") : (v ?? "空");
+  const lbl = {sex:"性别",age:"年龄",height:"身高",weight:"体重",bf:"体脂",steps:"步数",exp:"经验",stage:"目标",scheduleMode:"排期模式",planSource:"课表来源",daysPerWeek:"每周次数",trainDays:"训练日",slot:"时段",equipment:"地点",injuries:"伤病",injNote:"伤病说明",supps:"补剂"};
+  const fmt = (k, v) => k === "stage" ? ({auto:"自动",...STAGE}[v] || v) : k === "scheduleMode" ? (v==="flexible"?"弹性轮换":"固定周几") : k === "planSource" ? (v==="custom"?"常练模板":"薄肌纲领") : k === "trainDays" ? (v||[]).map(d=>"周"+WEEKDAYS[d]).join("") : k === "injuries" ? ((v||[]).map(x=>INJ[x]).join("、") || "无") : k === "slot" ? SLOT[v] : k === "equipment" ? (v==="home"?"在家":"健身房") : Array.isArray(v) ? v.join("、") : (v ?? "空");
   return Object.keys(lbl).filter(k => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)).map(k => `${lbl[k]}：${fmt(k, a[k])} → ${fmt(k, b[k])}`);
 }
 async function submitSetup(form){
@@ -3232,14 +3825,33 @@ async function submitSetup(form){
   const g = k => fd.get(k), all = k => fd.getAll(k);
   const req = {age:g("age"), height:g("height"), weight:g("weight")};
   const bad = Object.entries({age:t("setup.reqAge"),height:t("setup.reqHeight"),weight:t("setup.reqWeight")}).filter(([k]) => !(+req[k] > 0)).map(([,l])=>l);
+  const ui = S.setupUi;
+  const rawPlanSource = g("planSource") || ui?.planSource || S.profile?.planSource || "program";
+  const planSource = rawPlanSource === "custom" ? "custom" : "program";
+  const rawSched = g("scheduleMode") || ui?.scheduleMode || S.profile?.scheduleMode || (planSource === "custom" ? "flexible" : "fixed");
+  const scheduleMode = rawSched === "flexible" ? "flexible" : "fixed";
   const days = all("trainDays").map(Number);
   const err = $("#setup-err");
-  if (bad.length || !days.length) { err.hidden = false; err.textContent = bad.length ? t("setup.errMissing", {fields: joinList(bad)}) : t("setup.errNoDays"); return; }
+  if (bad.length || (scheduleMode !== "flexible" && !days.length)) {
+    err.hidden = false;
+    err.textContent = bad.length ? t("setup.errMissing", {fields: joinList(bad)}) : t("setup.errNoDays");
+    return;
+  }
   const prev = clone(S.profile || {});
-  const fields = {sex:g("sex")||"m", age:+g("age"), height:+g("height"), weight:+g("weight"), bf: g("bf") === "" ? null : +g("bf"),
-    steps:+g("steps"), exp:g("exp")||"new", stage:g("stage")||"auto", trainDays:days, slot:g("slot")||"eve", equipment:g("equipment")||"gym",
-    injuries:all("injuries"), injNote:g("injNote")||"", supps:all("supps"),
-    updatedAt:new Date().toISOString()};
+  const defaultFlexDays = [1, 3, 5];
+  const resolvedDays = days.length ? days : (prev.trainDays?.length ? prev.trainDays : defaultFlexDays);
+  const daysPerWeek = clampIntVal(g("daysPerWeek") ?? ui?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, resolvedDays.length || 3)));
+  const cleanedRoutines = ui ? sanitizeCustomRoutines(ui.routines) : sanitizeCustomRoutines(prev.customRoutines);
+  const fields = {
+    sex: g("sex") || "m", age: +g("age"), height: +g("height"), weight: +g("weight"), bf: g("bf") === "" ? null : +g("bf"),
+    steps: +g("steps"), exp: g("exp") || prev.exp || "new", stage: g("stage") || "auto",
+    trainDays: resolvedDays, slot: g("slot") || "eve", equipment: g("equipment") || "gym",
+    injuries: all("injuries"), injNote: g("injNote") || "", supps: all("supps"),
+    ...(scheduleMode === "flexible" || prev.scheduleMode ? { scheduleMode, daysPerWeek } : {}),
+    ...(planSource === "custom" || prev.planSource ? { planSource } : {}),
+    ...(planSource === "custom" || cleanedRoutines.length || Array.isArray(prev.customRoutines) ? { customRoutines: cleanedRoutines } : {}),
+    updatedAt: new Date().toISOString()
+  };
   const today = todayStr();
   const chosenLang = validLang(S.explicitLang) || readPendingLang();
   const pendingGuide = prev.startDate ? readGuidePending() : null;
@@ -3262,6 +3874,7 @@ async function submitSetup(form){
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
     S.qsWeightDraftSeq = 0;
+    S.setupUi = null;
     if (!prev.startDate) { clearGuidePending(); S.guideVeteranAutoHide = false; S.guideCollapsed = false; }
     else if (pendingGuide) { clearGuidePending(pendingGuide.id); }
     if (chosenLang) clearPendingLang();
@@ -3282,49 +3895,152 @@ function getDraft(date, plan){
   if (!d && S.drafts[date]?.key === plan.key) { d = S.drafts[date]; S.drafts[k] = d; delete S.drafts[date]; persistDrafts(); }
   if (!d) {
     const srv = S.days[date]?.workoutDraft;
-    d = saved && saved.key === plan.key ? clone(saved) : srv && srv.key === plan.key ? clone(srv) : {key:plan.key, exercises:plan.ex.map(e => ({name:e.name, sets:Array.from({length:e.sets}, () => ({w:"", r:""}))})), feel:"", pain:"none", painArea:"", note:""};
+    d = saved && saved.key === plan.key ? clone(saved) : srv && srv.key === plan.key ? clone(srv) : {key:plan.key, exercises:plan.ex.map(e => ({name:e.name, orig:e.orig, sets:Array.from({length:e.sets}, () => ({w:"", r:""}))})), feel:"", pain:"none", painArea:"", note:""};
     S.drafts[k] = d;
   }
-  // 训练动作变化时补齐；已经填过数的保留
+  // 训练动作变化（增删或替换）时保留其余动作已填的数据，不因前序动作被移除而错位
   const hasData = x => x?.sets?.some(s => s.w !== "" || s.r !== "");
-  plan.ex.forEach((e,i) => { const old = d.exercises[i]; if (!old || old.name !== e.name) d.exercises[i] = {name:e.name, sets: hasData(old) ? old.sets : Array.from({length:e.sets}, () => ({w:"", r:""}))}; });
-  plan.ex.forEach((e,i) => { const ss = d.exercises[i].sets; while (ss.length < e.sets) ss.push({w:"", r:""}); if (ss.length > e.sets && ss.slice(e.sets).every(x => x.w === "" && x.r === "")) ss.length = e.sets; });
-  d.exercises.length = plan.ex.length;
+  const oldEx = Array.isArray(d.exercises) ? d.exercises : [];
+  const sameLen = oldEx.length === plan.ex.length;
+  const used = new Set();
+  const nextEx = plan.ex.map((e, i) => {
+    let matched = null;
+    if (sameLen && oldEx[i] && !used.has(i) && (oldEx[i].name === e.name || (oldEx[i].orig && oldEx[i].orig === e.orig))) {
+      matched = oldEx[i]; used.add(i);
+    } else {
+      const byOrig = e.orig ? oldEx.findIndex((x, idx) => !used.has(idx) && x?.orig === e.orig) : -1;
+      const byName = byOrig >= 0 ? byOrig : oldEx.findIndex((x, idx) => !used.has(idx) && x?.name === e.name);
+      if (byName >= 0) { matched = oldEx[byName]; used.add(byName); }
+      else if (sameLen && oldEx[i] && !used.has(i) && hasData(oldEx[i])) { matched = oldEx[i]; used.add(i); }
+    }
+    const sets = matched && Array.isArray(matched.sets) && (matched.name === e.name || hasData(matched))
+      ? matched.sets
+      : Array.from({length:e.sets}, () => ({w:"", r:""}));
+    return {name:e.name, orig:e.orig, sets};
+  });
+  nextEx.forEach((entry, i) => {
+    const targetSets = plan.ex[i].sets;
+    const ss = entry.sets;
+    while (ss.length < targetSets) ss.push({w:"", r:""});
+    if (ss.length > targetSets && ss.slice(targetSets).every(x => x.w === "" && x.r === "")) ss.length = targetSets;
+  });
+  d.exercises = nextEx;
   return d;
 }
+function switcherSessionList(p = S.profile){
+  const customRts = getCustomRoutines(p);
+  const src = getPlanSource(p);
+  const items = [];
+  if (src === "custom") {
+    customRts.forEach(r => items.push({ key: r.id, label: r.name, inRot: true }));
+  } else {
+    ORDER.forEach(k => items.push({ key: k, label: progTitle(k), inRot: true }));
+    customRts.forEach(r => items.push({ key: r.id, label: r.name, inRot: false }));
+  }
+  return items;
+}
 function overrideRow(plan, day){
-  const cur = plan.key, fut = day.date > todayStr() || (!day.date && S.date > todayStr());
-  return `<div class="stack" style="gap:6px"><span class="small muted">${esc(fut ? t("today.overrideFuture") : t("today.overrideToday"))}</span><div class="row">
-    ${ORDER.map(k => `<button class="chip ${cur===k?"on":""}" aria-pressed="${cur===k}" data-act="override" data-v="${k}">${esc(progTitle(k))}</button>`).join("")}
-    <button class="chip ${cur==="custom"?"on":""}" aria-pressed="${cur==="custom"}" data-act="override" data-v="custom">${esc(t("prog.custom"))}</button>
-    <button class="chip ${!cur?"on":""}" aria-pressed="${!cur}" data-act="override" data-v="rest">${esc(t("prog.rest"))}</button>
-    ${day.override ? `<button class="chip" data-act="override" data-v="">${esc(t("today.overrideAuto"))}</button>` : ""}</div></div>`;
+  const p = S.profile, date = day.date || S.date, cur = plan.key;
+  const flex = getScheduleMode(p) === "flexible";
+  const fut = date > todayStr();
+  const nextRecommended = flex ? nextKey(date, p) : null;
+  const items = switcherSessionList(p);
+  const confirm = S.switchConfirm && S.switchConfirm.date === date ? S.switchConfirm : null;
+  const targetName = confirm ? (confirm.toKey === "rest" ? t("today.restPill") : confirm.toKey === "" ? t("today.overrideAuto") : progTitle(confirm.toKey)) : "";
+  return `<div class="sess-bar" id="today-switcher" role="group" aria-label="${esc(t("today.switcherLabel"))}">
+    <span class="small muted">${esc(flex ? t("today.switcherFlexHint") : (fut ? t("today.overrideFuture") : t("today.overrideToday")))}</span>
+    <div class="sess-pills">
+      ${items.map(it => {
+        const isNext = flex && nextRecommended === it.key && it.inRot;
+        const lbl = isNext ? t("today.nextBadge", { name: it.label }) : it.label;
+        return `<button type="button" class="chip ${cur===it.key?"on":""}" aria-pressed="${cur===it.key}" data-act="override" data-v="${esc(it.key)}">${esc(lbl)}</button>`;
+      }).join("")}
+      <button type="button" class="chip ${cur==="custom"?"on":""}" aria-pressed="${cur==="custom"}" data-act="override" data-v="custom">${esc(t("today.customPill"))}</button>
+      <button type="button" class="chip ${!cur?"on":""}" aria-pressed="${!cur}" data-act="override" data-v="rest">${esc(t("today.restPill"))}</button>
+      ${!flex && day.override ? `<button type="button" class="chip" data-act="override" data-v="">${esc(t("today.overrideAuto"))}</button>` : ""}
+    </div>
+    ${confirm ? `<div class="sess-confirm" id="switch-confirm-box" role="alertdialog" aria-label="${esc(t("today.switcherLabel"))}">
+      <p class="small">${esc(t("today.switchConfirmMsg", { target: targetName }))}</p>
+      <div class="row">
+        <button type="button" class="btn primary small" data-act="override-confirm">${esc(t("today.switchConfirmOk"))}</button>
+        <button type="button" class="btn small" data-act="override-cancel">${esc(t("today.switchConfirmStay"))}</button>
+      </div>
+    </div>` : ""}
+  </div>`;
 }
 const CORE = [["平板支撑（秒）",3,30,60],["死虫",3,8,12],["鸟狗式",3,8,12],["侧桥（秒）",3,20,40],["反向卷腹",3,10,15],["臀桥",3,10,15]];
-function extraEditor(){
-  return `<div class="tip stack" style="gap:8px"><b>${esc(t("today.extraTitle"))}</b>
-    <p class="small muted">${esc(t("today.extraDesc"))}</p>
-    <div class="row">${CORE.map(([n]) => `<button class="chip" data-act="ex-add" data-v="${esc(n)}">${getLang()==="en"?"+":"＋"} ${esc(exName(n))}</button>`).join("")}</div>
-    <div class="row" style="flex-wrap:nowrap"><input id="ex-new" list="ex-all" autocomplete="off" aria-label="${esc(t("today.extraPh"))}" placeholder="${esc(t("today.extraPh"))}"><button class="chip on" data-act="ex-add" data-v="">${esc(t("today.extraAdd"))}</button></div>
-    <datalist id="ex-all">${allExNames().map(n => `<option value="${esc(exName(n))}"></option>`).join("")}</datalist></div>`;
+function addExercisePanel(plan, date){
+  const open = S.addEx && S.addEx.date === date;
+  if (!open) {
+    return `<div class="addex-bar"><button type="button" class="btn block" id="today-add-ex-btn" data-act="addex-open">${esc(t("today.addExBtn"))}</button></div>`;
+  }
+  const ax = S.addEx;
+  const ddOpen = !!ax.ddOpen;
+  const opts = ddOpen ? edDropdownOptions("", ax) : [];
+  const activeIdx = ddOpen && Number.isInteger(ax.ddActive) && ax.ddActive >= 0 && ax.ddActive < opts.length ? ax.ddActive : -1;
+  const namedSession = !plan.custom && !plan.saved && (!!PROGRAM[plan.key] || isCustomRoutineKey(plan.key));
+  const sessionLabel = plan.routineName || progTitle(plan.key);
+  return `<div class="tip stack" id="addex-panel" role="group" aria-label="${esc(t("today.addExTitle"))}" style="gap:10px">
+    <div class="row between"><b id="addex-heading" tabindex="-1">${esc(t("today.addExTitle"))}</b><button type="button" class="link" data-act="addex-cancel">${esc(t("common.cancel"))}</button></div>
+    <div class="ex-combo-field">
+      <label class="lbl" for="addex-name" id="addex-name-lbl">${esc(t("ed.newEx"))}</label>
+      <div class="ex-combo${ddOpen?" is-open":""}" id="addex-combo">
+        <div class="ex-combo-box">
+          <input id="addex-name" name="exercise-search" data-addex="name" type="text" role="combobox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-autocomplete="list" aria-expanded="${ddOpen?"true":"false"}" aria-controls="addex-listbox"${activeIdx>=0?` aria-activedescendant="addex-opt-${activeIdx}"`:""} placeholder="${esc(t("ed.searchPh"))}" value="${esc(ax.name)}">
+          <button type="button" id="addex-clear" class="ex-combo-btn ex-combo-clear" data-act="addex-clear" aria-label="${esc(t("ed.clearAria"))}"${ax.name?"":" hidden"}>×</button>
+          <button type="button" id="addex-toggle" class="ex-combo-btn ex-combo-toggle" data-act="addex-dd-toggle" aria-label="${esc(t("ed.toggleListAria"))}" aria-expanded="${ddOpen?"true":"false"}" aria-controls="addex-listbox"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg></button>
+        </div>
+        <div id="addex-listbox" class="ex-combo-list" role="listbox" aria-labelledby="addex-name-lbl"${ddOpen?"":" hidden"}>${ddOpen ? renderEdListboxItems("", ax, "addex") : ""}</div>
+      </div>
+    </div>
+    <div class="grid3">
+      <label>${esc(t("today.sets"))}<input id="addex-sets" data-addex="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" value="${esc(ax.sets)}"></label>
+      <label>${esc(t("today.minReps"))}<input id="addex-lo" data-addex="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" value="${esc(ax.lo)}"></label>
+      <label>${esc(t("today.maxReps"))}<input id="addex-hi" data-addex="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" value="${esc(ax.hi)}"></label>
+    </div>
+    ${namedSession ? `<div><span class="small muted">${esc(t("ed.scopeLabel"))}</span><div class="row" style="margin-top:4px">
+      <button type="button" class="chip ${ax.scope==="once"?"on":""}" aria-pressed="${ax.scope==="once"}" data-act="addex-scope" data-v="once">${esc(t("today.addScopeOnce"))}</button>
+      <button type="button" class="chip ${ax.scope==="always"?"on":""}" aria-pressed="${ax.scope==="always"}" data-act="addex-scope" data-v="always">${esc(t("today.addScopeAlways", { name: sessionLabel }))}</button>
+    </div></div>` : ""}
+    <div class="row"><button type="button" class="btn primary" data-act="addex-save">${esc(t("today.addExSubmit"))}</button><button type="button" class="btn" data-act="addex-cancel">${esc(t("common.cancel"))}</button></div>
+  </div>`;
 }
-function customEditor(day){
-  const c = day.custom?.ex || [];
-  return `<div class="tip stack" style="gap:10px"><b>${esc(t("today.customTitle"))}</b>
-    ${c.length ? "" : `<p class="small muted">${esc(t("today.customEmpty"))}</p>`}
-    ${c.map((e,i) => `<div class="stack" style="gap:6px;border-top:1px solid var(--line,#8884);padding-top:8px">
-      <div class="row" style="flex-wrap:nowrap"><input id="cu-${i}-name" data-cu="${i}.name" list="ex-all" autocomplete="off" aria-label="${esc(t("today.customExAria", {n:i+1}))}" value="${esc(e.name ? exName(e.name) : "")}" placeholder="${esc(t("today.exNamePh"))}"><button class="chip bad" data-act="cu-del" data-v="${i}">${esc(t("common.delete"))}</button></div>
-      <div class="grid3"><label>${esc(t("today.sets"))}<input id="cu-${i}-sets" data-cu="${i}.sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" value="${esc(e.sets)}"></label>
-      <label>${esc(t("today.minReps"))}<input id="cu-${i}-lo" data-cu="${i}.lo" type="number" inputmode="numeric" autocomplete="off" min="1" value="${esc(e.lo)}"></label>
-      <label>${esc(t("today.maxReps"))}<input id="cu-${i}-hi" data-cu="${i}.hi" type="number" inputmode="numeric" autocomplete="off" min="1" value="${esc(e.hi)}"></label></div></div>`).join("")}
-    <datalist id="ex-all">${allExNames().map(n => `<option value="${esc(exName(n))}"></option>`).join("")}</datalist>
-    <div><span class="small muted">${esc(t("today.coreQuick"))}</span><div class="row" style="margin-top:4px">${CORE.map(([n]) => `<button class="chip" data-act="cu-add" data-v="${esc(n)}">${esc(exName(n))}</button>`).join("")}</div></div>
-    <div><button class="chip on" data-act="cu-add" data-v="">${esc(t("today.addBlank"))}</button></div></div>`;
+function saveRoutinePromptCard(date){
+  const srp = S.saveRoutinePrompt;
+  if (!srp || srp.date !== date || !Array.isArray(srp.exercises) || !srp.exercises.length) return "";
+  return `<section class="card srp-card" id="save-routine-prompt" aria-labelledby="srp-title">
+    <b id="srp-title">${esc(t("srp.title", { n: srp.exercises.length }))}</b>
+    <label>${esc(t("srp.nameLbl"))}<input id="srp-name" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" value="${esc(srp.name)}" placeholder="${esc(t("rt.routineNamePh"))}"></label>
+    <div class="row">
+      <button type="button" class="btn primary" data-act="srp-save">${esc(t("srp.saveBtn"))}</button>
+      <button type="button" class="btn" data-act="srp-dismiss">${esc(t("srp.dismissBtn"))}</button>
+    </div>
+  </section>`;
+}
+function routineMatchesExisting(exercises, p = S.profile){
+  const sig = list => JSON.stringify((list || []).map(e => [canonExName(e.name), +e.sets || 3, +e.lo || 0, +e.hi || 0]));
+  const target = sig(exercises);
+  return getCustomRoutines(p).some(r => sig(r.exercises) === target);
 }
 function weekStrip(){
-  const td = todayStr();
+  const td = todayStr(), flex = getScheduleMode(S.profile) === "flexible";
+  if (flex) {
+    const nextK = nextKey(td, S.profile);
+    return `<section class="card"><h3>${esc(t("today.next7"))}</h3>
+      <p class="small">${esc(t("today.weekFlexNext", { name: progTitle(nextK) }))}</p>
+      <div>${Array.from({length:8}, (_,i) => addDays(td, i)).map(d => {
+        const day = S.days[d] || {}, p = planFor(d);
+        const label = day.workout?.done ? progTitle(day.workout.key, day.workout.routineName)
+          : day.override === "rest" ? t("prog.rest")
+          : day.override ? progTitle(normOverrideKey(day.override))
+          : d === td ? progTitle(p.key)
+          : t("sched.flexible");
+        const muted = day.override === "rest" || (!day.workout?.done && !day.override && d !== td);
+        return `<button type="button" class="wk-row" data-act="goto" data-v="${d}"><span>${d===td?esc(t("today.todayPrefix")):""}${esc(fmtDate(d))}</span><span class="${muted?"muted":""}">${esc(label)}${p.saved?" ✓":""}</span></button>`;
+      }).join("")}</div><p class="small muted">${esc(t("today.weekFlexHint"))}</p></section>`;
+  }
   return `<section class="card"><h3>${esc(t("today.next7"))}</h3><div>${Array.from({length:8}, (_,i) => addDays(td, i)).map(d => {
-    const p = planFor(d), label = p.key ? progTitle(p.key) : t("prog.rest");
+    const p = planFor(d), label = p.key ? progTitle(p.key, p.routineName) : t("prog.rest");
     return `<button type="button" class="wk-row" data-act="goto" data-v="${d}"><span>${d===td?esc(t("today.todayPrefix")):""}${esc(fmtDate(d))}</span><span class="${p.key?"":"muted"}">${esc(label)}${p.saved?" ✓":""}</span></button>`;
   }).join("")}</div><p class="small muted">${esc(t("today.next7Hint"))}</p></section>`;
 }
@@ -3923,15 +4639,29 @@ function quickstartCard(tg = targets()){
       } else {
         const todayPlan = planFor(todayStr());
         const isWorkoutDay = !!todayPlan.key;
-        const nextTitle = isWorkoutDay
-          ? t("qs.step4NextWorkoutTitle", { title: progTitle(todayPlan.key) })
-          : t("qs.step4NextRestTitle");
-        const nextSub = isWorkoutDay ? t("qs.step4NextWorkoutSub") : t("qs.step4NextRestSub");
+        const pSrc = getPlanSource(S.profile);
+        const customRts = getCustomRoutines(S.profile);
+        let nextTitle, nextSub;
+        if (pSrc === "custom" && customRts.length > 0) {
+          const firstName = todayPlan.routineName || customRts[0].name;
+          nextTitle = t("qs.step4CustomReadyTitle", { name: firstName });
+          nextSub = t("qs.step4CustomReadySub");
+        } else if (pSrc === "custom" && customRts.length === 0) {
+          nextTitle = t("qs.step4CustomEmptyTitle");
+          nextSub = t("qs.step4CustomEmptySub");
+        } else {
+          nextTitle = isWorkoutDay
+            ? t("qs.step4NextWorkoutTitle", { title: progTitle(todayPlan.key, todayPlan.routineName) })
+            : t("qs.step4NextRestTitle");
+          nextSub = isWorkoutDay ? t("qs.step4ProgramSub") : t("qs.step4NextRestSub");
+        }
         const nextBtn = isWorkoutDay ? t("qs.goWorkoutPrimary") : t("qs.goRestPrimary");
+        const showCustomLink = pSrc !== "custom" || getScheduleMode(S.profile) !== "flexible";
         nextHtml = `<div class="qs-next" data-qs-next="workout">
           <h3 class="qs-next-title">${esc(nextTitle)}</h3>
           <p class="small muted">${esc(nextSub)}</p>
           <button type="button" class="btn primary block" data-act="qs-go-workout">${esc(nextBtn)}</button>
+          ${showCustomLink ? `<button type="button" class="link qs-rt-link" data-act="qs-go-routines">${esc(t("qs.customLink"))}</button>` : ""}
         </div>`;
       }
       const miniStepsHtml = steps.filter(s => s.key !== nextStep.key).map(s => {
@@ -3943,10 +4673,13 @@ function quickstartCard(tg = targets()){
         </li>`;
       }).join("");
       const showA2hs = !isStandaloneDisplay();
+      const showTipCustomLink = nextStep.key !== "workout" && (getPlanSource(S.profile) !== "custom" || getScheduleMode(S.profile) !== "flexible");
       bodyHtml = `<div id="qs-body" class="qs-body">
         ${nextHtml}
         <ul class="qs-mini-steps">${miniStepsHtml}</ul>
         <div class="tip qs-tips">
+          <p class="small" id="qs-tip-custom">${esc(t("qs.tipCustom"))}</p>
+          ${showTipCustomLink ? `<button type="button" class="link qs-rt-link" data-act="qs-go-routines">${esc(t("qs.customLink"))}</button>` : ""}
           <p class="small" id="qs-tip-feedback">${esc(t("qs.tipFeedback"))}</p>
           ${showA2hs ? `<p class="small" id="qs-tip-a2hs">${esc(t("qs.tipHomeScreen"))}</p>` : ""}
         </div>
@@ -4024,27 +4757,28 @@ function viewToday(){
   // 训练卡
   if (plan.key) {
     const d = getDraft(date, plan), done = day.workout?.done;
+    const planHeading = progTitle(plan.key, plan.routineName);
+    const noEx = plan.ex.length === 0;
     html += `<section class="card" id="today-plan-card">
-      <div class="row between"><div><span class="eyebrow">${esc(t("today.eyebrow", {wk, slot:slotLabel(plan.slot), preview:isFuture?t("today.previewSuffix"):""}))}</span><h2 id="today-plan-heading" tabindex="-1">${esc(progTitle(plan.key))}${plan.deload?esc(t("today.deloadSuffix")):""}</h2></div>
+      <div class="row between"><div><span class="eyebrow">${esc(t("today.eyebrow", {wk, slot:slotLabel(plan.slot), preview:isFuture?t("today.previewSuffix"):""}))}</span><h2 id="today-plan-heading" tabindex="-1">${esc(planHeading)}${plan.deload?esc(t("today.deloadSuffix")):""}</h2></div>
       ${done ? `<span class="chip on">${esc(t("today.done"))}</span>` : ""}</div>
-      <div class="row">${Object.keys(SLOT).map(k => `<button class="chip ${plan.slot===k?"on":""}" aria-pressed="${plan.slot===k}" data-act="slot" data-v="${k}">${esc(slotLabel(k))}</button>`).join("")}</div>
+      ${done ? "" : overrideRow(plan, day)}
+      <div class="row">${Object.keys(SLOT).map(k => `<button type="button" class="chip ${plan.slot===k?"on":""}" aria-pressed="${plan.slot===k}" data-act="slot" data-v="${k}">${esc(slotLabel(k))}</button>`).join("")}</div>
       <p class="tip">${esc(slotTip(plan.slot))}</p>
       ${plan.deload ? `<p class="tip warn">${esc(t("today.deloadTip", {who:plan.deload==="manual"?t("today.deloadManual"):t("today.deloadScheduled")}))}</p>` : ""}
       ${(p.injuries||[]).length ? `<p class="tip bad">${esc(t("today.injTip", {list:joinList(p.injuries.map(injLabel))}))}</p>` : ""}
       <div id="rest-timer-slot" class="rest-slot">${restTimerBarHtml()}</div>
-      ${plan.custom ? customEditor(day) : ""}
-      ${plan.ex.map((e,i) => exCard(e, i, d, date, plan)).join("")}
-      ${plan.custom ? "" : extraEditor()}
+      ${noEx ? `<div class="ex-empty" id="today-empty-ex"><p class="small muted">${esc(t("today.emptyCustomMsg"))}</p></div>` : plan.ex.map((e,i) => exCard(e, i, d, date, plan)).join("")}
+      ${addExercisePanel(plan, date)}
       <div class="ex"><b>${esc(t("today.feel"))}</b>
-        <div class="row">${[1,2,3,4,5].map(n => `<button class="chip ${+d.feel===n?"on":""}" aria-pressed="${+d.feel===n}" data-act="feel" data-v="${n}">${esc(feelLabel(n))}</button>`).join("")}</div>
+        <div class="row">${[1,2,3,4,5].map(n => `<button type="button" class="chip ${+d.feel===n?"on":""}" aria-pressed="${+d.feel===n}" data-act="feel" data-v="${n}">${esc(feelLabel(n))}</button>`).join("")}</div>
         <b>${esc(t("today.pain"))}</b>
-        <div class="row">${[["none",t("today.painNone")],["mild",t("today.painMild")],["pain",t("today.painBad")]].map(([k,l]) => `<button class="chip ${d.pain===k?"on":""}" aria-pressed="${d.pain===k}" data-act="pain" data-v="${k}">${esc(l)}</button>`).join("")}</div>
+        <div class="row">${[["none",t("today.painNone")],["mild",t("today.painMild")],["pain",t("today.painBad")]].map(([k,l]) => `<button type="button" class="chip ${d.pain===k?"on":""}" aria-pressed="${d.pain===k}" data-act="pain" data-v="${k}">${esc(l)}</button>`).join("")}</div>
         ${d.pain !== "none" ? `<label>${esc(t("today.painWhere"))}<input id="w-painarea" data-f="painArea" value="${esc(d.painArea)}" placeholder="${esc(t("today.painWherePh"))}"></label>` : ""}
         <label>${esc(t("today.note"))}<textarea id="w-note" data-f="note" placeholder="${esc(t("today.notePh"))}">${esc(d.note)}</textarea></label>
       </div>
       ${done ? "" : `<p class="small muted">${esc(t("today.draftHint"))}</p>`}
-      <button class="btn primary block" data-act="save-workout">${esc(done ? t("today.updateWorkout") : t("today.saveWorkout"))}</button>
-      ${done ? "" : overrideRow(plan, day)}
+      <button type="button" class="btn primary block" data-act="save-workout"${noEx ? " disabled" : ""}>${esc(done ? t("today.updateWorkout") : t("today.saveWorkout"))}</button>
     </section>`;
   } else {
     const next = nextKey(date);
@@ -4056,6 +4790,7 @@ function viewToday(){
       ${overrideRow(plan, day)}
     </section>`;
   }
+  html += saveRoutinePromptCard(date);
   // 有氧运动（力量日与休息日皆可记录，不影响热量目标）
   html += cardioCard(date, day);
   // 打卡
@@ -4087,30 +4822,31 @@ function viewToday(){
 }
 function exCard(e, i, d, date, plan){
   const s = suggest(e, date, plan.deload), de = d.exercises[i], exLabel = exName(e.name);
+  const tm = isTimedEx(e);
   const warm = i === 0 && s.w ? `<p class="small muted">${esc(t("ex.warmup", {w1:r25(s.w*0.5), w2:r25(s.w*0.7), w3:r25(s.w*0.9)}))}</p>` : "";
-  const editing = !e.extra && !plan.custom && S.ed?.date === date && S.ed.i === i;
+  const editing = S.ed?.date === date && S.ed.i === i;
   const exBtns = [];
-  if (e.extra) exBtns.push(`<button type="button" class="chip ${S.exDel === date + "|" + i ? "bad" : ""}" data-act="ex-del" data-v="${i}">${esc(S.exDel === date + "|" + i ? t("ex.delExtraConfirm") : t("ex.delExtra"))}</button>`);
-  else if (!plan.custom && !editing) exBtns.push(`<button type="button" class="chip" data-act="ed-open" data-v="${i}">${esc(plan.saved ? t("ex.editSaved") : t("ex.edit"))}</button>`);
+  if (e.extra && plan.saved) exBtns.push(`<button type="button" class="chip ${S.exDel === date + "|" + i ? "bad" : ""}" data-act="ex-del" data-v="${i}">${esc(S.exDel === date + "|" + i ? t("ex.delExtraConfirm") : t("ex.delExtra"))}</button>`);
+  else if (!editing) exBtns.push(`<button type="button" class="chip" data-act="ed-open" data-v="${i}">${esc(plan.saved ? t("ex.editSaved") : t("ex.edit"))}</button>`);
   if (!plan.saved) {
-    const restSec = parseRestSeconds(e.rest), restDisp = fmtRestDuration(restSec);
+    const restSec = e.restSec || parseRestSeconds(e.rest), restDisp = fmtRestDuration(restSec);
     const btnText = t("rest.startBtn", { time: restDisp });
     const btnAria = t("rest.startAria", { btn: btnText, ex: exLabel });
     exBtns.push(`<button type="button" class="chip rest-btn" data-act="rest-start" data-v="${i}" data-sec="${restSec}" aria-label="${esc(btnAria)}">${esc(btnText)}</button>`);
   }
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
-    <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, isTimed(e.name)))}</span></div>
+    <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, tm))}</span></div>
     ${e.why ? `<span class="small muted">${e.name !== e.orig ? esc(t("ex.swappedFrom", {orig:exName(e.orig)})) : ""}${esc(fmtWhy(e.why))}</span>` : ""}
-    ${editing ? editor(e) : ""}
+    ${editing ? editor(e, plan) : ""}
     ${exBtns.length ? `<div class="row">${exBtns.join("")}</div>` : ""}
     <p class="small">${esc(s.text)} <span class="muted">${esc(t("ex.restBetween", {rest:fmtRest(e.rest)}))}</span></p>
     ${s.stall ? `<p class="tip warn">${esc(t("ex.stall"))}</p>` : ""}
     ${warm}
     ${howTo(e.name)}
-    <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(isTimed(e.name)?t("ex.secCol"):t("ex.repsCol"))}</span>
+    <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}">
-      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(isTimed(e.name)?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}">`).join("")}
+      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}">`).join("")}
     </div></div>`;
 }
 /* ---- 动作编辑 ---- */
@@ -4140,6 +4876,8 @@ function userCustomExNames(builtInSet){
   const p = S.profile || {};
   Object.values(p.swaps || {}).forEach(add);
   Object.values(p.exEdits || {}).forEach(e => add(e?.name));
+  (p.customRoutines || []).forEach(r => (r?.exercises || []).forEach(e => add(e?.name)));
+  Object.values(p.programAdded || {}).forEach(list => (list || []).forEach(e => add(e?.name)));
   for (const day of Object.values(S.days || {})) {
     Object.values(day?.exEdits || {}).forEach(e => add(e?.name));
     (day?.custom?.ex || []).forEach(e => add(e?.name));
@@ -4217,7 +4955,12 @@ function edDropdownOptions(orig, ed){
   }
   return matched;
 }
-function renderEdListboxItems(orig, ed){
+function activeComboCtx(){
+  if (S.ed) return { state: S.ed, prefix: "ed", orig: S.ed.orig, isAdd: false };
+  if (S.addEx) return { state: S.addEx, prefix: "addex", orig: "", isAdd: true };
+  return null;
+}
+function renderEdListboxItems(orig, ed, prefix = "ed"){
   const opts = edDropdownOptions(orig, ed);
   const active = Number.isInteger(ed?.ddActive) && ed.ddActive >= 0 && ed.ddActive < opts.length ? ed.ddActive : -1;
   return opts.map((o, idx) => {
@@ -4231,24 +4974,29 @@ function renderEdListboxItems(orig, ed){
             ? t("ed.optSaved")
             : "";
     const cls = ["ex-combo-opt", o.isSelected ? "is-selected" : "", idx === active ? "is-active" : "", o.kind === "custom" ? "is-custom" : ""].filter(Boolean).join(" ");
-    return `<div role="option" tabindex="-1" id="ed-opt-${idx}" class="${cls}" aria-selected="${o.isSelected ? "true" : "false"}" data-ed-opt="${idx}" data-ed-val="${esc(o.value)}" data-ed-kind="${o.kind}"><span class="ex-opt-name">${esc(o.label)}</span>${tag ? `<span class="ex-opt-tag">${esc(tag)}</span>` : ""}</div>`;
+    return `<div role="option" tabindex="-1" id="${prefix}-opt-${idx}" class="${cls}" aria-selected="${o.isSelected ? "true" : "false"}" data-ed-opt="${idx}" data-ed-prefix="${prefix}" data-ed-val="${esc(o.value)}" data-ed-kind="${o.kind}"><span class="ex-opt-name">${esc(o.label)}</span>${tag ? `<span class="ex-opt-tag">${esc(tag)}</span>` : ""}</div>`;
   }).join("");
 }
-function isExComboEffectivelyVisible(listEl = $("#ed-listbox")){
-  const combo = $("#ed-combo");
+function isExComboEffectivelyVisible(listEl){
+  const ctx = activeComboCtx();
+  if (!ctx) return false;
+  const combo = $(`#${ctx.prefix}-combo`);
+  const list = listEl || $(`#${ctx.prefix}-listbox`);
   return Boolean(
-    S.ed?.ddOpen
-    && listEl
-    && !listEl.hidden
-    && !listEl.classList?.contains?.("is-cramped")
+    ctx.state?.ddOpen
+    && list
+    && !list.hidden
+    && !list.classList?.contains?.("is-cramped")
     && !combo?.classList?.contains?.("is-cramped")
-    && listEl.getAttribute?.("aria-hidden") !== "true"
+    && list.getAttribute?.("aria-hidden") !== "true"
   );
 }
 function positionExComboList({ allowScroll = false } = {}){
-  if (!S.ed?.ddOpen) return false;
-  const combo = $("#ed-combo");
-  const listEl = $("#ed-listbox");
+  const ctx = activeComboCtx();
+  if (!ctx?.state?.ddOpen) return false;
+  const { state, prefix } = ctx;
+  const combo = $(`#${prefix}-combo`);
+  const listEl = $(`#${prefix}-listbox`);
   if (!combo || !listEl || typeof combo.getBoundingClientRect !== "function") return false;
   const measure = () => {
     const vv = typeof window !== "undefined" ? window.visualViewport : null;
@@ -4288,15 +5036,15 @@ function positionExComboList({ allowScroll = false } = {}){
   const cramped = anchorOut || chosenSpace < 48;
   combo.classList?.toggle?.("is-cramped", cramped);
   listEl.classList?.toggle?.("is-cramped", cramped);
-  const inp = $("#ed-name");
-  const toggleBtn = $("#ed-toggle");
+  const inp = $(`#${prefix}-name`);
+  const toggleBtn = $(`#${prefix}-toggle`);
   if (cramped) {
     if (listEl.style) listEl.style.maxHeight = "0px";
     listEl.setAttribute?.("aria-hidden", "true");
     inp?.setAttribute?.("aria-expanded", "false");
     inp?.removeAttribute?.("aria-activedescendant");
     toggleBtn?.setAttribute?.("aria-expanded", "false");
-    if (S.ed) S.ed.ddActive = -1;
+    state.ddActive = -1;
     listEl.querySelectorAll?.(".ex-combo-opt.is-active")?.forEach?.(el => el.classList.remove("is-active"));
   } else {
     const maxH = Math.max(0, Math.min(220, chosenSpace));
@@ -4304,8 +5052,8 @@ function positionExComboList({ allowScroll = false } = {}){
     listEl.removeAttribute?.("aria-hidden");
     inp?.setAttribute?.("aria-expanded", "true");
     toggleBtn?.setAttribute?.("aria-expanded", "true");
-    if (S.ed && S.ed.ddActive >= 0) {
-      const activeId = `ed-opt-${S.ed.ddActive}`;
+    if (state.ddActive >= 0) {
+      const activeId = `${prefix}-opt-${state.ddActive}`;
       if (typeof document.getElementById === "function" && document.getElementById(activeId)) {
         inp?.setAttribute?.("aria-activedescendant", activeId);
       } else {
@@ -4318,13 +5066,14 @@ function positionExComboList({ allowScroll = false } = {}){
   return !cramped;
 }
 function syncEdDropdown({ allowScroll = false } = {}){
-  const ed = S.ed;
-  if (!ed) return;
-  const combo = $("#ed-combo");
-  const inp = $("#ed-name");
-  const clearBtn = $("#ed-clear");
-  const toggleBtn = $("#ed-toggle");
-  const listEl = $("#ed-listbox");
+  const ctx = activeComboCtx();
+  if (!ctx) return;
+  const { state: ed, prefix, orig } = ctx;
+  const combo = $(`#${prefix}-combo`);
+  const inp = $(`#${prefix}-name`);
+  const clearBtn = $(`#${prefix}-clear`);
+  const toggleBtn = $(`#${prefix}-toggle`);
+  const listEl = $(`#${prefix}-listbox`);
   const open = !!ed.ddOpen;
   if (combo?.classList) {
     combo.classList.toggle("is-open", open);
@@ -4339,12 +5088,12 @@ function syncEdDropdown({ allowScroll = false } = {}){
   if (listEl) {
     listEl.hidden = !open;
     if (open) {
-      const opts = edDropdownOptions(ed.orig, ed);
+      const opts = edDropdownOptions(orig, ed);
       if (ed.ddActive >= opts.length) ed.ddActive = opts.length ? opts.length - 1 : -1;
-      listEl.innerHTML = renderEdListboxItems(ed.orig, ed);
+      listEl.innerHTML = renderEdListboxItems(orig, ed, prefix);
       positionExComboList({ allowScroll });
       if (isExComboEffectivelyVisible(listEl) && ed.ddActive >= 0 && inp?.setAttribute) {
-        const activeId = `ed-opt-${ed.ddActive}`;
+        const activeId = `${prefix}-opt-${ed.ddActive}`;
         inp.setAttribute("aria-activedescendant", activeId);
         const activeEl = typeof document.getElementById === "function" ? document.getElementById(activeId) : null;
         if (typeof activeEl?.scrollIntoView === "function") activeEl.scrollIntoView({ block: "nearest" });
@@ -4362,39 +5111,58 @@ function syncEdDropdown({ allowScroll = false } = {}){
     inp?.removeAttribute?.("aria-activedescendant");
   }
 }
-function selectEditorExercise(val, { isCustom = false, keepFocus = false } = {}){
-  syncEditorInputsFromDom();
-  if (!S.ed) return;
+function selectEditorExercise(val, { isCustom = false, keepFocus = false, prefix = null } = {}){
+  const ctx = prefix === "addex"
+    ? (S.addEx ? { state: S.addEx, prefix: "addex", isAdd: true } : null)
+    : prefix === "ed"
+      ? (S.ed ? { state: S.ed, prefix: "ed", isAdd: false } : null)
+      : activeComboCtx();
+  if (!ctx) return;
+  if (ctx.isAdd) syncAddExInputsFromDom(); else syncEditorInputsFromDom();
+  const st = ctx.state;
+  if (!st) return;
   if (isCustom) {
-    S.ed.name = String(val ?? "").trim();
+    st.name = String(val ?? "").trim();
   } else {
     const canon = canonExName(val);
     const m = exMeta(canon);
     const next = {name:exName(canon)};
     if (m) {
-      if (!S.ed.loTouched && m.lo != null) next.lo = m.lo;
-      if (!S.ed.hiTouched && m.hi != null) next.hi = m.hi;
+      if (!st.loTouched && m.lo != null) next.lo = m.lo;
+      if (!st.hiTouched && m.hi != null) next.hi = m.hi;
+    } else if (isTimed(canon)) {
+      if (!st.loTouched) next.lo = 30;
+      if (!st.hiTouched) next.hi = 60;
     }
-    Object.assign(S.ed, next);
+    Object.assign(st, next);
   }
-  S.ed.ddOpen = false;
-  S.ed.ddFilter = false;
-  S.ed.ddActive = -1;
+  st.ddOpen = false;
+  st.ddFilter = false;
+  st.ddActive = -1;
   render();
   if (keepFocus) {
     suppressEdFocusOpen = true;
-    focusEl($("#ed-name"));
+    focusEl($(`#${ctx.prefix}-name`));
     suppressEdFocusOpen = false;
   }
 }
-function editor(e){
-  const ed = S.ed, dayKey = planFor(S.date).key;
+function editor(e, planArg = null){
+  const ed = S.ed, plan = planArg || planFor(S.date), dayKey = plan.key;
   const open = !!ed.ddOpen;
   const opts = open ? edDropdownOptions(e.orig, ed) : [];
   const activeIdx = open && Number.isInteger(ed.ddActive) && ed.ddActive >= 0 && ed.ddActive < opts.length ? ed.ddActive : -1;
+  const alts = altsFor(e.orig);
+  const isNamedTemplate = !plan.custom && !e.extra && (!!PROGRAM[dayKey] || isCustomRoutineKey(dayKey));
+  const isCustomRt = isCustomRoutineKey(dayKey);
+  const alwaysLabel = PROGRAM[dayKey]
+    ? t("ed.scopeAlways", {day:progLabel(dayKey)})
+    : isCustomRt
+      ? t("ed.scopeAlwaysRoutine", {name:progTitle(dayKey)})
+      : t("ed.scopeAlwaysFallback");
+  const routineName = plan.routineName || progTitle(dayKey);
   return `<div class="tip stack" role="group" aria-label="${esc(t("ed.title", {orig:exName(e.orig)}))}" style="gap:10px">
     <div class="row between"><b id="ed-heading" tabindex="-1">${esc(t("ed.title", {orig:exName(e.orig)}))}</b><button type="button" class="link" data-act="ed-cancel">${esc(t("common.collapse"))}</button></div>
-    <div><span class="small muted">${esc(t("ed.alts"))}</span><div class="row" style="margin-top:4px">${altsFor(e.orig).map(n => `<button type="button" class="chip ${canonExName(ed.name)===n?"on":""}" aria-pressed="${canonExName(ed.name)===n}" data-act="ed-pick" data-v="${esc(n)}">${esc(exName(n))}</button>`).join("")}</div></div>
+    ${alts.length ? `<div><span class="small muted">${esc(t("ed.alts"))}</span><div class="row" style="margin-top:4px">${alts.map(n => `<button type="button" class="chip ${canonExName(ed.name)===n?"on":""}" aria-pressed="${canonExName(ed.name)===n}" data-act="ed-pick" data-v="${esc(n)}">${esc(exName(n))}</button>`).join("")}</div></div>` : ""}
     <div class="ex-combo-field">
       <label class="lbl" for="ed-name" id="ed-name-lbl">${esc(t("ed.newEx"))}</label>
       <div class="ex-combo${open?" is-open":""}" id="ed-combo">
@@ -4403,13 +5171,13 @@ function editor(e){
           <button type="button" id="ed-clear" class="ex-combo-btn ex-combo-clear" data-act="ed-clear" aria-label="${esc(t("ed.clearAria"))}"${ed.name?"":" hidden"}>×</button>
           <button type="button" id="ed-toggle" class="ex-combo-btn ex-combo-toggle" data-act="ed-dd-toggle" aria-label="${esc(t("ed.toggleListAria"))}" aria-expanded="${open?"true":"false"}" aria-controls="ed-listbox"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5.5 7.5 10 12l4.5-4.5"/></svg></button>
         </div>
-        <div id="ed-listbox" class="ex-combo-list" role="listbox" aria-labelledby="ed-name-lbl"${open?"":" hidden"}>${open ? renderEdListboxItems(e.orig, ed) : ""}</div>
+        <div id="ed-listbox" class="ex-combo-list" role="listbox" aria-labelledby="ed-name-lbl"${open?"":" hidden"}>${open ? renderEdListboxItems(e.orig, ed, "ed") : ""}</div>
       </div>
     </div>
     <div class="grid3">
-      <label>${esc(t("today.sets"))}<input id="ed-sets" data-ed="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="8" value="${esc(ed.sets)}"></label>
-      <label>${esc(t("today.minReps"))}<input id="ed-lo" data-ed="lo" type="number" inputmode="numeric" autocomplete="off" min="1" value="${esc(ed.lo)}"></label>
-      <label>${esc(t("today.maxReps"))}<input id="ed-hi" data-ed="hi" type="number" inputmode="numeric" autocomplete="off" min="1" value="${esc(ed.hi)}"></label>
+      <label>${esc(t("today.sets"))}<input id="ed-sets" data-ed="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" value="${esc(ed.sets)}"></label>
+      <label>${esc(t("today.minReps"))}<input id="ed-lo" data-ed="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" value="${esc(ed.lo)}"></label>
+      <label>${esc(t("today.maxReps"))}<input id="ed-hi" data-ed="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" value="${esc(ed.hi)}"></label>
     </div>
     ${S.sample ? `<div class="stack" style="gap:6px">
       <label>${esc(t("ed.whyLabel"))}<input id="ed-why" data-ed="why" value="${esc(ed.why)}" placeholder="${esc(t("ed.whyPh"))}"></label>
@@ -4419,10 +5187,19 @@ function editor(e){
       ${aiBudgetNotice()}
       <p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>
     </div>` : ""}
-    <div><span class="small muted">${esc(t("ed.scopeLabel"))}</span><div class="row" style="margin-top:4px">
+    ${isNamedTemplate || ed.rec ? `<div><span class="small muted">${esc(t("ed.scopeLabel"))}</span><div class="row" style="margin-top:4px">
       <button type="button" class="chip ${ed.scope==="once"?"on":""}" aria-pressed="${ed.scope==="once"}" data-act="ed-scope" data-v="once">${esc(ed.rec ? t("ed.scopeRecOnce") : t("ed.scopeToday"))}</button>
-      <button type="button" class="chip ${ed.scope==="always"?"on":""}" aria-pressed="${ed.scope==="always"}" data-act="ed-scope" data-v="always">${esc(PROGRAM[dayKey] ? t("ed.scopeAlways", {day:progLabel(dayKey)}) : t("ed.scopeAlwaysFallback"))}</button></div></div>
-    <div class="grid2"><button type="button" class="btn primary" data-act="ed-save">${esc(t("common.save"))}</button>${ed.rec ? "" : `<button type="button" class="btn" data-act="ed-reset">${esc(t("ed.reset"))}</button>`}</div>
+      <button type="button" class="chip ${ed.scope==="always"?"on":""}" aria-pressed="${ed.scope==="always"}" data-act="ed-scope" data-v="always">${esc(alwaysLabel)}</button></div></div>` : ""}
+    <div class="grid2"><button type="button" class="btn primary" data-act="ed-save">${esc(t("common.save"))}</button>${!ed.rec && isNamedTemplate && !isCustomRt ? `<button type="button" class="btn" data-act="ed-reset">${esc(t("ed.reset"))}</button>` : `<button type="button" class="btn" data-act="ed-cancel">${esc(t("common.cancel"))}</button>`}</div>
+    ${!ed.rec ? `<div class="ed-danger-box">
+      ${ed.confirmRemove && isNamedTemplate ? `<p class="small muted">${esc(t("ed.removeConfirmHint"))}</p>
+        <div class="row">
+          <button type="button" class="btn danger small" data-act="ed-remove-once">${esc(t("ed.removeScopeOnce"))}</button>
+          <button type="button" class="btn danger small" data-act="ed-remove-always">${esc(t("ed.removeScopeAlways", {name: routineName}))}</button>
+          <button type="button" class="btn small" data-act="ed-remove-cancel">${esc(t("common.cancel"))}</button>
+        </div>`
+      : `<div><button type="button" class="btn danger small" data-act="${isNamedTemplate ? "ed-remove-ask" : "ed-remove-once"}">${esc(t("ed.removeBtn"))}</button></div>`}
+    </div>` : ""}
     <p class="small muted">${esc(ed.rec ? t("ed.recHint") : t("ed.planHint"))}</p>
   </div>`;
 }
@@ -4440,14 +5217,37 @@ function syncEditorInputsFromDom(){
   }
   return ed;
 }
+function syncAddExInputsFromDom(){
+  const ax = S.addEx;
+  if (!ax) return null;
+  for (const [id, key] of [["#addex-name","name"],["#addex-sets","sets"],["#addex-lo","lo"],["#addex-hi","hi"]]) {
+    const el = $(id);
+    if (!el || el.value === undefined) continue;
+    const touch = ED_TOUCH[key];
+    if (touch && normEdVal(el.value) !== normEdVal(ax[key])) ax[touch] = true;
+    ax[key] = el.value;
+  }
+  return ax;
+}
+function openAddEx(){
+  S.ed = null;
+  S.exComboComposingEl = null;
+  S.addEx = {
+    date: S.date, name: "", sets: 3, lo: 8, hi: 12, scope: "once",
+    setsTouched: false, loTouched: false, hiTouched: false,
+    ddOpen: true, ddFilter: false, ddActive: -1
+  };
+}
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const longTerm = !!(S.profile.exEdits || {})[e.orig];
+  S.addEx = null;
   S.exComboComposingEl = null;
   S.ed = {
     date:S.date, i, orig:e.orig, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
     why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
-    setsTouched:false, loTouched:false, hiTouched:false,
+    isExtra:!!e.extra, extraIdx:e.extraIdx, customIdx:e.customIdx,
+    setsTouched:false, loTouched:false, hiTouched:false, confirmRemove:false,
     ddOpen:false, ddFilter:false, ddActive:-1
   };
 }
@@ -4495,29 +5295,64 @@ async function saveEdit(reset){
   const ed = syncEditorInputsFromDom();
   if (!ed) return;
   if (ed.rec && !reset) return saveRecordEdit();
-  const name = canonExName(ed.name), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
-  if (!reset && (!name || !(sets >= 1 && sets <= 8) || !(lo >= 1) || !(hi >= lo))) { toast(t("ed.errInvalid")); return; }
+  const name = canonExName(cleanRoutineText(ed.name, CUSTOM_EX_NAME_MAX)), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
+  if (!reset && (!name || !(sets >= 1 && sets <= 10) || !(lo >= 1 && lo <= 300) || !(hi >= lo && hi <= 600))) { toast(t("ed.errInvalid")); return; }
   const meta = exMeta(name);
-  const val = {name, sets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
+  const val = {name, sets, lo, hi, timed: isTimed(name), inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
   const today = todayStr(), hadLong = !!(S.profile.exEdits || {})[ed.orig];
   const deloadOnDate = !!isDeload(ed.date);
   const exactToday = deloadOnDate || ed.setsTouched;
+  const isCustomWorkout = ed.planKey === "custom" && ed.customIdx != null;
+  const isExtraSlot = !!ed.isExtra && ed.extraIdx != null;
+  const isCustomRt = isCustomRoutineKey(ed.planKey);
   const prevActiveDay = !reset && ed.scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile) : null;
   S.ed = null;
   try {
+    if (isCustomWorkout) {
+      await updateDay(ed.date, day => {
+        if (day.custom?.ex?.[ed.customIdx]) day.custom.ex[ed.customIdx] = {...day.custom.ex[ed.customIdx], name, sets, lo, hi, timed:isTimed(name)};
+      });
+      toast(t("toast.todaySwapSaved"));
+      return;
+    }
+    if (isExtraSlot) {
+      await updateDay(ed.date, day => {
+        if (day.extra?.ex?.[ed.extraIdx]) day.extra.ex[ed.extraIdx] = {...day.extra.ex[ed.extraIdx], name, sets, lo, hi, timed:isTimed(name)};
+      });
+      toast(t("toast.todaySwapSaved"));
+      return;
+    }
     let savedLong = null;
     if (!reset && ed.scope === "always") {
-      await updateProfile(p => {
-        const longSets = !ed.setsTouched
-          ? (fullBaselineSetsForSlot(ed.orig, p, ed.planKey) ?? sets)
-          : sets;
-        savedLong = {...val, sets: longSets};
-        p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
-        (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
-      });
+      if (isCustomRt) {
+        await updateProfile(p => {
+          const rts = getCustomRoutines(p);
+          const rt = rts.find(r => r.id === ed.planKey);
+          if (rt) {
+            const idx = rt.exercises.findIndex(x => x.name === ed.orig);
+            const longSets = !ed.setsTouched ? (rt.exercises[idx]?.sets ?? sets) : sets;
+            const cleanEx = sanitizeCustomExercise({...val, sets: longSets});
+            if (idx >= 0 && cleanEx) rt.exercises[idx] = cleanEx;
+            p.customRoutines = rts;
+            savedLong = {...val, sets: longSets};
+            if (p.exEdits && p.exEdits[ed.orig]) { p.exEdits = {...p.exEdits}; delete p.exEdits[ed.orig]; }
+            if (p.swaps && p.swaps[ed.orig]) { p.swaps = {...p.swaps}; delete p.swaps[ed.orig]; }
+            (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+          }
+        });
+      } else {
+        await updateProfile(p => {
+          const longSets = !ed.setsTouched
+            ? (fullBaselineSetsForSlot(ed.orig, p, ed.planKey) ?? sets)
+            : sets;
+          savedLong = {...val, sets: longSets};
+          p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
+          (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+        });
+      }
     }
     const longRef = savedLong ? {name:savedLong.name, sets:savedLong.sets, lo:savedLong.lo, hi:savedLong.hi} : null;
-    const keepDayOverride = !reset && ed.scope === "always" && (
+    const keepDayOverride = !reset && ed.scope === "always" && !isCustomRt && (
       (ed.setsTouched && deloadOnDate)
       || (!ed.setsTouched && prevActiveDay && (prevActiveDay.exactSets || prevActiveDay.sets !== savedLong?.sets))
     );
@@ -4539,11 +5374,169 @@ async function saveEdit(reset){
         }
       } else {
         day.exEdits[ed.orig] = {...clone(val), ...(exactToday ? {exactSets:true} : {})};
+        if (getScheduleMode() === "flexible" && !day.override) day.lockedKey = ed.planKey;
       }
       if (!Object.keys(day.exEdits).length) delete day.exEdits;
     });
     if (reset && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
     toast(reset ? t("toast.resetDefault") : ed.scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
+  } catch {}
+}
+async function saveAddEx(){
+  const ax = syncAddExInputsFromDom();
+  if (!ax) return;
+  const name = canonExName(cleanRoutineText(ax.name, CUSTOM_EX_NAME_MAX));
+  const sets = Math.round(+ax.sets), lo = Math.round(+ax.lo), hi = Math.round(+ax.hi);
+  if (!name) { toast(t("toast.needExName")); focusEl($("#addex-name")); return; }
+  if (!(sets >= 1 && sets <= 10) || !(lo >= 1 && lo <= 300) || !(hi >= lo && hi <= 600)) { toast(t("ed.errInvalid")); return; }
+  const date = ax.date || S.date;
+  const plan = planFor(date);
+  const cleanEx = sanitizeCustomExercise({ name, sets, lo, hi, timed: isTimed(name) });
+  if (!cleanEx) { toast(t("toast.needExName")); return; }
+  const namedSession = !plan.custom && !plan.saved && (!!PROGRAM[plan.key] || isCustomRoutineKey(plan.key));
+  const scope = namedSession && ax.scope === "always" ? "always" : "once";
+  S.addEx = null;
+  try {
+    if (plan.custom) {
+      await updateDay(date, d => {
+        d.custom = d.custom || { ex: [] };
+        d.custom.ex = [...(d.custom.ex || []), cleanEx];
+        if (!d.override) d.override = "custom";
+      });
+      toast(t("toast.exAdded", { name: exName(cleanEx.name) }));
+    } else if (scope === "always") {
+      const rt = findCustomRoutine(plan.key);
+      if (rt) {
+        if (rt.exercises.length >= CUSTOM_ROUTINE_EX_MAX) { toast(t("ed.errInvalid")); return; }
+        await updateProfile(p => {
+          const rts = getCustomRoutines(p);
+          const target = rts.find(r => r.id === rt.id);
+          if (target && target.exercises.length < CUSTOM_ROUTINE_EX_MAX) {
+            target.exercises.push(cleanEx);
+            p.customRoutines = rts;
+          }
+        });
+        toast(t("toast.exAddedAlways", { name: rt.name, ex: exName(cleanEx.name) }));
+      } else if (PROGRAM[plan.key]) {
+        await updateProfile(p => {
+          const cur = Array.isArray(p.programAdded?.[plan.key]) ? p.programAdded[plan.key] : [];
+          if (cur.length < CUSTOM_ROUTINE_EX_MAX) {
+            p.programAdded = { ...(p.programAdded || {}), [plan.key]: [...cur, cleanEx] };
+          }
+          if (Array.isArray(p.programRemoved?.[plan.key]) && p.programRemoved[plan.key].includes(cleanEx.name)) {
+            p.programRemoved = { ...p.programRemoved, [plan.key]: p.programRemoved[plan.key].filter(x => x !== cleanEx.name) };
+          }
+        });
+        toast(t("toast.exAddedAlways", { name: progTitle(plan.key), ex: exName(cleanEx.name) }));
+      }
+    } else {
+      await updateDay(date, d => {
+        d.extra = d.extra || { ex: [] };
+        d.extra.ex = [...(d.extra.ex || []), cleanEx];
+        if (getScheduleMode() === "flexible" && !d.override && plan.key) d.lockedKey = plan.key;
+      });
+      toast(t("toast.exAdded", { name: exName(cleanEx.name) }));
+    }
+  } catch {}
+}
+async function removeExerciseFromToday(scope){
+  const ed = S.ed;
+  if (!ed || ed.rec) return;
+  const date = ed.date, i = ed.i;
+  const plan = planFor(date);
+  const e = plan.ex[i];
+  if (!e) { S.ed = null; render(); return; }
+  const dr = getDraft(date, plan);
+  const isCustomRt = isCustomRoutineKey(plan.key);
+  const routineName = plan.routineName || progTitle(plan.key);
+  if (scope === "always" && isCustomRt) {
+    const rt = findCustomRoutine(plan.key);
+    if (rt && rt.exercises.length <= 1) {
+      toast(t("rt.errNoEx"));
+      return;
+    }
+  }
+  S.ed = null;
+  try {
+    if (e.customIdx != null) {
+      await updateDay(date, d => {
+        if (Array.isArray(d.custom?.ex)) d.custom.ex = d.custom.ex.filter((_, idx) => idx !== e.customIdx);
+      }, { quiet: true });
+    } else if (e.extraIdx != null) {
+      await updateDay(date, d => {
+        if (Array.isArray(d.extra?.ex)) d.extra.ex = d.extra.ex.filter((_, idx) => idx !== e.extraIdx);
+      }, { quiet: true });
+    } else if (scope === "always") {
+      if (isCustomRt) {
+        await updateProfile(p => {
+          const rts = getCustomRoutines(p);
+          const target = rts.find(r => r.id === plan.key);
+          if (target && target.exercises.length > 1) {
+            const rmIdx = target.exercises.findIndex(x => x.name === e.orig);
+            if (rmIdx >= 0) target.exercises.splice(rmIdx, 1);
+            p.customRoutines = rts;
+          }
+        }, { quiet: true });
+      } else if (PROGRAM[plan.key]) {
+        await updateProfile(p => {
+          const addedList = Array.isArray(p.programAdded?.[plan.key]) ? p.programAdded[plan.key] : [];
+          const addedIdx = addedList.findIndex(x => x.name === e.orig);
+          if (addedIdx >= 0) {
+            p.programAdded = { ...(p.programAdded || {}), [plan.key]: addedList.filter((_, idx) => idx !== addedIdx) };
+          } else {
+            const curRm = Array.isArray(p.programRemoved?.[plan.key]) ? p.programRemoved[plan.key] : [];
+            if (!curRm.includes(e.orig)) p.programRemoved = { ...(p.programRemoved || {}), [plan.key]: [...curRm, e.orig] };
+          }
+        }, { quiet: true });
+      }
+    } else {
+      await updateDay(date, d => {
+        const cur = Array.isArray(d.removedEx) ? d.removedEx : [];
+        if (!cur.includes(e.orig)) d.removedEx = [...cur, e.orig];
+        if (getScheduleMode() === "flexible" && !d.override && plan.key) d.lockedKey = plan.key;
+      }, { quiet: true });
+    }
+    if (Array.isArray(dr.exercises) && dr.exercises[i]) {
+      dr.exercises.splice(i, 1);
+      persistDrafts();
+    }
+    render();
+    toast(scope === "always" ? t("toast.exRemovedAlways", { name: routineName }) : t("toast.exRemoved"));
+  } catch { render(); }
+}
+async function saveRoutineFromPrompt(){
+  const srp = S.saveRoutinePrompt;
+  if (!srp || !Array.isArray(srp.exercises) || !srp.exercises.length) return;
+  const rawName = $("#srp-name")?.value ?? srp.name;
+  const existing = getCustomRoutines();
+  if (existing.length >= CUSTOM_ROUTINES_MAX) {
+    toast(t("rt.maxLimit", { max: CUSTOM_ROUTINES_MAX }));
+    return;
+  }
+  const name = cleanRoutineText(rawName, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", { n: existing.length + 1 });
+  const exercises = srp.exercises.map(sanitizeCustomExercise).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
+  if (!exercises.length) return;
+  const seen = new Set(existing.map(r => r.id));
+  const newRt = { id: makeRoutineId(seen), name, exercises };
+  try {
+    await updateProfile(p => {
+      const rts = getCustomRoutines(p);
+      if (rts.length >= CUSTOM_ROUTINES_MAX) return;
+      rts.push(newRt);
+      p.customRoutines = rts;
+    }, { quiet: true });
+    if (S.days[srp.date]?.workout?.done && S.days[srp.date].workout.key === "custom" && getPlanSource() === "custom") {
+      await updateDay(srp.date, day => {
+        if (day.workout?.done) {
+          day.workout.key = newRt.id;
+          day.workout.routineId = newRt.id;
+          day.workout.routineName = newRt.name;
+        }
+      }, { quiet: true });
+    }
+    S.saveRoutinePrompt = null;
+    render();
+    toast(t("srp.toastSaved", { name: newRt.name }));
   } catch {}
 }
 
@@ -5254,7 +6247,7 @@ function viewLog(){
   <section class="card"><div class="kpis">
     <div class="kpi"><span class="v">${a7?a7.toFixed(1):"–"}</span><span class="k">${esc(t("log.kpiWeight"))}</span></div>
     <div class="kpi"><span class="v" style="color:${rate==null?"inherit":rateColor(rate)}">${rate==null?"–":(rate>0?"+":"")+rate.toFixed(2)+"%"}</span><span class="k">${esc(t("log.kpiRate"))}</span></div>
-    <div class="kpi"><span class="v">${w7}/${S.profile.trainDays.length}</span><span class="k">${esc(t("log.kpiWorkouts"))}</span></div>
+    <div class="kpi"><span class="v">${w7}/${getDaysPerWeek(S.profile)}</span><span class="k">${esc(t("log.kpiWorkouts"))}</span></div>
     <div class="kpi"><span class="v">${weekIndex(td)+1}</span><span class="k">${esc(t("log.kpiWeek"))}</span></div>
   </div>${chart(cs)}${(() => { const b = avgBf(td), pb = avgBf(addDays(td,-7)); return b != null ? `<p class="small muted">${esc(t("log.bfAvgNote", {b:b.toFixed(1), prev:pb != null ? t("log.bfPrev", {pb:pb.toFixed(1)}) : ""}))}</p>` : ""; })()}</section>
   ${balanceCard()}
@@ -5265,11 +6258,16 @@ function viewLog(){
 function liftSeries(){
   const by = {};
   Object.values(S.days).filter(d => d.workout?.done && !d.workout.deload).sort((a,b)=>a.date.localeCompare(b.date)).forEach(d => {
-    (d.workout.exercises || []).forEach(e => {
+    const planList = Array.isArray(d.workout.plan) ? d.workout.plan : [];
+    (d.workout.exercises || []).forEach((e, idx) => {
       let best = null;
       (e.sets || []).forEach(st => { const w = numOr(st.w), r = numOr(st.r); if (w == null || r == null || r <= 0) return;
         const sc = w > 0 ? w*(1 + r/30) : r; if (!best || sc > best.sc) best = {w, r, sc}; });
-      if (best && e.name) (by[e.name] = by[e.name] || []).push({date:d.date, ...best});
+      const key = canonExName(e.name);
+      if (best && key) {
+        const timed = !!(planList[idx]?.timed || isTimed(key));
+        (by[key] = by[key] || []).push({date:d.date, timed, ...best});
+      }
     });
   });
   return by;
@@ -5280,7 +6278,7 @@ function liftCard(){
   const sel = names.includes(S.liftSel) ? S.liftSel : (names.includes(lsGet("bj-lift","")) ? lsGet("bj-lift","") : names[0]);
   const pts = by[sel].slice(-20), bw = pts.every(p => p.w === 0);
   const first = pts[0], last = pts[pts.length-1];
-  const tm = isTimed(sel), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
+  const tm = isTimed(sel) || pts.some(p => p.timed), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
   let delta = "";
   if (pts.length >= 2) { const d = bw ? last.r - first.r : Math.round((last.sc - first.sc)/first.sc*100);
     delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):(getLang()==="en"?fmtPlural(Math.abs(d), "rep"):t("log.unitReps"))}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
@@ -5406,7 +6404,7 @@ function chart(cs){
 function dayRow(d){
   const m = dayMacros(d.date), w = d.workout, cardio = sanitizeCardioList(d.cardio);
   const tags = [];
-  if (w?.done) tags.push(`<span class="chip on">${esc(progLabel(w.key))}${w.feel?" · "+esc(feelLabel(w.feel)):""}</span>`);
+  if (w?.done) tags.push(`<span class="chip on">${esc(progLabel(w.key, w.routineName))}${w.feel?" · "+esc(feelLabel(w.feel)):""}</span>`);
   if (w?.pain && w.pain !== "none") tags.push(`<span class="chip ${w.pain==="pain"?"bad":"warn"}">${esc(w.pain==="pain"?t("log.painHard"):t("log.painMild"))}</span>`);
   if (cardio.length) {
     const summary = cardio.map(c => formatCardioDailyItem(c, getLang(), d.date)).join(getLang() === "en" ? ", " : "、");
@@ -5440,7 +6438,7 @@ function insights(){
   } else out.push({lv:"info", title:t("ins.needWeightTitle"), text:t("ins.needWeightBody")});
   // 训练出勤
   const done7 = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && d.workout?.done);
-  const plannedN = (p.trainDays||[]).length;
+  const plannedN = getDaysPerWeek(p);
   if (diffDays(today, p.startDate) >= 6) out.push(done7.length >= plannedN ? {lv:"good", title:t("ins.trainGoodTitle"), text:t("ins.trainGoodBody", {done:done7.length, sessionWord:fmtPlural(done7.length, "session")})} : {lv:"warn", title:t("ins.trainLowTitle"), text:t("ins.trainLowBody", {done:done7.length, plan:plannedN, sessionWord:fmtPlural(plannedN, "session")})});
   // 疼痛
   const pains = Object.values(S.days).filter(d => diffDays(today, d.date) < 14 && d.workout?.pain === "pain");
@@ -5675,7 +6673,12 @@ function adoptPreview(a){
     return {preview:_tr("fb.prevStage", {cur:curSt, next:nextSt}), hint:_tr("fb.hintStage")};
   }
   const progEx = typeof PROGRAM !== "undefined" && typeof ORDER !== "undefined" ? ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from) : null;
-  const cur = progEx && S.profile && typeof resolveEx === "function" ? resolveEx(progEx) : null;
+  const customEx = !progEx && S.profile && typeof getCustomRoutines === "function"
+    ? getCustomRoutines(S.profile).flatMap(r => r.exercises).find(e => e.name === a.from)
+    : null;
+  const cur = progEx && S.profile && typeof resolveEx === "function"
+    ? resolveEx(progEx)
+    : (customEx && typeof resolveCustomRoutineEx === "function" ? resolveCustomRoutineEx(customEx, S.profile) : null);
   const leftName = cur && cur.name !== a.from ? _tr("fb.curEx", {from:_ex(a.from), cur:_ex(cur.name)}) : _ex(a.from);
   const leftSpec = cur ? ` ${_presc(num(cur.sets), num(cur.lo), num(cur.hi), cur.name || a.from)}` : "";
   const toName = _ex(a.to || cur?.name || a.from);
@@ -5699,6 +6702,9 @@ function fbCard(f){
 function dataDigest(lang = getLang()){
   const today = todayStr(), p = S.profile, t = targets();
   const lines = [];
+  const customRts = getCustomRoutines(p);
+  const useCustom = getPlanSource(p) === "custom" && customRts.length > 0;
+  const isFlex = getScheduleMode(p) === "flexible";
   if (lang === "en") {
     const exDisp = n => hasOwn(EX_EN, n) ? EX_EN[n] : n;
     const feelEn = ["", I18N.en["feel.1"], I18N.en["feel.2"], I18N.en["feel.3"], I18N.en["feel.4"], I18N.en["feel.5"]];
@@ -5708,7 +6714,7 @@ function dataDigest(lang = getLang()){
       let s = `${date}: `;
       if (c.weight) s += `weight ${c.weight}kg `; if (c.steps) s += `steps ${c.steps} `; if (c.sleep) s += `sleep ${c.sleep}h `; if (c.bf) s += `BF ${c.bf}% `; if (c.waist) s += `waist ${c.waist}cm `;
       if (w?.done) {
-        const wTitle = PROGRAM[w.key] ? I18N.en[`prog.${w.key}.title`] : (w.key === "custom" ? I18N.en["prog.custom"] : I18N.en["prog.workout"]);
+        const wTitle = PROGRAM[w.key] ? I18N.en[`prog.${w.key}.title`] : (w.routineName || findCustomRoutine(w.key, p)?.name || (w.key === "custom" ? I18N.en["prog.custom"] : I18N.en["prog.workout"]));
         s += `| Workout ${wTitle} feel:${feelEn[w.feel]||"unlogged"} pain:${w.pain==="pain"?"clear("+(w.painArea||"")+")":w.pain==="mild"?"mild("+(w.painArea||"")+")":"none"} ` + (w.exercises||[]).map(e => `${exDisp(e.name)} ${e.sets.filter(x=>x.r!=="").map(x=>`${x.w||0}×${x.r}`).join(",")}`).join("; ") + (w.note?` note:${w.note}`:"");
       }
       if (cardio.length) {
@@ -5718,15 +6724,22 @@ function dataDigest(lang = getLang()){
       lines.push(s);
     }
     const plan = planFor(today);
-    const planTitle = plan.key ? (PROGRAM[plan.key] ? I18N.en[`prog.${plan.key}.title`] : (plan.key === "custom" ? I18N.en["prog.custom"] : I18N.en["prog.workout"])) : "";
-    const canonPairs = [...new Set(ORDER.flatMap(k => PROGRAM[k].ex.map(e => e.name)))].map(z => `"${z}" (${exDisp(z)})`).join(", ");
-    return `Profile: ${p.sex==="f"?"Female":"Male"} ${p.age}yo ${p.height}cm current 7-day avg weight ${t.w?.toFixed?.(1)}kg BF ${t.bf??"unknown"}%${t.bfAvg?" (14-day scale avg)":""} experience:${{new:"<1 yr",mid:"1–3 yrs",adv:"3+ yrs"}[p.exp]} phase:${I18N.en["stage."+t.st]||t.st} equipment:${p.equipment==="home"?"Home":"Gym"} training days:${(p.trainDays||[]).map(d=>EN_WEEKDAYS[d]).join(", ")} slot:${I18N.en["slot."+p.slot]||p.slot} injuries:${(p.injuries||[]).map(k=>I18N.en["inj."+k]||k).join(", ")||"None"} ${p.injNote?"("+p.injNote+")":""} supplements:${(p.supps||[]).join(", ")||"None"}
+    const planTitle = plan.key ? (PROGRAM[plan.key] ? I18N.en[`prog.${plan.key}.title`] : (plan.routineName || findCustomRoutine(plan.key, p)?.name || (plan.key === "custom" ? I18N.en["prog.custom"] : I18N.en["prog.workout"]))) : "";
+    const activeNames = useCustom
+      ? [...new Set(customRts.flatMap(r => r.exercises.map(e => e.name)))]
+      : [...new Set(ORDER.flatMap(k => PROGRAM[k].ex.map(e => e.name)))];
+    const canonPairs = activeNames.map(z => `"${z}" (${exDisp(z)})`).join(", ");
+    const schedDesc = isFlex ? `Flexible (~${getDaysPerWeek(p)} sessions/wk)` : (p.trainDays||[]).map(d=>EN_WEEKDAYS[d]).join(", ");
+    const execLines = useCustom
+      ? customRts.map(r => r.name + ": " + r.exercises.map(e => resolveCustomRoutineEx(e, p)).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n")
+      : ORDER.map(k => I18N.en[`prog.${k}.title`] + ": " + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n");
+    return `Profile: ${p.sex==="f"?"Female":"Male"} ${p.age}yo ${p.height}cm current 7-day avg weight ${t.w?.toFixed?.(1)}kg BF ${t.bf??"unknown"}%${t.bfAvg?" (14-day scale avg)":""} experience:${{new:"<1 yr",mid:"1–3 yrs",adv:"3+ yrs"}[p.exp]} phase:${I18N.en["stage."+t.st]||t.st} equipment:${p.equipment==="home"?"Home":"Gym"} training days:${schedDesc} slot:${I18N.en["slot."+p.slot]||p.slot} injuries:${(p.injuries||[]).map(k=>I18N.en["inj."+k]||k).join(", ")||"None"} ${p.injNote?"("+p.injNote+")":""} supplements:${(p.supps||[]).join(", ")||"None"}
 Current targets: ${t.kcal} kcal (incl. adopted adjustment ${p.kcalAdjust||0}), protein ${t.protein}g carbs ${t.carbs}g fat ${t.fat}g; est. TDEE ~${t.tdee}. Plan week ${weekIndex(today)+1}.
 Calorie balance: ${balanceText("en")}
 Today's plan: ${plan.key ? planTitle + ": " + plan.ex.map(e=>exDisp(e.name)).join(", ") : "Rest"}
-Canonical plan exercise keys for swap/edit "from" (MUST copy the exact Chinese key string): ${canonPairs}
+Canonical plan exercise keys for swap/edit "from" (MUST copy the exact key string): ${canonPairs}
 Current active execution (canonical "from" key → active exercise sets×reps):
-${ORDER.map(k => I18N.en[`prog.${k}.title`] + ": " + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n")}
+${execLines}
 Last 14 days log:
 ${lines.join("\n") || "(no logs yet)"}`;
   }
@@ -5735,7 +6748,10 @@ ${lines.join("\n") || "(no logs yet)"}`;
     const c = d.checkin || {}, w = d.workout, m = dayMacros(date), cardio = sanitizeCardioList(d.cardio);
     let s = `${date}：`;
     if (c.weight) s += `体重${c.weight} `; if (c.steps) s += `步数${c.steps} `; if (c.sleep) s += `睡眠${c.sleep}h `; if (c.bf) s += `体脂${c.bf}% `; if (c.waist) s += `腰围${c.waist} `;
-    if (w?.done) s += `| 训练 ${PROGRAM[w.key]?.title} 感受:${FEEL[w.feel]||"未填"} 疼痛:${w.pain==="pain"?"明显("+(w.painArea||"")+")":w.pain==="mild"?"轻微("+(w.painArea||"")+")":"无"} ` + (w.exercises||[]).map(e => `${e.name} ${e.sets.filter(x=>x.r!=="").map(x=>`${x.w||0}×${x.r}`).join(",")}`).join("；") + (w.note?` 备注:${w.note}`:"");
+    if (w?.done) {
+      const wTitle = PROGRAM[w.key]?.title || w.routineName || findCustomRoutine(w.key, p)?.name || (w.key === "custom" ? "自选训练" : "训练");
+      s += `| 训练 ${wTitle} 感受:${FEEL[w.feel]||"未填"} 疼痛:${w.pain==="pain"?"明显("+(w.painArea||"")+")":w.pain==="mild"?"轻微("+(w.painArea||"")+")":"无"} ` + (w.exercises||[]).map(e => `${e.name} ${e.sets.filter(x=>x.r!=="").map(x=>`${x.w||0}×${x.r}`).join(",")}`).join("；") + (w.note?` 备注:${w.note}`:"");
+    }
     if (cardio.length) {
       s += ` | 有氧：` + cardio.map(x => `${formatCardioDailyItem(x, "zh", date)}${x.note ? " 备注:" + x.note : ""}`).join("；");
     }
@@ -5743,13 +6759,20 @@ ${lines.join("\n") || "(no logs yet)"}`;
     lines.push(s);
   }
   const plan = planFor(today);
-  return `个人资料：${p.sex==="f"?"女":"男"} ${p.age}岁 ${p.height}cm 当前7日均重${t.w?.toFixed?.(1)}kg 体脂${t.bf??"未知"}%${t.bfAvg?"(体脂秤14日均)":""} 训练经验:${{new:"不到1年",mid:"1–3年",adv:"3年以上"}[p.exp]} 阶段:${STAGE[t.st]} 地点:${p.equipment==="home"?"在家":"健身房"} 训练日:${p.trainDays.map(d=>"周"+WEEKDAYS[d]).join("")} 时段:${SLOT[p.slot]} 伤病:${(p.injuries||[]).map(k=>INJ[k]).join("、")||"无"} ${p.injNote?"("+p.injNote+")":""} 补剂:${(p.supps||[]).join(",")||"无"}
+  const activeNames = useCustom
+    ? [...new Set(customRts.flatMap(r => r.exercises.map(e => e.name)))]
+    : [...new Set(ORDER.flatMap(k => PROGRAM[k].ex.map(e => e.name)))];
+  const schedDesc = isFlex ? `弹性排期（每周约${getDaysPerWeek(p)}次）` : p.trainDays.map(d=>"周"+WEEKDAYS[d]).join("");
+  const execLines = useCustom
+    ? customRts.map(r => r.name + "：" + r.exercises.map(e => resolveCustomRoutineEx(e, p)).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n")
+    : ORDER.map(k => PROGRAM[k].title + "：" + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n");
+  return `个人资料：${p.sex==="f"?"女":"男"} ${p.age}岁 ${p.height}cm 当前7日均重${t.w?.toFixed?.(1)}kg 体脂${t.bf??"未知"}%${t.bfAvg?"(体脂秤14日均)":""} 训练经验:${{new:"不到1年",mid:"1–3年",adv:"3年以上"}[p.exp]} 阶段:${STAGE[t.st]} 地点:${p.equipment==="home"?"在家":"健身房"} 训练日:${schedDesc} 时段:${SLOT[p.slot]} 伤病:${(p.injuries||[]).map(k=>INJ[k]).join("、")||"无"} ${p.injNote?"("+p.injNote+")":""} 补剂:${(p.supps||[]).join(",")||"无"}
 当前目标：${t.kcal} kcal（含已采纳调整 ${p.kcalAdjust||0}），蛋白${t.protein}g 碳水${t.carbs}g 脂肪${t.fat}g；TDEE约${t.tdee}。计划第${weekIndex(today)+1}周。
 热量收支：${balanceText("zh")}
 今天计划：${plan.key ? plan.title + "：" + plan.ex.map(e=>e.name).join("、") : "休息"}
-当前课表动作名（可用于 swap/edit 的 from）：${[...new Set(ORDER.flatMap(k => PROGRAM[k].ex.map(e => e.name)))].join("、")}
+当前课表动作名（可用于 swap/edit 的 from）：${activeNames.join("、")}
 当前实际执行（from 原动作名 → 现在的动作 组数×次数）：
-${ORDER.map(k => PROGRAM[k].title + "：" + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n")}
+${execLines}
 最近 14 天记录：
 ${lines.join("\n") || "（还没有记录）"}`;
 }
@@ -5784,7 +6807,8 @@ async function runAI(){
   const prompt = buildFeedbackPrompt(userText);
   try {
     const r = await S.sample.json(prompt, {signal:ctl.signal, onText:() => { if (!S.ai.stream) { S.ai.stream = true; render(); } }});
-    const isProgEx = n => ORDER.some(k => PROGRAM[k].ex.some(e => e.name === n));
+    const isProgEx = n => ORDER.some(k => PROGRAM[k].ex.some(e => e.name === n))
+      || getCustomRoutines(S.profile).some(r => r.exercises.some(e => e.name === n));
     const f = {id:uid(), createdAt:new Date().toISOString(), userText, summary:String(r.summary||""), good:(r.good||[]).map(String).slice(0,6), issues:(r.issues||[]).map(String).slice(0,6),
       adjustments:(r.adjustments||[]).slice(0,4).map(a => {
         const kind = String(a.kind||"note"), s = Math.round(+a.sets), lo = Math.round(+a.lo), hi = Math.round(+a.hi);
@@ -5941,7 +6965,8 @@ async function applyAction(payload){
           };
         } else {
           const progEx = ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from);
-          const base = progEx ? resolveExForProfile(progEx, p) : null;
+          const customEx = !progEx ? getCustomRoutines(p).flatMap(r => r.exercises).find(e => e.name === a.from) : null;
+          const base = progEx ? resolveExForProfile(progEx, p) : (customEx ? resolveCustomRoutineEx(customEx, p) : null);
           const prevDayEdit = (day.exEdits || {})[a.from] ? clone(day.exEdits[a.from]) : null;
           const effDayEdit = resolveDayExEdit(day, a.from, p);
           const cur = effDayEdit ? {...(base || {}), ...effDayEdit} : base;
@@ -6506,6 +7531,65 @@ function viewTesterFeedback(){
     <div class="row"><button type="button" class="btn primary block" data-act="ufb-submit" ${f.busy?"disabled":""}>${esc(f.busy ? t("ufb.sending") : t("ufb.submitBtn"))}</button></div>
   </section>`;
 }
+function viewMeRoutines(){
+  const p = S.profile;
+  const schedMode = getScheduleMode(p);
+  const planSrc = getPlanSource(p);
+  const dpw = getDaysPerWeek(p);
+  const rts = getCustomRoutines(p);
+  const imp = S.meImport;
+  const impOpen = !!imp?.open;
+  const hasPreview = impOpen && Array.isArray(imp.routines) && imp.routines.length > 0;
+  return `<section class="card" id="me-routines-card" aria-labelledby="me-routines-heading">
+    <div class="row between"><h2 id="me-routines-heading" tabindex="-1">${esc(t("me.routinesTitle"))}</h2></div>
+    <div class="stack" style="gap:6px">
+      <span class="lbl">${esc(t("me.scheduleModeLbl"))}</span>
+      <div class="row">
+        <button type="button" class="chip ${schedMode==="fixed"?"on":""}" aria-pressed="${schedMode==="fixed"}" data-act="me-schedule-mode" data-v="fixed">${esc(t("sched.fixed"))}</button>
+        <button type="button" class="chip ${schedMode==="flexible"?"on":""}" aria-pressed="${schedMode==="flexible"}" data-act="me-schedule-mode" data-v="flexible">${esc(t("sched.flexible"))}</button>
+      </div>
+      ${schedMode === "flexible" ? `<div class="stack" style="gap:4px">
+        <span class="small muted">${esc(t("sched.daysPerWeek"))}</span>
+        <div class="row">${[2,3,4,5,6].map(n => `<button type="button" class="chip ${dpw===n?"on":""}" aria-pressed="${dpw===n}" data-act="me-days-per-week" data-v="${n}">${esc(t("sched.timesPerWeek", {n}))}</button>`).join("")}</div>
+      </div>` : ""}
+    </div>
+    ${rts.length || planSrc === "custom" ? `<div class="stack" style="gap:6px">
+      <span class="lbl">${esc(t("me.planSourceLbl"))}</span>
+      <div class="row">
+        <button type="button" class="chip ${planSrc==="custom"?"on":""}" aria-pressed="${planSrc==="custom"}" data-act="me-plan-source" data-v="custom">${esc(t("me.sourceCustom"))}</button>
+        <button type="button" class="chip ${planSrc==="program"?"on":""}" aria-pressed="${planSrc==="program"}" data-act="me-plan-source" data-v="program">${esc(t("me.sourceProgram"))}</button>
+      </div>
+    </div>` : ""}
+    ${rts.length ? `<div class="rt-list" id="me-routines-list">${rts.map((rt, idx) => {
+      const editingName = S.meEditRt && S.meEditRt.id === rt.id;
+      const confirmingDel = S.meDelRt === rt.id;
+      return `<div class="rt-item" data-me-rt="${esc(rt.id)}">
+        <div class="rt-head">
+          ${editingName ? `<div class="row" style="width:100%"><input id="me-rt-rename-inp" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.routineNameLbl"))}" value="${esc(S.meEditRt.name)}" style="flex:1 1 140px"><button type="button" class="btn primary small" data-act="me-rt-rename-save" data-v="${esc(rt.id)}">${esc(t("rt.saveName"))}</button><button type="button" class="btn small" data-act="me-rt-rename-cancel">${esc(t("common.cancel"))}</button></div>`
+            : `<div><b>${esc(rt.name)}</b> <span class="small muted">${esc(t("rt.exCount", {n: rt.exercises.length}))}</span></div>`}
+          ${!editingName ? `<div class="row">
+            ${idx > 0 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:-1">${esc(t("rt.moveUp"))}</button>` : ""}
+            ${idx < rts.length - 1 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:1">${esc(t("rt.moveDown"))}</button>` : ""}
+            <button type="button" class="btn small" data-act="me-rt-rename-open" data-v="${esc(rt.id)}">${esc(t("rt.rename"))}</button>
+            <button type="button" class="btn danger small" data-act="me-rt-del" data-v="${esc(rt.id)}">${esc(confirmingDel ? t("rt.removeRoutineConfirm") : t("common.delete"))}</button>
+          </div>` : ""}
+        </div>
+        <ul class="clean small">${rt.exercises.map(ex => `<li>${esc(exName(ex.name))} · ${esc(fmtPresc(ex.sets, ex.lo, ex.hi, isTimedEx(ex)))}</li>`).join("")}</ul>
+      </div>`;
+    }).join("")}</div>` : `<p class="small muted">${esc(t("me.routinesEmpty"))}</p>`}
+    <div class="row">
+      <button type="button" class="btn ${impOpen?"":"primary"}" id="me-import-toggle-btn" data-act="me-import-toggle">${esc(impOpen ? t("me.closeImportBtn") : t("me.openImportBtn"))}</button>
+    </div>
+    ${impOpen ? `<div class="tip stack" style="gap:10px">
+      ${renderRoutineImporterBox(imp, "me")}
+      ${hasPreview ? `<div class="row">
+        ${rts.length ? `<button type="button" class="btn primary" data-act="me-import-commit" data-v="append">${esc(t("rt.appendImportedBtn"))}</button>
+          <button type="button" class="btn" data-act="me-import-commit" data-v="replace">${esc(t("rt.replaceImportedBtn"))}</button>`
+        : `<button type="button" class="btn primary" data-act="me-import-commit" data-v="replace">${esc(t("rt.saveImportedBtn"))}</button>`}
+      </div>` : ""}
+    </div>` : ""}
+  </section>`;
+}
 function viewMe(){
   const p = S.profile, tg = targets(), td = todayStr();
   const mult = tg.st === "cut" ? t("me.multCut") : tg.st === "bulk" ? t("me.multBulk") : t("me.multMaint");
@@ -6513,16 +7597,20 @@ function viewMe(){
   const wSrc = avgWeight(td) ? t("me.wAvg") : t("me.wSetup");
   const bfPart = tg.bf != null ? t("me.bfPart", {src: tg.bfAvg ? t("me.bfScale") : t("me.bfSetup"), bf: tg.bf}) : "";
   const injNoteStr = p.injNote ? (getLang() === "en" ? ` (${esc(p.injNote)})` : `（${esc(p.injNote)}）`) : "";
+  const schedSummary = getScheduleMode(p) === "flexible"
+    ? t("sched.flexShort", { n: getDaysPerWeek(p) })
+    : joinList((p.trainDays || []).map(weekdayChip));
   const phPg = paginate(pageItems("profileHistory"), "profileHistory");
   return `<div class="stack"><div class="hero"><div class="row between"><span class="eyebrow">${esc(t("me.eyebrow"))}</span>${langSwitch()}</div><h1>${esc(t("me.heroTitle", {stage: stageLabel(tg.st), kcal: tg.kcal}))}</h1></div>
   <section class="card"><h2>${esc(t("me.targetsTitle"))}</h2>
     <div class="kpis"><div class="kpi"><span class="v">${tg.kcal}</span><span class="k">${esc(t("me.kcalUnit"))}</span></div><div class="kpi"><span class="v">${tg.protein}</span><span class="k">${esc(t("macro.proteinG"))}</span></div><div class="kpi"><span class="v">${tg.carbs}</span><span class="k">${esc(t("macro.carbsG"))}</span></div><div class="kpi"><span class="v">${tg.fat}</span><span class="k">${esc(t("macro.fatG"))}</span></div></div>
     <p class="small muted">${esc(t("me.formula", {formula: tg.formula, bmr: tg.bmr, af: tg.af, tdee: tg.tdee, mult, adj, wSrc, w: tg.w.toFixed(1), bfPart}))}</p>
   </section>
+  ${viewMeRoutines()}
   <section class="card"><div class="row between"><h2>${esc(t("me.profileTitle"))}</h2><button class="btn" data-act="edit">${esc(t("me.editBtn"))}</button></div>
     <div class="grid2 small">
       <span class="muted">${esc(t("me.body"))}</span><span>${esc(t("me.bodyVal", {sex: p.sex === "f" ? t("setup.female") : t("setup.male"), age: p.age, h: p.height, w: p.weight, bf: p.bf != null ? t("me.bodyBf", {bf: p.bf}) : ""}))}</span>
-      <span class="muted">${esc(t("me.trainDays"))}</span><span>${esc(joinList((p.trainDays || []).map(weekdayChip)))} · ${esc(slotLabel(p.slot))} · ${esc(p.equipment === "home" ? t("me.equipHome") : t("me.equipGym"))}</span>
+      <span class="muted">${esc(t("me.trainDays"))}</span><span>${esc(schedSummary)} · ${esc(slotLabel(p.slot))} · ${esc(p.equipment === "home" ? t("me.equipHome") : t("me.equipGym"))}</span>
       <span class="muted">${esc(t("me.injuries"))}</span><span>${esc((p.injuries || []).length ? joinList(p.injuries.map(injLabel)) : t("me.none"))}${injNoteStr}</span>
       <span class="muted">${esc(t("me.startDate"))}</span><span>${esc(t("me.startVal", {date: p.startDate, wk: weekIndex(td) + 1}))}</span>
       <span class="muted">${esc(t("me.deload"))}</span><span>${esc(isDeload(td) ? t("me.deloadActive") : t("me.deloadEvery", {n: p.deloadEvery || 9}))}</span>
@@ -6577,17 +7665,18 @@ function focusCardioEdit(id){
   focusEl($("#cardio-open-btn"));
 }
 function closeEdDropdownOnOutside(ev){
-  if (!S.ed?.ddOpen) return;
-  if (ev.target?.closest?.("#ed-combo")) return;
-  S.ed.ddOpen = false;
-  S.ed.ddActive = -1;
+  const ctx = activeComboCtx();
+  if (!ctx?.state?.ddOpen) return;
+  if (ev.target?.closest?.(`#${ctx.prefix}-combo`)) return;
+  ctx.state.ddOpen = false;
+  ctx.state.ddActive = -1;
   syncEdDropdown();
 }
 function onExComboScroll(){
-  if (S.ed?.ddOpen) positionExComboList({ allowScroll: false });
+  if (activeComboCtx()?.state?.ddOpen) positionExComboList({ allowScroll: false });
 }
 function onExComboResize(){
-  if (S.ed?.ddOpen) positionExComboList({ allowScroll: true });
+  if (activeComboCtx()?.state?.ddOpen) positionExComboList({ allowScroll: true });
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("scroll", onExComboScroll, { passive: true });
@@ -6599,7 +7688,8 @@ function isExComboComposing(ev, targetEl){
   if (ev?.isComposing || ev?.keyCode === 229) return true;
   const compEl = S.exComboComposingEl;
   if (!compEl) return false;
-  const live = targetEl || (typeof document !== "undefined" && typeof document.getElementById === "function" ? document.getElementById("ed-name") : null);
+  const ctx = activeComboCtx();
+  const live = targetEl || (typeof document !== "undefined" && typeof document.getElementById === "function" && ctx ? document.getElementById(`${ctx.prefix}-name`) : null);
   if (!compEl.isConnected || (live && compEl !== live)) {
     S.exComboComposingEl = null;
     return false;
@@ -6607,79 +7697,84 @@ function isExComboComposing(ev, targetEl){
   return true;
 }
 document.addEventListener("compositionstart", ev => {
-  if (ev.target?.id === "ed-name") S.exComboComposingEl = ev.target;
+  if (ev.target?.id === "ed-name" || ev.target?.id === "addex-name") S.exComboComposingEl = ev.target;
 });
 document.addEventListener("compositionend", ev => {
-  if (ev.target === S.exComboComposingEl || ev.target?.id === "ed-name") S.exComboComposingEl = null;
+  if (ev.target === S.exComboComposingEl || ev.target?.id === "ed-name" || ev.target?.id === "addex-name") S.exComboComposingEl = null;
 });
 document.addEventListener("focusout", ev => {
   if (ev.target === S.exComboComposingEl) S.exComboComposingEl = null;
 });
 document.addEventListener("focusin", ev => {
-  if (!S.ed) return;
+  const ctx = activeComboCtx();
+  if (!ctx) return;
+  const { state, prefix } = ctx;
   const tEl = ev.target;
-  if (tEl?.id === "ed-name") {
+  if (tEl?.id === `${prefix}-name`) {
     if (suppressEdFocusOpen) return;
-    if (!S.ed.ddOpen) {
-      S.ed.ddOpen = true;
-      S.ed.ddActive = -1;
-      if (!String(tEl.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
+    if (!state.ddOpen) {
+      state.ddOpen = true;
+      state.ddActive = -1;
+      if (!String(tEl.value ?? state.name ?? "").trim()) state.ddFilter = false;
       syncEdDropdown({ allowScroll: true });
     }
     return;
   }
-  if (S.ed.ddOpen && !tEl?.closest?.("#ed-combo")) {
-    S.ed.ddOpen = false;
-    S.ed.ddActive = -1;
+  if (state.ddOpen && !tEl?.closest?.(`#${prefix}-combo`)) {
+    state.ddOpen = false;
+    state.ddActive = -1;
     syncEdDropdown();
   }
 });
 document.addEventListener("pointerdown", closeEdDropdownOnOutside);
 document.addEventListener("mousedown", ev => {
-  if (S.ed?.ddOpen && ev.target?.closest?.("[data-ed-opt]")) {
+  if (activeComboCtx()?.state?.ddOpen && ev.target?.closest?.("[data-ed-opt]")) {
     ev.preventDefault();
     return;
   }
   closeEdDropdownOnOutside(ev);
 });
 document.addEventListener("keydown", ev => {
-  if (isExComboComposing(ev, ev.target?.id === "ed-name" ? ev.target : null)) return;
-  if (S.ed && ev.target?.id === "ed-name") {
+  const ctx = activeComboCtx();
+  const isComboInput = !!(ctx && ev.target?.id === `${ctx.prefix}-name`);
+  if (isExComboComposing(ev, isComboInput ? ev.target : null)) return;
+  if (isComboInput) {
+    const { state, orig, prefix } = ctx;
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault();
-      const opts = edDropdownOptions(S.ed.orig, S.ed);
-      const wasOpen = !!S.ed.ddOpen;
+      const opts = edDropdownOptions(orig, state);
+      const wasOpen = !!state.ddOpen;
       if (!wasOpen) {
-        S.ed.ddOpen = true;
-        S.ed.ddActive = -1;
+        state.ddOpen = true;
+        state.ddActive = -1;
         syncEdDropdown({ allowScroll: true });
       } else if (!isExComboEffectivelyVisible()) {
         positionExComboList({ allowScroll: true });
       }
       if (!isExComboEffectivelyVisible() || !opts.length) {
-        S.ed.ddActive = -1;
+        state.ddActive = -1;
         return;
       }
       if (!wasOpen) {
-        S.ed.ddActive = ev.key === "ArrowDown" ? 0 : opts.length - 1;
+        state.ddActive = ev.key === "ArrowDown" ? 0 : opts.length - 1;
       } else if (ev.key === "ArrowDown") {
-        S.ed.ddActive = (S.ed.ddActive + 1) % opts.length;
+        state.ddActive = (state.ddActive + 1) % opts.length;
       } else {
-        S.ed.ddActive = S.ed.ddActive <= 0 ? opts.length - 1 : S.ed.ddActive - 1;
+        state.ddActive = state.ddActive <= 0 ? opts.length - 1 : state.ddActive - 1;
       }
       syncEdDropdown({ allowScroll: false });
       return;
     }
-    if (ev.key === "Enter" && S.ed.ddOpen) {
+    if (ev.key === "Enter" && state.ddOpen) {
       ev.preventDefault();
       if (!isExComboEffectivelyVisible()) return;
-      const opts = edDropdownOptions(S.ed.orig, S.ed);
-      if (S.ed.ddActive >= 0 && opts[S.ed.ddActive]) {
-        const picked = opts[S.ed.ddActive];
-        selectEditorExercise(picked.value, { isCustom: picked.kind === "custom", keepFocus: true });
+      const opts = edDropdownOptions(orig, state);
+      if (state.ddActive >= 0 && opts[state.ddActive]) {
+        const picked = opts[state.ddActive];
+        selectEditorExercise(picked.value, { isCustom: picked.kind === "custom", keepFocus: true, prefix });
       } else {
-        S.ed.ddOpen = false;
-        S.ed.ddActive = -1;
+        state.ddOpen = false;
+        state.ddActive = -1;
         syncEdDropdown();
       }
       return;
@@ -6688,16 +7783,18 @@ document.addEventListener("keydown", ev => {
   if (ev.key !== "Escape") return;
   if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
-  else if (S.ed?.ddOpen && isExComboEffectivelyVisible()) {
-    S.ed.ddOpen = false;
-    S.ed.ddActive = -1;
+  else if (S.switchConfirm) { S.switchConfirm = null; render(); ev.preventDefault(); }
+  else if (ctx?.state?.ddOpen && isExComboEffectivelyVisible()) {
+    ctx.state.ddOpen = false;
+    ctx.state.ddActive = -1;
     syncEdDropdown();
     suppressEdFocusOpen = true;
-    focusEl($("#ed-name"));
+    focusEl($(`#${ctx.prefix}-name`));
     suppressEdFocusOpen = false;
     ev.preventDefault();
   }
   else if (S.ed) { const i = S.ed.i; S.ed = null; S.exComboComposingEl = null; render(); focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); ev.preventDefault(); }
+  else if (S.addEx) { S.addEx = null; S.exComboComposingEl = null; render(); focusEl($("#today-add-ex-btn")); ev.preventDefault(); }
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
   else if (S.ufb && !S.ufb.busy) { closeTesterFeedback(true); ev.preventDefault(); }
@@ -6711,14 +7808,15 @@ document.addEventListener("keydown", ev => {
 });
 document.addEventListener("click", async ev => {
   const edOpt = ev.target?.closest?.("[data-ed-opt]");
-  if (edOpt && S.ed) {
-    selectEditorExercise(edOpt.dataset.edVal, { isCustom: edOpt.dataset.edKind === "custom" });
+  if (edOpt && activeComboCtx()) {
+    selectEditorExercise(edOpt.dataset.edVal, { isCustom: edOpt.dataset.edKind === "custom", prefix: edOpt.dataset.edPrefix || null });
     return;
   }
-  if (ev.target?.id === "ed-name" && S.ed && !S.ed.ddOpen) {
-    S.ed.ddOpen = true;
-    S.ed.ddActive = -1;
-    if (!String(ev.target.value ?? S.ed.name ?? "").trim()) S.ed.ddFilter = false;
+  const activeCtx = activeComboCtx();
+  if (activeCtx && ev.target?.id === `${activeCtx.prefix}-name` && !activeCtx.state.ddOpen) {
+    activeCtx.state.ddOpen = true;
+    activeCtx.state.ddActive = -1;
+    if (!String(ev.target.value ?? activeCtx.state.name ?? "").trim()) activeCtx.state.ddFilter = false;
     syncEdDropdown({ allowScroll: true });
     return;
   }
@@ -6726,6 +7824,7 @@ document.addEventListener("click", async ev => {
   const act = b.dataset.act, v = b.dataset.v;
   if (act !== "del-meal" && act !== "del-more") S.confirmDel = null;
   if (act !== "ex-del") S.exDel = null;
+  if (act !== "me-rt-del") S.meDelRt = null;
   switch (act) {
     case "lang": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); await setLang(v); break;
     case "consent-accept": {
@@ -6748,7 +7847,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -6769,8 +7868,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -6918,14 +8017,27 @@ document.addEventListener("click", async ev => {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
       const td = todayStr();
-      if (S.date !== td) { S.date = td; S.ed = null; render(); }
+      if (S.date !== td) { S.date = td; S.ed = null; S.addEx = null; render(); }
       const card = $("#today-plan-card");
       scrollToEl(card);
       focusEl($("#today-plan-heading") || card?.querySelector?.('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])') || card);
       break;
     }
-    case "edit": S.editing = true; render(); window.scrollTo(0,0); focusEl($("#f-age")); break;
-    case "cancel-edit": S.editing = false; render(); focusEl($('[data-act="edit"]')); break;
+    case "qs-go-routines": {
+      syncCardioInputsFromDom(S.date);
+      syncQuickstartWeightFromDom();
+      S.ed = null; S.addEx = null; S.switchConfirm = null; S.adopt = null; S.undoConflict = null;
+      S.meImport = { ...(S.meImport || { importText:"", routines:[], busy:false, err:null, msg:null }), open: true };
+      S.tab = "me";
+      lsSet("bj-tab", "me");
+      render();
+      const card = $("#me-routines-card");
+      scrollToEl(card);
+      focusEl($("#me-rt-text") || $("#me-routines-heading") || card);
+      break;
+    }
+    case "edit": S.setupUi = null; S.editing = true; render(); window.scrollTo(0,0); focusEl($("#f-age")); break;
+    case "cancel-edit": S.setupUi = null; S.editing = false; render(); focusEl($('[data-act="edit"]')); break;
     case "slot": updateDay(S.date, d => { d.slot = v; }).catch(()=>{}); break;
     case "cu-add": { const c = CORE.find(x => x[0] === v); updateDay(S.date, d => { d.custom = d.custom || {ex:[]}; d.custom.ex = [...(d.custom.ex || []), c ? {name:c[0], sets:c[1], lo:c[2], hi:c[3]} : {name:"", sets:3, lo:10, hi:15}]; if (!d.override) d.override = "custom"; }).catch(()=>{}); break; }
     case "pw-edit": S.pwEdit = {}; render(); focusEl($("#pw-old")); break;
@@ -7017,23 +8129,68 @@ document.addEventListener("click", async ev => {
       catch (e) { toast(PHOTO_ERR(e?.code || "unknown"), 6000); }
       break;
     }
-    case "override": S.ed = null; updateDay(S.date, d => { d.override = v || null; }).catch(()=>{}); break;
+    case "override": {
+      const date = S.date, plan = planFor(date), day = S.days[date] || {};
+      const nextVal = v || null;
+      const targetKey = nextVal === "rest" ? null : normOverrideKey(nextVal);
+      if (targetKey === plan.key && (nextVal || null) === (day.override || null)) break;
+      const curDraft = plan.key ? S.drafts[draftKey(date, plan.key)] : null;
+      if (!day.workout?.done && plan.key && targetKey !== plan.key && hasDraftData(curDraft)) {
+        S.switchConfirm = { date, fromKey: plan.key, toKey: v || "" };
+        render();
+        focusEl($("#switch-confirm-box button"));
+        break;
+      }
+      S.ed = null; S.addEx = null; S.switchConfirm = null;
+      try { await updateDay(date, d => { d.override = nextVal; delete d.lockedKey; }); } catch {}
+      break;
+    }
+    case "override-confirm": {
+      const sc = S.switchConfirm;
+      if (!sc) break;
+      S.ed = null; S.addEx = null; S.switchConfirm = null;
+      try { await updateDay(sc.date, d => { d.override = sc.toKey || null; delete d.lockedKey; }); } catch {}
+      break;
+    }
+    case "override-cancel": {
+      S.switchConfirm = null;
+      render();
+      break;
+    }
     case "feel": case "pain": { const plan = planFor(S.date); const d = getDraft(S.date, plan); d[act] = act === "feel" ? +v : v; persistDrafts(); syncDraft(S.date, plan.key); render(); break; }
     case "save-workout": {
       if (S.busy.saveWorkout) break;
       const plan = planFor(S.date), d = getDraft(S.date, plan);
+      if (!plan.ex.length) { toast(t("today.emptyCustomMsg")); return; }
       const any = d.exercises.some(e => e.sets.some(s => s.r !== ""));
       if (!any) { toast(t("toast.needOneSet")); return; }
       clearTimeout(syncDraft.t);
       S.busy.saveWorkout = true; b.disabled = true;
       const date = S.date;
-      const w = JSON.parse(JSON.stringify({...clone(d), key:plan.key, slot:plan.slot, deload:!!plan.deload, done:true, savedAt:new Date().toISOString(),
-        plan:plan.ex.map(e => ({name:e.name, sets:e.sets, lo:e.lo, hi:e.hi, rest:e.rest, inc:e.inc, orig:e.orig, why:e.why, ...(e.extra ? {extra:true} : {})}))}));
+      const prevDay = S.days[date] || {};
+      const hadCustomizations = plan.key === "custom"
+        || !!(prevDay.exEdits && Object.keys(prevDay.exEdits).length)
+        || !!(prevDay.extra?.ex?.length)
+        || !!(prevDay.removedEx?.length)
+        || plan.ex.some(e => e.extra || e.why === "只今天替换");
+      const routineId = plan.routineId || (isCustomRoutineKey(plan.key) ? plan.key : undefined);
+      const routineName = plan.routineName || (routineId ? findCustomRoutine(routineId)?.name : undefined);
+      const w = JSON.parse(JSON.stringify({...clone(d), key:plan.key, ...(routineId ? {routineId} : {}), ...(routineName ? {routineName} : {}), slot:plan.slot, deload:!!plan.deload, done:true, savedAt:new Date().toISOString(),
+        plan:plan.ex.map(e => ({name:e.name, sets:e.sets, lo:e.lo, hi:e.hi, timed:isTimedEx(e), ...(e.restSec ? {restSec:e.restSec} : {}), rest:e.rest, inc:e.inc, ...(e.bw ? {bw:true} : {}), orig:e.orig, why:e.why, ...(e.extra ? {extra:true} : {})}))}));
       try {
-        await updateDay(date, day => { day.workout = {...(day.workout || {}), ...clone(w)}; delete day.override; delete day.workoutDraft; delete day.extra; }, {quiet:true});
+        await updateDay(date, day => { day.workout = {...(day.workout || {}), ...clone(w)}; delete day.override; delete day.workoutDraft; delete day.extra; delete day.lockedKey; delete day.removedEx; }, {quiet:true});
         backupWorkout(date, w);
         if (S.restTimer && (!S.restTimer.date || S.restTimer.date === date)) resetRestTimerState();
-        delete S.drafts[draftKey(date, plan.key)]; persistDrafts(); render();
+        delete S.drafts[draftKey(date, plan.key)]; persistDrafts();
+        S.ed = null; S.addEx = null; S.switchConfirm = null;
+        const cleanPlanEx = w.plan.map(sanitizeCustomExercise).filter(Boolean);
+        if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
+          const defName = plan.key === "custom"
+            ? t("rt.defaultName", { n: getCustomRoutines().length + 1 })
+            : cleanRoutineText((routineName || progLabel(plan.key)) + t("rt.customSuffix"), CUSTOM_ROUTINE_NAME_MAX);
+          S.saveRoutinePrompt = { date, name: defName, exercises: cleanPlanEx, baseKey: plan.key };
+        }
+        render();
         toast(t("toast.workoutSaved"));
       } catch {}
       finally { S.busy.saveWorkout = false; b.disabled = false; }
@@ -7042,7 +8199,7 @@ document.addEventListener("click", async ev => {
     case "rest-start": {
       const plan = planFor(S.date), ex = plan.ex?.[+v];
       if (!ex || plan.saved || S.days?.[S.date]?.workout?.done) break;
-      startRestTimer(ex.name, parseRestSeconds(ex.rest));
+      startRestTimer(ex.name, ex.restSec || parseRestSeconds(ex.rest));
       break;
     }
     case "rest-adj": adjustRestTimer(+v); break;
@@ -7389,6 +8546,226 @@ document.addEventListener("click", async ev => {
     case "ed-scope": { syncEditorInputsFromDom(); if (!S.ed) break; S.ed.scope = v; render(); break; }
     case "ed-save": await saveEdit(false); break;
     case "ed-reset": await saveEdit(true); break;
+    case "ed-remove-ask": { syncEditorInputsFromDom(); if (!S.ed) break; S.ed.confirmRemove = true; render(); break; }
+    case "ed-remove-cancel": { if (!S.ed) break; S.ed.confirmRemove = false; render(); break; }
+    case "ed-remove-once": await removeExerciseFromToday("once"); break;
+    case "ed-remove-always": await removeExerciseFromToday("always"); break;
+    case "addex-open": {
+      openAddEx();
+      render();
+      suppressEdFocusOpen = true;
+      focusEl($("#addex-name"));
+      suppressEdFocusOpen = false;
+      positionExComboList({ allowScroll: true });
+      break;
+    }
+    case "addex-cancel": { S.addEx = null; S.exComboComposingEl = null; render(); focusEl($("#today-add-ex-btn")); break; }
+    case "addex-clear": {
+      syncAddExInputsFromDom();
+      if (!S.addEx) break;
+      const wasOpen = !!S.addEx.ddOpen;
+      S.addEx.name = "";
+      S.addEx.ddOpen = true;
+      S.addEx.ddFilter = false;
+      S.addEx.ddActive = -1;
+      const inp = $("#addex-name");
+      if (inp) inp.value = "";
+      syncEdDropdown({ allowScroll: !wasOpen });
+      suppressEdFocusOpen = true;
+      focusEl(inp);
+      suppressEdFocusOpen = false;
+      break;
+    }
+    case "addex-dd-toggle": {
+      syncAddExInputsFromDom();
+      if (!S.addEx) break;
+      const opening = !S.addEx.ddOpen;
+      S.addEx.ddOpen = opening;
+      S.addEx.ddActive = -1;
+      if (opening) S.addEx.ddFilter = false;
+      syncEdDropdown({ allowScroll: opening });
+      if (opening) {
+        suppressEdFocusOpen = true;
+        focusEl($("#addex-name"));
+        suppressEdFocusOpen = false;
+      }
+      break;
+    }
+    case "addex-scope": { syncAddExInputsFromDom(); if (!S.addEx) break; S.addEx.scope = v; render(); break; }
+    case "addex-save": await saveAddEx(); break;
+    case "srp-save": await saveRoutineFromPrompt(); break;
+    case "srp-dismiss": S.saveRoutinePrompt = null; render(); break;
+    case "setup-plan-mode": {
+      const ui = syncSetupFormIntoUi();
+      ui.planSource = v === "custom" ? "custom" : "program";
+      if (ui.planSource === "custom") ui.scheduleMode = "flexible";
+      render();
+      break;
+    }
+    case "setup-dpw": {
+      const ui = syncSetupFormIntoUi();
+      ui.daysPerWeek = clampIntVal(v, 2, 6, 3);
+      render();
+      break;
+    }
+    case "rt-ai-import": await runRoutineAiImport(b.dataset.ctx || "setup"); break;
+    case "rt-prev-add": {
+      const ctxName = b.dataset.ctx || "setup";
+      const st = ctxName === "setup" ? syncSetupFormIntoUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
+      if (st.routines.length >= CUSTOM_ROUTINES_MAX) { toast(t("rt.maxLimit", { max: CUSTOM_ROUTINES_MAX })); break; }
+      const seen = new Set(st.routines.map(r => r.id));
+      st.routines.push({
+        id: makeRoutineId(seen),
+        name: t("rt.defaultName", { n: st.routines.length + 1 }),
+        exercises: [{ name: "平板杠铃卧推", sets: 3, lo: 8, hi: 12, timed: false, restSec: 120, inc: 2.5, bw: false }]
+      });
+      st.err = null;
+      render();
+      break;
+    }
+    case "rt-prev-del": {
+      const ctxName = b.dataset.ctx || "setup";
+      const st = ctxName === "setup" ? syncSetupFormIntoUi() : S.meImport;
+      if (!st || !Array.isArray(st.routines)) break;
+      st.routines.splice(+v, 1);
+      render();
+      break;
+    }
+    case "rt-prev-ex-add": {
+      const ctxName = b.dataset.ctx || "setup";
+      const st = ctxName === "setup" ? syncSetupFormIntoUi() : S.meImport;
+      const rt = st?.routines?.[+v];
+      if (!rt || rt.exercises.length >= CUSTOM_ROUTINE_EX_MAX) break;
+      rt.exercises.push({ name: "侧平举", sets: 3, lo: 10, hi: 15, timed: false, restSec: 90, inc: 1, bw: false });
+      render();
+      break;
+    }
+    case "rt-prev-ex-del": {
+      const ctxName = b.dataset.ctx || "setup";
+      const st = ctxName === "setup" ? syncSetupFormIntoUi() : S.meImport;
+      const [ri, ei] = String(v || "").split(":").map(Number);
+      const rt = st?.routines?.[ri];
+      if (!rt) break;
+      if (rt.exercises.length <= 1) { toast(t("rt.errNoEx")); break; }
+      rt.exercises.splice(ei, 1);
+      render();
+      break;
+    }
+    case "me-schedule-mode": {
+      const mode = v === "flexible" ? "flexible" : "fixed";
+      try {
+        await updateProfile(p => {
+          p.scheduleMode = mode;
+          if (mode === "flexible" && !p.daysPerWeek) p.daysPerWeek = Math.max(2, Math.min(6, (p.trainDays || []).length || 3));
+        });
+        toast(t("me.toastScheduleSaved"));
+      } catch {}
+      break;
+    }
+    case "me-days-per-week": {
+      const dpw = clampIntVal(v, 2, 6, 3);
+      try {
+        await updateProfile(p => { p.daysPerWeek = dpw; });
+        toast(t("me.toastScheduleSaved"));
+      } catch {}
+      break;
+    }
+    case "me-plan-source": {
+      const src = v === "custom" ? "custom" : "program";
+      try {
+        await updateProfile(p => { p.planSource = src; });
+        toast(t("me.toastSourceSaved"));
+      } catch {}
+      break;
+    }
+    case "me-import-toggle": {
+      if (S.meImport?.open) S.meImport = { ...S.meImport, open: false };
+      else S.meImport = { ...(S.meImport || { importText:"", routines:[], busy:false, err:null, msg:null }), open: true };
+      render();
+      if (S.meImport.open) focusEl($("#me-rt-text"));
+      break;
+    }
+    case "me-import-commit": {
+      const imp = S.meImport;
+      const cleaned = sanitizeCustomRoutines(imp?.routines);
+      if (!cleaned.length) { toast(t("rt.errNoEx")); break; }
+      const mode = v === "append" ? "append" : "replace";
+      try {
+        await updateProfile(p => {
+          const existing = mode === "append" ? getCustomRoutines(p) : [];
+          const seen = new Set(existing.map(r => r.id));
+          const merged = [...existing];
+          for (const rt of cleaned) {
+            if (merged.length >= CUSTOM_ROUTINES_MAX) break;
+            const id = seen.has(rt.id) ? makeRoutineId(seen) : rt.id;
+            seen.add(id);
+            merged.push({ ...rt, id });
+          }
+          p.customRoutines = merged;
+          p.planSource = "custom";
+          if (!p.scheduleMode) p.scheduleMode = "flexible";
+          if (!p.daysPerWeek) p.daysPerWeek = Math.max(2, Math.min(6, (p.trainDays || []).length || 3));
+        });
+        S.meImport = null;
+        render();
+        toast(t("me.toastRoutineSaved"));
+      } catch {}
+      break;
+    }
+    case "me-rt-move": {
+      const [id, dirRaw] = String(v || "").split(":");
+      const dir = +dirRaw;
+      if (!id || (dir !== -1 && dir !== 1)) break;
+      try {
+        await updateProfile(p => {
+          const rts = getCustomRoutines(p);
+          const idx = rts.findIndex(r => r.id === id);
+          const nextIdx = idx + dir;
+          if (idx < 0 || nextIdx < 0 || nextIdx >= rts.length) return;
+          const tmp = rts[idx]; rts[idx] = rts[nextIdx]; rts[nextIdx] = tmp;
+          p.customRoutines = rts;
+        });
+      } catch {}
+      break;
+    }
+    case "me-rt-rename-open": {
+      const rt = findCustomRoutine(v);
+      if (!rt) break;
+      S.meEditRt = { id: rt.id, name: rt.name };
+      render();
+      focusEl($("#me-rt-rename-inp"));
+      break;
+    }
+    case "me-rt-rename-cancel": S.meEditRt = null; render(); break;
+    case "me-rt-rename-save": {
+      const raw = $("#me-rt-rename-inp")?.value ?? S.meEditRt?.name ?? "";
+      const name = cleanRoutineText(raw, CUSTOM_ROUTINE_NAME_MAX);
+      if (!name) { toast(t("rt.errNameEmpty")); focusEl($("#me-rt-rename-inp")); break; }
+      S.meEditRt = null;
+      try {
+        await updateProfile(p => {
+          const rts = getCustomRoutines(p);
+          const rt = rts.find(r => r.id === v);
+          if (rt) rt.name = name;
+          p.customRoutines = rts;
+        });
+        toast(t("me.toastRoutineSaved"));
+      } catch {}
+      break;
+    }
+    case "me-rt-del": {
+      if (S.meDelRt !== v) { S.meDelRt = v; render(); break; }
+      S.meDelRt = null;
+      try {
+        await updateProfile(p => {
+          const next = getCustomRoutines(p).filter(r => r.id !== v);
+          p.customRoutines = next;
+          if (!next.length && p.planSource === "custom") p.planSource = "program";
+        });
+        toast(t("me.toastRoutineDeleted"));
+      } catch {}
+      break;
+    }
     case "del-exedit": await revertSingleExEdit(v); break;
     case "del-swap": await revertSingleSwap(v); break;
     case "clear-exedits": { S.undoConflict = null; const td = todayStr(); updateProfile(p => { (p.adjustLog = p.adjustLog||[]).push({date:td, text:"课表长期调整全部恢复默认"}); p.exEdits = {}; }).catch(()=>{}); break; }
@@ -7399,6 +8776,13 @@ function persistDrafts(){ lsSet("bj-drafts", S.drafts); }
 let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   S.cardioDraft = {};
+  S.addEx = null;
+  S.switchConfirm = null;
+  S.saveRoutinePrompt = null;
+  S.setupUi = null;
+  S.meImport = null;
+  S.meEditRt = null;
+  S.meDelRt = null;
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
   S.returnDismissedDate = null;
@@ -7593,6 +8977,43 @@ document.addEventListener("input", ev => {
     }
     return;
   }
+  if (el.dataset?.addex && S.addEx) {
+    S.addEx[el.dataset.addex] = el.value;
+    if (ED_TOUCH[el.dataset.addex]) S.addEx[ED_TOUCH[el.dataset.addex]] = true;
+    if (el.dataset.addex === "name") {
+      const wasOpen = !!S.addEx.ddOpen;
+      S.addEx.ddOpen = true;
+      S.addEx.ddFilter = String(el.value ?? "").trim().length > 0;
+      S.addEx.ddActive = -1;
+      syncEdDropdown({ allowScroll: !wasOpen });
+    }
+    return;
+  }
+  if (el.dataset?.rtImportText) {
+    const st = el.dataset.rtImportText === "setup" ? ensureSetupUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
+    st.importText = el.value;
+    if (st.err) st.err = null;
+    return;
+  }
+  if (el.dataset?.rtCtx) {
+    const st = el.dataset.rtCtx === "setup" ? S.setupUi : S.meImport;
+    const rt = st?.routines?.[+el.dataset.rtIdx];
+    if (rt) {
+      if (el.dataset.rtEx !== undefined) {
+        const ex = rt.exercises?.[+el.dataset.rtEx];
+        if (ex) {
+          const f = el.dataset.rtField;
+          if (f === "name") ex.name = el.value;
+          else ex[f] = el.value === "" ? "" : +el.value;
+        }
+      } else if (el.dataset.rtField === "name") {
+        rt.name = el.value;
+      }
+    }
+    return;
+  }
+  if (el.id === "srp-name" && S.saveRoutinePrompt) { S.saveRoutinePrompt.name = el.value; return; }
+  if (el.id === "me-rt-rename-inp" && S.meEditRt) { S.meEditRt.name = el.value; return; }
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
@@ -7646,6 +9067,26 @@ document.addEventListener("change", async ev => {
     return;
   }
   if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
+  if (el.dataset?.addex && S.addEx) { S.addEx[el.dataset.addex] = el.value; if (ED_TOUCH[el.dataset.addex]) S.addEx[ED_TOUCH[el.dataset.addex]] = true; return; }
+  if (el.id === "setup-flex-chk") {
+    const ui = syncSetupFormIntoUi();
+    ui.scheduleMode = el.checked ? "flexible" : "fixed";
+    render();
+    return;
+  }
+  if (el.dataset?.rtCtx && el.dataset?.rtEx !== undefined) {
+    const st = el.dataset.rtCtx === "setup" ? S.setupUi : S.meImport;
+    const ex = st?.routines?.[+el.dataset.rtIdx]?.exercises?.[+el.dataset.rtEx];
+    if (ex) {
+      const f = el.dataset.rtField;
+      if (f === "name") ex.name = canonExName(cleanRoutineText(el.value, CUSTOM_EX_NAME_MAX));
+      else if (f === "sets") ex.sets = clampIntVal(el.value, 1, 10, 3);
+      else if (f === "lo") { ex.lo = clampIntVal(el.value, 1, 300, 8); if (ex.hi < ex.lo) ex.hi = ex.lo; }
+      else if (f === "hi") ex.hi = Math.max(ex.lo || 1, clampIntVal(el.value, 1, 600, 12));
+      render();
+    }
+    return;
+  }
   if (el.id === "lift-sel") { S.liftSel = el.value; lsSet("bj-lift", el.value); render(); return; }
   if (el.id === "cg-terms" || el.id === "cg-sensitive") {
     S.consentDraft = { terms: !!$("#cg-terms")?.checked, sensitive: !!$("#cg-sensitive")?.checked };

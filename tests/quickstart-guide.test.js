@@ -1655,3 +1655,90 @@ test('15. Untouched #qs-weight stays synced with #c-weight draft and inline save
     assert.equal(vm.runInContext('S.cfill["2026-11-20"]?.weight', env.ctx), '69.2', 'draft started during save must be preserved');
   }
 });
+
+test('16. Quick Start embeds custom routines & flexible schedule guidance across program, custom-ready, and custom-empty states + 1-tap jump to Me importer', async () => {
+  const baseDocs = (profileOverrides) => ({
+    'app/profile': {
+      sex: 'm', age: 29, height: 176, weight: 70, steps: 9500, exp: 'new', stage: 'cut',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+      startDate: '2026-11-20', guideDismissed: false, ...profileOverrides
+    },
+    'days/2026-11-20': {
+      date: '2026-11-20',
+      checkin: { weight: 70 },
+      meals: [{ id: 'm1', type: '午餐', text: '鸡胸肉饭', est: { kcal: 600, protein: 45, carbs: 65, fat: 14 } }]
+    }
+  });
+
+  // 16a. Program user in zh: Step 4 explains switching/editing/adding/saving routines + tip bullet + 1-tap link navigates to Me importer
+  {
+    const store = makeMemoryStore(baseDocs({ planSource: 'program', scheduleMode: 'fixed' }));
+    const env = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.loadAndRender();
+    const html = env.appEl.innerHTML;
+    assert.match(html, /id="qs-tip-custom"/);
+    assert.match(html, /弹性轮换/);
+    assert.match(html, /data-act="qs-go-routines"/);
+    assert.match(html, /已有常练习惯或去馆时间不固定？点此导入常练计划 \/ 开启弹性排期 →/);
+    assert.match(html, /换动作 \/ 调整/);
+    assert.match(html, /\+ 添加动作/);
+
+    await env.click('qs-go-routines');
+    assert.equal(vm.runInContext('S.tab', env.ctx), 'me');
+    assert.match(env.appEl.innerHTML, /id="me-routines-card"/);
+    assert.match(env.appEl.innerHTML, /id="me-rt-text"/);
+  }
+
+  // 16b. Custom plan with imported routines (zh & en): Step 4 names the first custom routine and hides unnecessary import nudge when already flexible+custom
+  {
+    const customRts = [{
+      id: 'rt_push1', name: '胸+三头',
+      exercises: [{ name: '平板杠铃卧推', sets: 4, lo: 6, hi: 8, timed: false, restSec: 150, inc: 2.5, bw: false }]
+    }];
+    const storeZh = makeMemoryStore(baseDocs({ planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 4, customRoutines: customRts }));
+    const envZh = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store: storeZh });
+    await envZh.loadAndRender();
+    assert.match(envZh.appEl.innerHTML, /第 4 步：开练你的常练模板「胸\+三头」/);
+    assert.match(envZh.appEl.innerHTML, /自动记住上次数据/);
+
+    const storeEn = makeMemoryStore(baseDocs({ lang: 'en', planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 4, customRoutines: [{ ...customRts[0], name: 'Upper Push' }] }));
+    const envEn = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store: storeEn });
+    await envEn.loadAndRender();
+    assert.match(envEn.appEl.innerHTML, /Step 4: Start your &quot;Upper Push&quot; routine/);
+    assert.match(envEn.appEl.innerHTML, /remember your numbers next time/);
+  }
+
+  // 16c. Custom plan with 0 routines (zero-AI build-as-you-go in zh & en): Step 4 guides user to "+ 添加动作" & "存为常练模板"
+  {
+    const storeZh = makeMemoryStore(baseDocs({ planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3, customRoutines: [] }));
+    const envZh = mountEnv({ lang: 'zh', fixedIso: '2026-11-20T12:00:00Z', store: storeZh });
+    await envZh.loadAndRender();
+    assert.match(envZh.appEl.innerHTML, /第 4 步：添加今天想练的动作/);
+    assert.match(envZh.appEl.innerHTML, /点训练卡里的「\+ 添加动作」/);
+    assert.match(envZh.appEl.innerHTML, /存为常练模板/);
+
+    const storeEn = makeMemoryStore(baseDocs({ lang: 'en', planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3, customRoutines: [] }));
+    const envEn = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store: storeEn });
+    await envEn.loadAndRender();
+    assert.match(envEn.appEl.innerHTML, /Step 4: Add today&#39;s exercises/);
+    assert.match(envEn.appEl.innerHTML, /\+ Add exercise/);
+    assert.match(envEn.appEl.innerHTML, /Save routine/);
+  }
+
+  // 16d. Step 2/3 user on program mode in English still sees 1-tap qs-go-routines link in tips and jumps cleanly to Me
+  {
+    const store = makeMemoryStore({
+      'app/profile': {
+        sex: 'm', age: 29, height: 176, weight: 70, steps: 9500, exp: 'new', stage: 'cut',
+        trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+        startDate: '2026-11-20', guideDismissed: false, lang: 'en'
+      }
+    });
+    const env = mountEnv({ lang: 'en', fixedIso: '2026-11-20T12:00:00Z', store });
+    await env.loadAndRender();
+    assert.match(env.appEl.innerHTML, /Already have a routine or flexible gym days\? Import routine \/ enable flexible schedule →/);
+    await env.click('qs-go-routines');
+    assert.equal(vm.runInContext('S.tab', env.ctx), 'me');
+    assert.match(env.appEl.innerHTML, /id="me-routines-card"/);
+  }
+});

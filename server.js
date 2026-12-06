@@ -126,6 +126,7 @@ function mergeDoc(old, patch){ const o = { ...(old || {}) }; for (const [k, v] o
 /* ---------- AI 代理 ---------- */
 const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.id}/app/app/profile`)?.lang : null; } catch { return null; } };
 const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang });
+const { importRoutinesWithAI } = require("./lib/routine-import");
 const clientErrors = require("./lib/client-errors").createClientErrors({
   expectedOrigin: new URL(CFG.authBaseURL).origin,
   releaseRevision
@@ -365,6 +366,19 @@ async function handle(req, res){
       accountData.ensureActive(user.id);
       try {
         const result = await aiProxy(user, b);
+        const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
+        return send(res, 200, result, budget ? { "X-Bojin-AI-Budget": JSON.stringify(budget) } : {});
+      } catch (err) {
+        const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
+        if (budget) res.setHeader("X-Bojin-AI-Budget", JSON.stringify(budget));
+        throw err;
+      }
+    }
+    if (p === "/api/ai/import-routine" && m === "POST") {
+      const b = await readJSON(req, 16384);
+      accountData.ensureActive(user.id);
+      try {
+        const result = await importRoutinesWithAI(aiProxy, user, b, { getUserLang });
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
         return send(res, 200, result, budget ? { "X-Bojin-AI-Budget": JSON.stringify(budget) } : {});
       } catch (err) {
