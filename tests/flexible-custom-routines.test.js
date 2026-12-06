@@ -5759,3 +5759,193 @@ test('Codex Round 15 [P2] (Chromium HTTP): persisted bj-draft-sync-pending recov
     await bctx.close();
   }
 });
+
+test('Codex Round 16 [P2] (Two Chromium contexts HTTP): untouched unmarked unknown-baseline legacy draft NEVER undoes another browser cloud clear on reload or first boot', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('playwright/chromium unavailable'); return; }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r16legacyclear@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'CodexRound16Pass!2026';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R16 LegacyClear',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openContext(legacyDraftForDate = null) {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    if (legacyDraftForDate) {
+      await page.addInitScript(({ uid, dt, draft }) => {
+        if (!sessionStorage.getItem('__r16_seeded')) {
+          sessionStorage.setItem('__r16_seeded', '1');
+          localStorage.setItem(`bj-user:${uid}:bj-drafts`, JSON.stringify({ [`${dt}|rt_a`]: draft }));
+          localStorage.removeItem(`bj-user:${uid}:bj-draft-baselines`);
+          localStorage.removeItem(`bj-user:${uid}:bj-draft-sync-pending`);
+          localStorage.removeItem(`bj-user:${uid}:bj-draft-recovery-sessions`);
+        }
+      }, { uid: me.id, dt: legacyDraftForDate.date, draft: legacyDraftForDate.draft });
+    }
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  // Subcase A (Codex's exact two-Chromium repro):
+  // 1. Browser A opens with unmarked unknown-baseline legacy draft (50x5) + cloud draft (40x5) -> leaves cloud 40x5 intact.
+  // 2. Browser B clears the set -> autosave removes workoutDraft from server.
+  // 3. Browser A reloads without edits + triggers profile read & online -> server workoutDraft MUST stay empty while Browser A retains 50x5 locally!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx: ctxA, page: pageA } = await openContext({ date: todayDate, draft: mkDraft('rt_a', '50', '5') });
+    await pageA.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await pageA.locator('input[data-set="0.0.w"]').inputValue(), '50', 'Subcase A: Browser A shows local 50 kg');
+    assert.equal(await pageA.evaluate(dt => Boolean(S.lastSyncedDrafts[`${dt}|rt_a`]?.unknown), todayDate), true, 'Subcase A: baseline.unknown is true');
+    await new Promise(r => setTimeout(r, 350));
+    const srvAfterABoot = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfterABoot?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'Subcase A: initial boot leaves cloud 40 kg intact');
+
+    // Browser B clears 40x5 and waits for autosave to remove cloud workoutDraft
+    const { bctx: ctxB, page: pageB } = await openContext();
+    await pageB.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await pageB.locator('input[data-set="0.0.w"]').inputValue(), '40');
+    await pageB.locator('input[data-set="0.0.w"]').fill('');
+    await pageB.locator('input[data-set="0.0.r"]').fill('');
+    const clearDeadline = Date.now() + 6000;
+    let srvAfterBClear = null;
+    while (Date.now() < clearDeadline) {
+      srvAfterBClear = await apiGetDoc(`days/${todayDate}`);
+      if (!srvAfterBClear?.sessions?.rt_a?.workoutDraft && !srvAfterBClear?.workoutDraft) break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfterBClear?.sessions?.rt_a?.workoutDraft, undefined, 'Subcase A: Browser B cleared cloud draft');
+    await ctxB.close();
+
+    // Reload Browser A without entering any edits, plus trigger profile read + online event!
+    await pageA.reload();
+    await pageA.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await pageA.evaluate(() => S.store.get('app/profile'));
+    await pageA.evaluate(() => window.dispatchEvent(new Event('online')));
+    await new Promise(r => setTimeout(r, 500));
+
+    const srvAfterAReload = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfterAReload?.sessions?.rt_a?.workoutDraft, undefined, 'Subcase A: Browser A reload MUST NOT undo Browser B clear');
+    assert.equal(srvAfterAReload?.workoutDraft, undefined, 'Subcase A: legacy workoutDraft MUST stay absent');
+    assert.equal(await pageA.locator('input[data-set="0.0.w"]').inputValue(), '50', 'Subcase A: Browser A retains untouched 50 kg locally');
+    assert.equal(await pageA.locator('input[data-set="0.0.r"]').inputValue(), '5', 'Subcase A: Browser A retains untouched 5 reps locally');
+
+    // Later explicit edit on Browser A (55x9) DOES sync cleanly!
+    await pageA.locator('input[data-set="0.0.w"]').fill('55');
+    await pageA.locator('input[data-set="0.0.r"]').fill('9');
+    const editDeadline = Date.now() + 6000;
+    let srvAfterAEdit = null;
+    while (Date.now() < editDeadline) {
+      srvAfterAEdit = await apiGetDoc(`days/${todayDate}`);
+      if (srvAfterAEdit?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w === '55') break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfterAEdit?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55', 'Subcase A: explicit edit on Browser A syncs 55 kg');
+    assert.equal(srvAfterAEdit?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9', 'Subcase A: explicit edit on Browser A syncs 9 reps');
+    await ctxA.close();
+  }
+
+  // Subcase B (First post-upgrade boot after Browser B already synced 40x5 and cleared it):
+  // Browser A boots for the FIRST time with unmarked legacy bj-drafts (50x5) and no bj-draft-baselines -> MUST NOT undo Browser B's clear!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: []
+  });
+  {
+    const { bctx: ctxA2, page: pageA2 } = await openContext({ date: todayDate, draft: mkDraft('rt_a', '50', '5') });
+    await pageA2.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await pageA2.evaluate(() => S.store.get('app/profile'));
+    await pageA2.evaluate(() => window.dispatchEvent(new Event('online')));
+    await new Promise(r => setTimeout(r, 500));
+
+    const srvAfterFirstBoot = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfterFirstBoot?.sessions?.rt_a?.workoutDraft, undefined, 'Subcase B: first post-upgrade boot with unmarked legacy draft MUST NOT undo cloud clear');
+    assert.equal(srvAfterFirstBoot?.workoutDraft, undefined, 'Subcase B: legacy workoutDraft stays absent');
+    assert.equal(await pageA2.evaluate(dt => Boolean(S.lastSyncedDrafts[`${dt}|rt_a`]?.unknown), todayDate), true, 'Subcase B: unmarked legacy draft recorded with unknown: true');
+    assert.equal(await pageA2.locator('input[data-set="0.0.w"]').inputValue(), '50', 'Subcase B: Browser A retains untouched 50 kg locally');
+    await ctxA2.close();
+  }
+});

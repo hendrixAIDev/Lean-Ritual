@@ -9822,7 +9822,7 @@ function reconcileDraftsWithDays(daysMap){
     const persistedBaseline = hasOwn(S.lastSyncedDrafts, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : undefined;
     if (persistedBaseline === undefined) {
       if (hasDraftData(localDraft)) {
-        S.lastSyncedDrafts[dk] = { sig: "", draft: null };
+        S.lastSyncedDrafts[dk] = { sig: UNKNOWN_DRAFT_BASELINE_SIG, draft: null, unknown: true };
         baselinesChanged = true;
       }
     } else if (persistedBaseline.sig !== "" && !persistedBaseline.unknown && draftContentSignature(localDraft) === persistedBaseline.sig) {
@@ -11223,7 +11223,11 @@ function rescueDrafts(){
     if (!sk) continue;
     const srv = getSessionDraft(S.days[date], sk, date, S.profile);
     if (srv && hasDraftData(srv)) continue;
-    if (isRecoverablePendingDraftKey(draftKey(date, sk))) continue;
+    const dk = draftKey(date, sk);
+    const bl = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
+    const isMarkedPending = !!(S.draftSyncPending && hasOwn(S.draftSyncPending, dk));
+    if (!isMarkedPending && (bl?.unknown || (S.localRecoverySessions && hasOwn(S.localRecoverySessions, dk)))) continue;
+    if (isRecoverablePendingDraftKey(dk)) continue;
     const rescuedCopy = clone(d);
     let wrote = false;
     updateDay(date, x => {
