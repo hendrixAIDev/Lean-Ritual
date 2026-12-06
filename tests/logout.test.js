@@ -113,12 +113,14 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
     storage: {
       'bj-user:u1:bj-drafts': '{}',
       'bj-user:u1:bj-draft-baselines': '{"2026-11-16|A":{"sig":"s1","draft":{"exercises":[]}}}',
+      'bj-user:u1:bj-draft-recovery-sessions': '{"2026-11-16|rt_local_a1":{"date":"2026-11-16","sessionKey":"rt_local_a1"}}',
       'bj-user:u1:bj-wbackup': '{"2026-11-15":{"done":true}}',
       'bj-user:u1:bj-mtext': '"鸡胸肉沙拉"',
       'bj-user:u1:bj-fbtext': '"膝盖轻微不适"',
       'bj-user:u1:bj-tab': '"today"',
       'bj-user:u2:bj-drafts': '{"2026-11-16|A":{"key":"A"}}',
       'bj-user:u2:bj-draft-baselines': '{"2026-11-16|A":{"sig":"s2","draft":{"exercises":[]}}}',
+      'bj-user:u2:bj-draft-recovery-sessions': '{"2026-11-16|rt_local_b2":{"date":"2026-11-16","sessionKey":"rt_local_b2"}}',
       'bj-user:u2:bj-wbackup': '{"2026-11-15":{"done":true}}',
       'bj-user:u10:bj-mtext': '"不应被前缀误删"',
       'theme': 'dark',
@@ -139,13 +141,16 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
   assert.equal(prompts.length, 0);
   assert.equal(localStorage.getItem('bj-user:u1:bj-drafts'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-draft-baselines'), null);
+  assert.equal(localStorage.getItem('bj-user:u1:bj-draft-recovery-sessions'), null);
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.lastSyncedDrafts)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.localRecoverySessions)', ctx)), {});
   assert.equal(localStorage.getItem('bj-user:u1:bj-wbackup'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-mtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-fbtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-tab'), null);
   assert.equal(localStorage.getItem('bj-user:u2:bj-drafts'), '{"2026-11-16|A":{"key":"A"}}');
   assert.equal(localStorage.getItem('bj-user:u2:bj-draft-baselines'), '{"2026-11-16|A":{"sig":"s2","draft":{"exercises":[]}}}');
+  assert.equal(localStorage.getItem('bj-user:u2:bj-draft-recovery-sessions'), '{"2026-11-16|rt_local_b2":{"date":"2026-11-16","sessionKey":"rt_local_b2"}}');
   assert.equal(localStorage.getItem('bj-user:u2:bj-wbackup'), '{"2026-11-15":{"done":true}}');
   assert.equal(localStorage.getItem('bj-user:u10:bj-mtext'), '"不应被前缀误删"');
   assert.equal(localStorage.getItem('theme'), 'dark');

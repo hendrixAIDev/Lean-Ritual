@@ -3304,3 +3304,246 @@ test('Codex Round 7 [P1 #2]: mixed bj-drafts cache (date + date|session) promote
   vm.runInContext('clearSyncDraftTimers()', app3.ctx);
   vm.runInContext('clearSyncDraftTimers()', fresh3.ctx);
 });
+
+test('Codex Round 8 [P1 #1]: selecting recovered Local draft pill immediately after boot (and after unrelated day writes) persists snapshot + 45x6 without overwriting server rt_a (40x5) with 50x5', async () => {
+  const srvUpdatedAt = '2026-12-01T10:00:00.000Z';
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      planSource: 'custom',
+      scheduleMode: 'flexible',
+      customRoutines: [
+        { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+        { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+      ]
+    },
+    days: {
+      '2026-12-01': {
+        date: '2026-12-01',
+        meals: [],
+        sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', srvUpdatedAt) } }
+      }
+    }
+  });
+
+  // Boot with 3-version mixed cache: server=40x5, date|rt_a=50x5, date=45x6
+  app.ctx.__mixed = {
+    '2026-12-01': mkDraft('rt_a', '45', '6'),
+    '2026-12-01|rt_a': mkDraft('rt_a', '50', '5')
+  };
+  await vm.runInContext(`(async () => {
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__mixed));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-recovery-sessions");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    S.localRecoverySessions = loadLocalRecoverySessions();
+    await loadAll();
+    S.tab = "today";
+    render();
+  })()`, app.ctx);
+
+  const recoveryKey = vm.runInContext('Object.values(S.localRecoverySessions)[0]?.sessionKey', app.ctx);
+  assert.match(recoveryKey || '', /^rt_local_[a-z0-9]+$/, 'boot created recoveryKey for 45x6');
+
+  // Unrelated day write (e.g. logging weight) MUST NOT erase the unpersisted Local draft pill from S.days
+  await vm.runInContext('updateDay("2026-12-01", d => { d.checkin = { ...(d.checkin || {}), weight: 71.5 }; })', app.ctx);
+  assert.match(app.appEl.innerHTML, new RegExp(`data-v="${recoveryKey}"`), 'Local draft pill stays visible after unrelated updateDay');
+
+  // Click the Local draft pill on Today (without removing rt_a!) and confirm switch
+  await app.clickAct('override', recoveryKey);
+  await app.clickAct('override-confirm');
+
+  // Assert pill stays active & visible, Today renders 45x6, server has recoveryKey snapshot + 45x6,
+  // server rt_a STILL has 40x5 (NOT overwritten by 50x5!), and S.drafts['2026-12-01|rt_a'] still holds 50x5!
+  assert.equal(vm.runInContext('planFor("2026-12-01").key', app.ctx), recoveryKey, 'recoveryKey pill stays active');
+  assert.match(app.appEl.innerHTML, new RegExp(`data-v="${recoveryKey}"`), 'recoveryKey pill stays visible in switcher');
+  assert.match(app.appEl.innerHTML, /data-set="0\.0\.w"[^>]*value="45"/, 'Today displays 45 kg');
+  assert.match(app.appEl.innerHTML, /data-set="0\.0\.r"[^>]*value="6"/, 'Today displays 6 reps');
+
+  const srvDay = app.docs.get('days/2026-12-01');
+  assert.ok(srvDay?.sessions?.[recoveryKey]?.snapshot, 'server day doc persisted recoveryKey.snapshot');
+  assert.equal(srvDay.sessions[recoveryKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '45', 'server persisted 45 kg on recoveryKey');
+  assert.equal(srvDay.sessions[recoveryKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '6', 'server persisted 6 reps on recoveryKey');
+  assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server rt_a MUST stay 40 kg (not overwritten by 50x5)');
+  assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server rt_a MUST stay 5 reps');
+
+  const localRtA = JSON.parse(vm.runInContext('JSON.stringify(S.drafts["2026-12-01|rt_a"])', app.ctx));
+  assert.equal(localRtA.exercises[0].sets[0].w, '50', 'local S.drafts[date|rt_a] still holds 50 kg');
+  assert.equal(localRtA.exercises[0].sets[0].r, '5', 'local S.drafts[date|rt_a] still holds 5 reps');
+  assert.equal(vm.runInContext(`S.localRecoverySessions["2026-12-01|${recoveryKey}"]`, app.ctx), undefined, 'persisted recoveryKey removed from S.localRecoverySessions');
+
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+});
+
+test('Codex Round 8 [P1 #2]: logging out from 3-version mixed-cache state over real HTTP persists ALL 3 versions (40x5, 50x5, 45x6) with snapshots readable on fresh login', async t => {
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r8logout@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pw = 'r8-logout-strong-pw-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pw, name: 'R8 Logout',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pw })
+  });
+  assert.equal(si.status, 200);
+  const cookie = si.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  function makeHttpStore() {
+    const apiReq = async (method, url, body) => {
+      const r = await fetch(`${srv.base}${url}`, {
+        method,
+        headers: { 'X-Bojin': '1', Cookie: cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw Object.assign(new Error(j?.message || `HTTP ${r.status}`), { status: r.status, code: j?.error || `http_${r.status}` });
+      return j;
+    };
+    return {
+      async get(p) {
+        const j = await apiReq('GET', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+        return j.exists ? j.data : null;
+      },
+      async set(p, d) {
+        await apiReq('PUT', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`, { data: d });
+      },
+      async del(p) {
+        await apiReq('DELETE', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+      },
+      async commit(changes) {
+        await apiReq('POST', '/api/doc-commit', {
+          changes: changes.map(c => ({ ...c, path: `${prefix}/${c.path}` }))
+        });
+      },
+      async list(col, opt = {}) {
+        const q = new URLSearchParams({ col: `${prefix}/${col}` });
+        if (opt.order) { q.set('order', opt.order); q.set('dir', 'desc'); }
+        if (opt.limit) q.set('limit', String(opt.limit));
+        const j = await apiReq('GET', `/api/list?${q}`);
+        return j.docs;
+      }
+    };
+  }
+
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const adminStore = makeHttpStore();
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  await adminStore.set('app/profile', seedProfile);
+  await adminStore.set('days/2026-12-01', {
+    date: '2026-12-01',
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', '2026-12-01T10:00:00.000Z') } }
+  });
+
+  // Mount client with 3-version mixed cache (40x5 on server, 50x5 under date|rt_a, 45x6 under date), boot, and Log out!
+  const app = createFrontendApp({ today: '2026-12-01', profileOverrides: seedProfile });
+  app.ctx.__httpStore = makeHttpStore();
+  app.ctx.__mixed = {
+    '2026-12-01': mkDraft('rt_a', '45', '6'),
+    '2026-12-01|rt_a': mkDraft('rt_a', '50', '5')
+  };
+  let prompted = false;
+  app.ctx.confirm = () => { prompted = true; return false; };
+  app.ctx.window.ritual.logout = async () => {};
+
+  await vm.runInContext(`(async () => {
+    S.store = __httpStore;
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__mixed));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-recovery-sessions");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    S.localRecoverySessions = loadLocalRecoverySessions();
+    await loadAll();
+    S.tab = "today";
+    render();
+  })()`, app.ctx);
+
+  await app.clickAct('logout');
+  assert.equal(prompted, false, 'logout must sync all 3 versions cleanly without warning prompt');
+
+  // Verify HTTP server persisted ALL THREE versions (40x5 on rt_a, 50x5 & 45x6 on two unique rt_local_... buckets with snapshots!)
+  const srvDay = await adminStore.get('days/2026-12-01');
+  const conflictKeys = Object.keys(srvDay?.sessions || {}).filter(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.equal(conflictKeys.length, 2, `expected 2 unique rt_local_... conflict pills on server, got: ${JSON.stringify(Object.keys(srvDay?.sessions || {}))}`);
+  assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server rt_a stays 40 kg');
+  assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server rt_a stays 5 reps');
+  for (const ck of conflictKeys) {
+    assert.ok(srvDay.sessions[ck]?.snapshot, `${ck}: server must persist valid .snapshot`);
+  }
+  const serverTriples = [
+    `${srvDay.sessions.rt_a.workoutDraft.exercises[0].sets[0].w}x${srvDay.sessions.rt_a.workoutDraft.exercises[0].sets[0].r}`,
+    ...conflictKeys.map(ck => `${srvDay.sessions[ck].workoutDraft.exercises[0].sets[0].w}x${srvDay.sessions[ck].workoutDraft.exercises[0].sets[0].r}`)
+  ].sort();
+  assert.deepEqual(serverTriples, ['40x5', '45x6', '50x5'], 'HTTP server must preserve all 3 versions after logout');
+
+  // Fresh client login (clean localStorage) hydrated from HTTP server can switch to and read ALL 3 versions!
+  const freshProf = await adminStore.get('app/profile');
+  const freshDay = await adminStore.get('days/2026-12-01');
+  const fresh = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: freshProf,
+    days: { '2026-12-01': freshDay }
+  });
+  fresh.ctx.__httpStore = makeHttpStore();
+  vm.runInContext('S.store = __httpStore; render();', fresh.ctx);
+  assert.match(fresh.appEl.innerHTML, /data-v="rt_a"/);
+  for (const ck of conflictKeys) assert.match(fresh.appEl.innerHTML, new RegExp(`data-v="${ck}"`));
+
+  const freshRecovered = [];
+  for (const targetKey of ['rt_a', ...conflictKeys]) {
+    const curKey = vm.runInContext('planFor("2026-12-01").key', fresh.ctx);
+    if (curKey !== targetKey) {
+      await fresh.clickAct('override', targetKey);
+      if (vm.runInContext('!!S.switchConfirm', fresh.ctx)) await fresh.clickAct('override-confirm');
+    }
+    assert.equal(vm.runInContext('planFor("2026-12-01").key', fresh.ctx), targetKey, `fresh client switches cleanly to ${targetKey}`);
+    const dKey = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+    freshRecovered.push(`${dKey.exercises[0].sets[0].w}x${dKey.exercises[0].sets[0].r}`);
+  }
+  assert.deepEqual(freshRecovered.sort(), ['40x5', '45x6', '50x5'], 'fresh client login recovers all 3 versions via switcher');
+
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});

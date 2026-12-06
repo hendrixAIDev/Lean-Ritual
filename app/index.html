@@ -2599,7 +2599,7 @@ const lsGet = (k, d) => { if (!storageUser) return d; try { const v = localStora
 const lsSet = (k, v) => { if (!storageUser) return; try { localStorage.setItem(`bj-user:${storageUser}:${k}`, JSON.stringify(v)); } catch {} };
 const lsDel = k => { if (!storageUser) return; try { localStorage.removeItem(`bj-user:${storageUser}:${k}`); } catch {} };
 const DRAFT_BASELINES_LS_KEY = "bj-draft-baselines";
-const DRAFT_LEGACY_CONFLICTS_LS_KEY = "bj-draft-legacy-conflicts";
+const DRAFT_RECOVERY_SESSIONS_LS_KEY = "bj-draft-recovery-sessions";
 const UNKNOWN_DRAFT_BASELINE_SIG = "__pre_upgrade_unknown__";
 
 /* ============ 存储 ============ */
@@ -2607,7 +2607,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), extraLegacyDraftConflicts:loadExtraLegacyConflicts(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -3127,10 +3127,50 @@ async function updateDay(date, fn, opt = {}){
   const seq = (daySeq[date] = (daySeq[date] || 0) + 1);
   const isNewDay = !hasOwn(S.days, date);
   try {
-    const next = await mutate("days/" + date, cur => { const d = migrateDay(cur || {date, meals:[]}); fn(d); if (opt.stampTargets !== false) stampTargets(d); return d; });
+    let persistedRecoveryKeys = [];
+    const nowIso = new Date().toISOString();
+    const next = await mutate("days/" + date, cur => {
+      persistedRecoveryKeys = [];
+      const d = migrateDay(cur || {date, meals:[]});
+      fn(d);
+      if (!d.workout?.done && S.localRecoverySessions && typeof S.localRecoverySessions === "object") {
+        const prefix = date + "|";
+        for (const [rdk, rec] of Object.entries(S.localRecoverySessions)) {
+          if (!rdk.startsWith(prefix) || !rec?.sessionKey) continue;
+          const rk = rec.sessionKey;
+          const touched = normOverrideKey(d.override) === rk
+            || normOverrideKey(d.lockedKey) === rk
+            || !!(d.sessions && hasOwn(d.sessions, rk));
+          if (touched) {
+            if (!d.sessions?.[rk]?.snapshot) {
+              applyRecoveryDescriptorToDay(d, rec, { includeDraft: true, nowIso, profile: S.profile });
+            }
+            if (d.sessions?.[rk]?.snapshot) persistedRecoveryKeys.push(rdk);
+          }
+        }
+      }
+      if (opt.stampTargets !== false) stampTargets(d);
+      return d;
+    });
+    if (persistedRecoveryKeys.length && S.localRecoverySessions) {
+      let recChanged = false;
+      for (const rdk of persistedRecoveryKeys) {
+        if (hasOwn(S.localRecoverySessions, rdk)) {
+          const rec = S.localRecoverySessions[rdk];
+          delete S.localRecoverySessions[rdk];
+          recChanged = true;
+          const persistedDraft = next?.sessions?.[rec.sessionKey]?.workoutDraft;
+          if (persistedDraft && hasDraftData(persistedDraft)) {
+            recordSyncedDraft(date, rec.sessionKey, persistedDraft);
+          }
+        }
+      }
+      if (recChanged) persistLocalRecoverySessions();
+    }
     if (seq === daySeq[date]) {
       if (isNewDay) resetPage("daily");
       S.days[date] = migrateDay(next);
+      materializeLocalRecoverySessionsForDate(date, S.days[date], S.profile);
       if (!opt.quiet) render();
     }
     return next;
@@ -8489,20 +8529,35 @@ document.addEventListener("click", async ev => {
       const sc = S.switchConfirm;
       if (!sc) break;
       S.ed = null; S.addEx = null; S.switchConfirm = null;
-      const fromDraft = sc.fromKey ? S.drafts[draftKey(sc.date, sc.fromKey)] : null;
+      const fromDk = sc.fromKey ? draftKey(sc.date, sc.fromKey) : null;
+      const fromDraft = fromDk ? S.drafts[fromDk] : null;
       const flushFrom = !!(sc.fromKey && fromDraft && hasDraftData(fromDraft));
       const flushedCopy = flushFrom ? clone(fromDraft) : null;
-      if (flushFrom) clearSyncDraftTimers(draftKey(sc.date, sc.fromKey));
+      const baseline = fromDk && hasOwn(S.lastSyncedDrafts || {}, fromDk) ? normalizeDraftBaseline(S.lastSyncedDrafts[fromDk]) : null;
+      const localSig = draftContentSignature(flushedCopy);
+      const baseSig = baseline ? baselineSigOf(baseline) : "";
       const nowIso = new Date().toISOString();
+      let flushedToServer = false;
       try {
         await updateDay(sc.date, d => {
+          flushedToServer = false;
           if (flushFrom && !d.workout?.done) {
-            setSessionDraft(d, sc.fromKey, { ...clone(flushedCopy), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false });
+            const storedDraft = getSessionDraft(d, sc.fromKey, sc.date, S.profile);
+            const storedSig = draftContentSignature(storedDraft);
+            const isRecoveryFrom = !!(fromDk && hasOwn(S.localRecoverySessions || {}, fromDk));
+            const serverChangedSinceBaseline = !isRecoveryFrom && hasDraftData(storedDraft) && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
+            if (!serverChangedSinceBaseline) {
+              setSessionDraft(d, sc.fromKey, { ...clone(flushedCopy), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false, date: sc.date, profile: S.profile });
+              flushedToServer = true;
+            }
           }
           d.override = sc.toKey || null;
           delete d.lockedKey;
         });
-        if (flushFrom && !S.days[sc.date]?.workout?.done) recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
+        if (flushedToServer && !S.days[sc.date]?.workout?.done) {
+          clearSyncDraftTimers(fromDk);
+          recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
+        }
       } catch {}
       break;
     }
@@ -9304,28 +9359,33 @@ function recordSyncedDraft(date, key, draft, { persist = true } = {}){
   S.lastSyncedDrafts[dk] = makeDraftBaseline(draft);
   if (persist) persistDraftBaselines();
 }
-function loadExtraLegacyConflicts(){
-  const raw = lsGet(DRAFT_LEGACY_CONFLICTS_LS_KEY, {});
+function loadLocalRecoverySessions(){
+  const raw = lsGet(DRAFT_RECOVERY_SESSIONS_LS_KEY, {});
   const out = {};
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    for (const [dk, list] of Object.entries(raw)) {
-      if (!Array.isArray(list)) continue;
-      const cleaned = list
-        .filter(x => x && typeof x === "object" && typeof x.conflictKey === "string" && /^rt_local_[a-z0-9]+$/.test(x.conflictKey) && hasDraftData(x.draft))
-        .map(x => ({ conflictKey: x.conflictKey, draft: clone(x.draft) }));
-      if (cleaned.length) out[dk] = cleaned;
+    for (const [rdk, rec] of Object.entries(raw)) {
+      if (!rec || typeof rec !== "object") continue;
+      if (typeof rec.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rec.date)) continue;
+      if (typeof rec.sessionKey !== "string" || !/^rt_local_[a-z0-9]+$/.test(rec.sessionKey)) continue;
+      out[rdk] = {
+        date: rec.date,
+        sessionKey: rec.sessionKey,
+        sourceKey: typeof rec.sourceKey === "string" ? rec.sourceKey : "",
+        snapshot: rec.snapshot && typeof rec.snapshot === "object" ? clone(rec.snapshot) : null,
+        customizations: rec.customizations && typeof rec.customizations === "object" ? clone(rec.customizations) : {}
+      };
     }
   }
   return out;
 }
-function persistExtraLegacyConflicts(){
-  lsSet(DRAFT_LEGACY_CONFLICTS_LS_KEY, S.extraLegacyDraftConflicts || {});
+function persistLocalRecoverySessions(){
+  lsSet(DRAFT_RECOVERY_SESSIONS_LS_KEY, S.localRecoverySessions || {});
 }
-function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey){
-  if (!sessionKey) return null;
+function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey, fallbackDraft = null){
+  if (!sessionKey && !fallbackDraft) return null;
   const suffix = getLang() === "en" ? " (Local draft)" : " (本机草稿)";
   const maxBase = Math.max(1, CUSTOM_ROUTINE_NAME_MAX - Array.from(suffix).length);
-  const rt = findCustomRoutine(sessionKey, profile) || findSessionSnapshot(day, sessionKey);
+  const rt = sessionKey ? (findCustomRoutine(sessionKey, profile) || findSessionSnapshot(day, sessionKey)) : null;
   if (rt) {
     const seenExIds = new Set();
     const exercises = rt.exercises.map(e => {
@@ -9335,7 +9395,7 @@ function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey){
     });
     return { id: conflictKey, name: clipText(rt.name, maxBase) + suffix, exercises };
   }
-  if (PROGRAM[sessionKey]) {
+  if (sessionKey && PROGRAM[sessionKey]) {
     const seenExIds = new Set();
     const exercises = PROGRAM[sessionKey].ex.map(e => {
       const res = resolveExForProfile(e, profile);
@@ -9346,45 +9406,89 @@ function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey){
     });
     return { id: conflictKey, name: clipText(progTitle(sessionKey), maxBase) + suffix, exercises };
   }
-  return null;
-}
-function materializeExtraLegacyConflictsInDays(daysMap = S.days, profile = S.profile){
-  if (!S.extraLegacyDraftConflicts || typeof S.extraLegacyDraftConflicts !== "object") return;
-  if (!daysMap || typeof daysMap !== "object") return;
-  let draftsChanged = false;
-  for (const [dk, list] of Object.entries(S.extraLegacyDraftConflicts)) {
-    if (!Array.isArray(list) || !list.length) continue;
-    const [date, sessionKey] = dk.split("|");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !sessionKey) continue;
-    const day = daysMap[date] || (daysMap[date] = migrateDay({ date, meals: [] }));
-    if (day.workout?.done) continue;
-    for (const item of list) {
-      if (!item?.conflictKey || !hasDraftData(item.draft)) continue;
-      const snap = buildSessionSnapshotForKey(sessionKey, profile, day, item.conflictKey);
-      if (!snap) continue;
-      const b = ensureSessionBucket(day, item.conflictKey);
-      if (!b.snapshot) b.snapshot = snap;
-      const localCopy = { ...clone(item.draft), key: item.conflictKey };
-      ensureDraftExercisesResolvableInBucket(day, item.conflictKey, b, localCopy, { profile, mutateDraftIfNeeded: true });
-      if (!b.workoutDraft) b.workoutDraft = clone(localCopy);
-      const cdk = draftKey(date, item.conflictKey);
-      if (!hasDraftData(S.drafts?.[cdk])) {
-        S.drafts[cdk] = clone(localCopy);
-        draftsChanged = true;
-      }
+  if (sessionKey === "custom" && Array.isArray(day?.custom?.ex) && day.custom.ex.length) {
+    const seenExIds = new Set();
+    const exercises = day.custom.ex.map(e => {
+      const exId = e.exId && !seenExIds.has(e.exId) ? e.exId : makeExId(seenExIds);
+      seenExIds.add(exId);
+      return sanitizeCustomExercise({ ...e, exId }) || { ...clone(e), exId };
+    }).filter(Boolean);
+    if (exercises.length) {
+      const title = (typeof day.custom?.title === "string" && day.custom.title.trim()) || t("today.freeWorkout");
+      return { id: conflictKey, name: clipText(title, maxBase) + suffix, exercises };
     }
   }
-  if (draftsChanged) lsSet("bj-drafts", S.drafts);
+  if (fallbackDraft && Array.isArray(fallbackDraft.exercises) && fallbackDraft.exercises.length) {
+    const seenExIds = new Set();
+    const exercises = fallbackDraft.exercises.map(e => {
+      const nm = cleanRoutineText(e?.name || e?.orig || "", CUSTOM_EX_NAME_MAX) || t("prog.workout");
+      const exId = e?.exId && !seenExIds.has(e.exId) ? String(e.exId) : makeExId(seenExIds);
+      seenExIds.add(exId);
+      const setsCount = clampIntVal(Array.isArray(e?.sets) ? e.sets.length : 3, 1, 10, 3);
+      return sanitizeCustomExercise({ exId, name: nm, sets: setsCount, lo: 8, hi: 12, timed: isTimed(nm) })
+        || { exId, name: nm, sets: setsCount, lo: 8, hi: 12, timed: false, restSec: 90, inc: 1, bw: false };
+    }).filter(Boolean);
+    if (exercises.length) {
+      return { id: conflictKey, name: clipText(t("prog.workout"), maxBase) + suffix, exercises };
+    }
+  }
+  return null;
+}
+function applyRecoveryDescriptorToDay(d, rec, { includeDraft = false, nowIso = null, profile = S.profile } = {}){
+  if (!d || !rec || !rec.sessionKey || d.workout?.done) return false;
+  const rk = rec.sessionKey;
+  const dk = draftKey(rec.date || d.date, rk);
+  const localDraft = hasOwn(S.drafts || {}, dk) ? S.drafts[dk] : null;
+  const snap = rec.snapshot || buildSessionSnapshotForKey(rec.sourceKey, profile, d, rk, localDraft);
+  if (!snap) return false;
+  const b = ensureSessionBucket(d, rk);
+  if (!b.snapshot) b.snapshot = clone(snap);
+  if (rec.customizations && Object.keys(rec.customizations).length) {
+    applySessionCustomizationsToBucket(b, rec.customizations, rec.sourceKey ? extractSessionCustomizations(d, rec.sourceKey) : null);
+  }
+  if (includeDraft && hasDraftData(localDraft)) {
+    const copy = { ...clone(localDraft), key: rk, ...(nowIso ? { updatedAt: nowIso } : {}) };
+    ensureDraftExercisesResolvableInBucket(d, rk, b, copy, { profile, mutateDraftIfNeeded: true });
+    setSessionDraft(d, rk, copy, { mirrorLegacy: false, date: rec.date || d.date, profile });
+  } else if (b.workoutDraft) {
+    ensureDraftExercisesResolvableInBucket(d, rk, b, b.workoutDraft, { profile, mutateDraftIfNeeded: true });
+  }
+  return true;
+}
+function materializeLocalRecoverySessionsForDate(date, day, profile = S.profile){
+  if (!date || !day || day.workout?.done) return;
+  if (!S.localRecoverySessions || typeof S.localRecoverySessions !== "object") return;
+  const prefix = date + "|";
+  for (const [rdk, rec] of Object.entries(S.localRecoverySessions)) {
+    if (!rdk.startsWith(prefix) || !rec?.sessionKey) continue;
+    const rk = rec.sessionKey;
+    if (day.sessions?.[rk]?.snapshot) continue;
+    const localDraft = hasOwn(S.drafts || {}, rdk) ? S.drafts[rdk] : null;
+    if (!hasDraftData(localDraft)) continue;
+    applyRecoveryDescriptorToDay(day, rec, { includeDraft: true, profile });
+  }
+}
+function materializeLocalRecoverySessionsInDays(daysMap = S.days, profile = S.profile){
+  if (!S.localRecoverySessions || typeof S.localRecoverySessions !== "object") return;
+  if (!daysMap || typeof daysMap !== "object") return;
+  for (const [rdk, rec] of Object.entries(S.localRecoverySessions)) {
+    if (!rec?.date || !rec?.sessionKey) continue;
+    const localDraft = hasOwn(S.drafts || {}, rdk) ? S.drafts[rdk] : null;
+    if (!hasDraftData(localDraft)) continue;
+    const day = daysMap[rec.date] || (daysMap[rec.date] = migrateDay({ date: rec.date, meals: [] }));
+    if (day.workout?.done) continue;
+    applyRecoveryDescriptorToDay(day, rec, { includeDraft: true, profile });
+  }
 }
 function normalizeLegacyDateOnlyDrafts({ daysMap = null, profile = null } = {}){
   if (!S.drafts || typeof S.drafts !== "object") return false;
   if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
-  if (!S.extraLegacyDraftConflicts || typeof S.extraLegacyDraftConflicts !== "object") S.extraLegacyDraftConflicts = {};
+  if (!S.localRecoverySessions || typeof S.localRecoverySessions !== "object") S.localRecoverySessions = {};
   const effDays = daysMap || S.days || {};
   const effProfile = profile || S.profile;
   let draftsChanged = false;
   let baselinesChanged = false;
-  let extraConflictsChanged = false;
+  let recoveryChanged = false;
 
   for (const date of Object.keys(S.drafts)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
@@ -9455,24 +9559,32 @@ function normalizeLegacyDateOnlyDrafts({ daysMap = null, profile = null } = {}){
         draftsChanged = true;
         baselinesChanged = true;
       } else {
-        // Subcase B: true 3-way mixed cache — keep scopedDraft on dk AND preserve legacyDraft in its own rt_local_... conflict entry!
+        // Subcase B: true 3-way mixed cache — keep scopedDraft on dk AND preserve legacyDraft in its own rt_local_... recovery session!
         delete S.drafts[date];
         if (hasOwn(S.lastSyncedDrafts, date)) {
           delete S.lastSyncedDrafts[date];
           baselinesChanged = true;
         }
-        const curList = Array.isArray(S.extraLegacyDraftConflicts[dk]) ? S.extraLegacyDraftConflicts[dk] : [];
-        const alreadySaved = curList.some(x => draftContentSignature(x?.draft) === legacySig);
+        const prefix = date + "|";
+        const alreadySaved = Object.entries(S.localRecoverySessions).some(([rdk, rec]) =>
+          rdk.startsWith(prefix) && rec?.sourceKey === sessionKey && draftContentSignature(S.drafts[rdk]) === legacySig
+        );
         if (!alreadySaved) {
           const seenKeys = new Set([
             ...Object.keys(day.sessions || {}),
             ...getCustomRoutines(effProfile).map(r => r.id),
-            ...curList.map(x => x.conflictKey)
+            ...Object.values(S.localRecoverySessions).map(r => r?.sessionKey).filter(Boolean)
           ]);
-          const conflictKey = makeLocalConflictKey(seenKeys);
-          const extraCopy = { ...clone(legacyDraft), key: conflictKey };
-          S.extraLegacyDraftConflicts[dk] = [...curList, { conflictKey, draft: extraCopy }];
-          extraConflictsChanged = true;
+          const recoveryKey = makeLocalConflictKey(seenKeys);
+          const rdk = draftKey(date, recoveryKey);
+          const recCopy = { ...clone(legacyDraft), key: recoveryKey };
+          const snap = buildSessionSnapshotForKey(sessionKey, effProfile, day, recoveryKey, recCopy);
+          const customizations = extractSessionCustomizations(day, sessionKey);
+          S.drafts[rdk] = recCopy;
+          S.lastSyncedDrafts[rdk] = { sig: "", draft: null };
+          S.localRecoverySessions[rdk] = { date, sessionKey: recoveryKey, sourceKey: sessionKey, snapshot: snap, customizations };
+          baselinesChanged = true;
+          recoveryChanged = true;
         }
         draftsChanged = true;
       }
@@ -9481,21 +9593,30 @@ function normalizeLegacyDateOnlyDrafts({ daysMap = null, profile = null } = {}){
 
   if (draftsChanged) lsSet("bj-drafts", S.drafts);
   if (baselinesChanged) persistDraftBaselines();
-  if (extraConflictsChanged) persistExtraLegacyConflicts();
+  if (recoveryChanged) persistLocalRecoverySessions();
   return draftsChanged;
 }
 function reconcileDraftsWithDays(daysMap){
   if (!daysMap || typeof daysMap !== "object") return;
   if (!S.drafts || typeof S.drafts !== "object") S.drafts = {};
   if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
-  if (!S.extraLegacyDraftConflicts || typeof S.extraLegacyDraftConflicts !== "object") S.extraLegacyDraftConflicts = {};
-  const persistedExtra = loadExtraLegacyConflicts();
-  for (const [ek, ev] of Object.entries(persistedExtra)) {
-    if (!hasOwn(S.extraLegacyDraftConflicts, ek)) S.extraLegacyDraftConflicts[ek] = ev;
+  if (!S.localRecoverySessions || typeof S.localRecoverySessions !== "object") S.localRecoverySessions = {};
+  const persistedRec = loadLocalRecoverySessions();
+  for (const [rdk, rv] of Object.entries(persistedRec)) {
+    if (!hasOwn(S.localRecoverySessions, rdk)) S.localRecoverySessions[rdk] = rv;
   }
   normalizeLegacyDateOnlyDrafts({ daysMap, profile: S.profile });
   let draftsChanged = false;
   let baselinesChanged = false;
+  let recoveryChanged = false;
+  // Prune any localRecoverySessions whose snapshot is already persisted on the server
+  for (const [rdk, rec] of Object.entries(S.localRecoverySessions)) {
+    if (daysMap[rec.date]?.sessions?.[rec.sessionKey]?.snapshot) {
+      delete S.localRecoverySessions[rdk];
+      recoveryChanged = true;
+    }
+  }
+  if (recoveryChanged) persistLocalRecoverySessions();
 
   const serverDrafts = new Map();
   for (const [date, day] of Object.entries(daysMap)) {
@@ -9583,8 +9704,8 @@ function reconcileDraftsWithDays(daysMap){
 
   if (draftsChanged) lsSet("bj-drafts", S.drafts);
   if (baselinesChanged) persistDraftBaselines();
-  if (Object.keys(S.extraLegacyDraftConflicts || {}).length) {
-    materializeExtraLegacyConflictsInDays(daysMap, S.profile);
+  if (Object.keys(S.localRecoverySessions || {}).length) {
+    materializeLocalRecoverySessionsInDays(daysMap, S.profile);
   }
 }
 function seedSyncedDraftBaselinesFromDays(daysMap){
@@ -9780,13 +9901,14 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
       const hasDayCustom = hasSessionCustomizations(b);
       const hasLeftoverSnapshot = !!b?.snapshot;
       const isExplicitOverride = normOverrideKey(day.override) === rtId || normOverrideKey(day.lockedKey) === rtId;
-      const rawExtraConflicts = Array.isArray(S.extraLegacyDraftConflicts?.[dk]) ? S.extraLegacyDraftConflicts[dk] : [];
-      const extraLocalDrafts = rawExtraConflicts
-        .filter(x => hasDraftData(x?.draft))
-        .map(x => {
-          const ck = x.conflictKey && !conflictSeen.has(x.conflictKey) ? (conflictSeen.add(x.conflictKey), x.conflictKey) : makeLocalConflictKey(conflictSeen);
-          return { conflictKey: ck, origConflictKey: x.conflictKey || ck, draft: clone(x.draft) };
-        });
+      const matchingRecoveries = Object.entries(S.localRecoverySessions || {})
+        .filter(([rdk, rec]) => rec && rec.date === date && rec.sourceKey === rtId && hasDraftData(S.drafts?.[rdk]));
+      const extraLocalDrafts = matchingRecoveries.map(([rdk, rec]) => {
+        const ck = rec.sessionKey && !conflictSeen.has(rec.sessionKey)
+          ? (conflictSeen.add(rec.sessionKey), rec.sessionKey)
+          : makeLocalConflictKey(conflictSeen);
+        return { conflictKey: ck, origRecoveryDk: rdk, draft: clone(S.drafts[rdk]), snapshot: rec.snapshot ? clone(rec.snapshot) : null, customizations: rec.customizations ? clone(rec.customizations) : {} };
+      });
       const hasExtraConflicts = extraLocalDrafts.length > 0;
       if (!(hasPendingLocalChanges && hasLocalDraft) && !hasServerDraft && !hasDayCustom && !isExplicitOverride && !hasLeftoverSnapshot && !hasExtraConflicts) continue;
       const seenExIds = new Set();
@@ -9957,7 +10079,7 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
           for (const exItem of item.extraLocalDrafts) {
             const exSig = draftContentSignature(exItem.draft);
             if (!exSig || archivedSigs.has(exSig)) {
-              postActions.push({ kind: "dropExtraConflict", rtId: item.rtId, origConflictKey: exItem.origConflictKey });
+              postActions.push({ kind: "dropExtraConflict", rtId: item.rtId, origRecoveryDk: exItem.origRecoveryDk });
               continue;
             }
             archivedSigs.add(exSig);
@@ -9965,8 +10087,8 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
             const maxBase = Math.max(1, CUSTOM_ROUTINE_NAME_MAX - Array.from(suffix).length);
             const conflictName = clipText(item.snapshot.name, maxBase) + suffix;
             const eb = ensureSessionBucket(d, exItem.conflictKey);
-            eb.snapshot = { ...clone(item.snapshot), id: exItem.conflictKey, name: conflictName };
-            applySessionCustomizationsToBucket(eb, item.localSessionCustom, extractSessionCustomizations(d, item.rtId));
+            eb.snapshot = exItem.snapshot ? { ...clone(exItem.snapshot), id: exItem.conflictKey } : { ...clone(item.snapshot), id: exItem.conflictKey, name: conflictName };
+            applySessionCustomizationsToBucket(eb, exItem.customizations || item.localSessionCustom, extractSessionCustomizations(d, item.rtId));
             const extraDraft = { ...clone(exItem.draft), key: exItem.conflictKey, updatedAt: nowIso };
             ensureDraftExercisesResolvableInBucket(d, exItem.conflictKey, eb, extraDraft, { profile: effProfile, mutateDraftIfNeeded: true });
             setSessionDraft(d, exItem.conflictKey, extraDraft, { mirrorLegacy: false, date, profile: effProfile });
@@ -9974,7 +10096,7 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
               kind: "extraConflict",
               rtId: item.rtId,
               conflictKey: exItem.conflictKey,
-              origConflictKey: exItem.origConflictKey,
+              origRecoveryDk: exItem.origRecoveryDk,
               localDraft: extraDraft,
               snapId: exItem.conflictKey
             });
@@ -9984,7 +10106,7 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
     }, { quiet: true });
 
     // Apply local draft + baseline updates ONLY AFTER updateDay succeeds!
-    let extraConflictsChanged = false;
+    let recoveryChanged = false;
     for (const act of postActions) {
       const dk = draftKey(date, act.rtId);
       clearSyncDraftTimers(dk);
@@ -10015,15 +10137,13 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
           S.drafts[cdk] = clone(act.localDraft);
           recordSyncedDraft(date, act.conflictKey, act.localDraft);
         }
-        if (S.extraLegacyDraftConflicts && Array.isArray(S.extraLegacyDraftConflicts[dk])) {
-          const next = S.extraLegacyDraftConflicts[dk].filter(x => x.conflictKey !== act.origConflictKey);
-          if (next.length) S.extraLegacyDraftConflicts[dk] = next;
-          else delete S.extraLegacyDraftConflicts[dk];
-          extraConflictsChanged = true;
+        if (act.origRecoveryDk && S.localRecoverySessions && hasOwn(S.localRecoverySessions, act.origRecoveryDk)) {
+          delete S.localRecoverySessions[act.origRecoveryDk];
+          recoveryChanged = true;
         }
       }
     }
-    if (extraConflictsChanged) persistExtraLegacyConflicts();
+    if (recoveryChanged) persistLocalRecoverySessions();
     persistDrafts();
   }
   return allSnapshottedIds;
@@ -10083,7 +10203,7 @@ let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
   S.lastSyncedDrafts = {};
-  S.extraLegacyDraftConflicts = {};
+  S.localRecoverySessions = {};
   S.cardioDraft = {};
   S.addEx = null;
   S.switchConfirm = null;
@@ -10137,10 +10257,24 @@ function isVerifiedInDay(entry, doc){
   if (!doc || !entry.key) return false;
   if (doc.workout?.done && sameDraft(entry.draft, entry.key, doc.workout, String(doc.workout.key || ""))) return true;
   if (!doc.workout?.done) {
-    const sessDraft = sessionBucket(doc, entry.key)?.workoutDraft;
+    const recDk = draftKey(entry.date, entry.key);
+    const needsSnapshot = !!(S.localRecoverySessions && hasOwn(S.localRecoverySessions, recDk));
+    const bucket = sessionBucket(doc, entry.key);
+    const sessDraft = bucket?.workoutDraft;
+    if (needsSnapshot) {
+      return !!(bucket?.snapshot && sessDraft && sameDraft(entry.draft, entry.key, sessDraft, String(sessDraft.key || entry.key)));
+    }
     if (sessDraft && sameDraft(entry.draft, entry.key, sessDraft, String(sessDraft.key || entry.key))) return true;
     const legacyKey = doc.workoutDraft ? (resolveLegacyCloudDraftKey(entry.date, doc, S.profile) || String(doc.workoutDraft.key || "")) : "";
     if (doc.workoutDraft && sameDraft(entry.draft, entry.key, doc.workoutDraft, legacyKey)) return true;
+    // Also verified if archived into a conflict rt_local_... session with both snapshot and matching content
+    const entrySig = draftContentSignature(entry.draft);
+    if (entrySig && doc.sessions && typeof doc.sessions === "object") {
+      for (const [sk, b] of Object.entries(doc.sessions)) {
+        if (!/^rt_local_[a-z0-9]+$/.test(sk)) continue;
+        if (b?.snapshot && b?.workoutDraft && draftContentSignature(b.workoutDraft) === entrySig) return true;
+      }
+    }
   }
   return false;
 }
@@ -10170,6 +10304,7 @@ function snapshotSig(entries){
 }
 async function verifyAndSyncDrafts(entries){
   if (!S.store) return false;
+  normalizeLegacyDateOnlyDrafts({ daysMap: S.days, profile: S.profile });
   let allOk = true;
   const byDate = new Map();
   for (const e of entries) {
@@ -10177,6 +10312,17 @@ async function verifyAndSyncDrafts(entries){
     if (!byDate.has(e.date)) byDate.set(e.date, []);
     byDate.get(e.date).push(e);
   }
+  let cachedFreshProfile = undefined;
+  const getFreshProfile = async () => {
+    if (cachedFreshProfile !== undefined) return cachedFreshProfile;
+    let fp = S.profile;
+    if (typeof S.store.get === "function") {
+      const rp = await S.store.get("app/profile");
+      if (rp) fp = migrateProfile(rp);
+    }
+    cachedFreshProfile = fp;
+    return fp;
+  };
   await Promise.all([...byDate.entries()].map(async ([date, list]) => {
     await (locks["days/" + date] || Promise.resolve()).catch(() => {});
     let doc = await S.store.get("days/" + date);
@@ -10186,21 +10332,97 @@ async function verifyAndSyncDrafts(entries){
     for (const e of list) keyCounts.set(e.key, (keyCounts.get(e.key) || 0) + 1);
     const syncable = pending.filter(p => keyCounts.get(p.key) === 1);
     if (!doc?.workout?.done && syncable.length >= 1) {
+      const needsProfile = syncable.some(p => {
+        const pdk = draftKey(date, p.key);
+        if (S.localRecoverySessions && hasOwn(S.localRecoverySessions, pdk)) return true;
+        const stored = getSessionDraft(doc, p.key, date, S.profile);
+        return hasDraftData(stored) && draftContentSignature(stored) !== draftContentSignature(p.draft);
+      });
+      const freshProfile = needsProfile ? await getFreshProfile() : S.profile;
       const nowIso = new Date().toISOString();
+      let persistedRecKeys = [];
+      let syncedMeta = [];
       doc = await mutate("days/" + date, cur => {
         if (cur?.workout?.done) return null;
+        persistedRecKeys = [];
+        syncedMeta = [];
         const x = migrateDay(cur || {date, meals:[]});
-        const existingOther = x.workoutDraft && hasDraftData(x.workoutDraft) && !syncable.some(p => String(x.workoutDraft.key || "") === p.key);
-        const mirrorSingle = syncable.length === 1 && list.length === 1 && !existingOther;
+        const seenKeys = new Set([
+          ...Object.keys(x.sessions || {}),
+          ...getCustomRoutines(freshProfile).map(r => r.id),
+          ...syncable.map(p => p.key),
+          ...Object.values(S.localRecoverySessions || {}).map(r => r?.sessionKey).filter(Boolean)
+        ]);
+        const existingOther = x.workoutDraft && hasDraftData(x.workoutDraft)
+          && !syncable.some(p => (resolveLegacyCloudDraftKey(date, x, freshProfile) || String(x.workoutDraft.key || "")) === p.key);
+        const hasAnyRecoveryOrConflict = syncable.some(p => {
+          const pdk = draftKey(date, p.key);
+          if (S.localRecoverySessions && hasOwn(S.localRecoverySessions, pdk)) return true;
+          const stored = getSessionDraft(x, p.key, date, freshProfile);
+          const bl = hasOwn(S.lastSyncedDrafts || {}, pdk) ? normalizeDraftBaseline(S.lastSyncedDrafts[pdk]) : null;
+          return hasDraftData(stored) && draftContentSignature(stored) !== draftContentSignature(p.draft) && (!bl || bl.unknown || draftContentSignature(stored) !== baselineSigOf(bl));
+        });
+        const mirrorSingle = syncable.length === 1 && list.length === 1 && !existingOther && !hasAnyRecoveryOrConflict;
+
         for (const p of syncable) {
-          setSessionDraft(x, p.key, {...clone(p.draft), key:p.key, updatedAt:nowIso}, { mirrorLegacy: mirrorSingle });
+          const pdk = draftKey(date, p.key);
+          const rec = S.localRecoverySessions && hasOwn(S.localRecoverySessions, pdk) ? S.localRecoverySessions[pdk] : null;
+          if (rec) {
+            applyRecoveryDescriptorToDay(x, rec, { includeDraft: false, profile: freshProfile });
+            const recDraft = { ...clone(p.draft), key: p.key, updatedAt: nowIso };
+            const rb = ensureSessionBucket(x, p.key);
+            ensureDraftExercisesResolvableInBucket(x, p.key, rb, recDraft, { profile: freshProfile, mutateDraftIfNeeded: true });
+            setSessionDraft(x, p.key, recDraft, { mirrorLegacy: false, date, profile: freshProfile });
+            persistedRecKeys.push(pdk);
+            syncedMeta.push({ key: p.key, draft: recDraft });
+            continue;
+          }
+          const storedDraft = getSessionDraft(x, p.key, date, freshProfile);
+          const localSig = draftContentSignature(p.draft);
+          const storedSig = draftContentSignature(storedDraft);
+          const baseline = hasOwn(S.lastSyncedDrafts || {}, pdk) ? normalizeDraftBaseline(S.lastSyncedDrafts[pdk]) : null;
+          const baseSig = baseline ? baselineSigOf(baseline) : "";
+          const hasStored = hasDraftData(storedDraft);
+          const hasLocal = hasDraftData(p.draft);
+          const isConflict = hasStored && hasLocal && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
+
+          if (isConflict) {
+            // Preserve server's storedDraft intact on p.key, AND archive local draft + full snapshot on a unique rt_local_... key!
+            if (x.workoutDraft && resolveLegacyCloudDraftKey(date, x, freshProfile) === p.key) {
+              const sb = ensureSessionBucket(x, p.key);
+              if (!sb.workoutDraft && hasDraftData(x.workoutDraft)) sb.workoutDraft = { ...clone(x.workoutDraft), key: p.key };
+              delete x.workoutDraft;
+            }
+            const conflictKey = makeLocalConflictKey(seenKeys);
+            const snap = buildSessionSnapshotForKey(p.key, freshProfile, x, conflictKey, p.draft);
+            const cb = ensureSessionBucket(x, conflictKey);
+            if (snap) cb.snapshot = snap;
+            applySessionCustomizationsToBucket(cb, extractSessionCustomizations(S.days[date] || x, p.key), extractSessionCustomizations(x, p.key));
+            const localConflictDraft = { ...clone(p.draft), key: conflictKey, updatedAt: nowIso };
+            ensureDraftExercisesResolvableInBucket(x, conflictKey, cb, localConflictDraft, { profile: freshProfile, mutateDraftIfNeeded: true });
+            setSessionDraft(x, conflictKey, localConflictDraft, { mirrorLegacy: false, date, profile: freshProfile });
+            syncedMeta.push({ key: conflictKey, draft: localConflictDraft });
+          } else {
+            setSessionDraft(x, p.key, {...clone(p.draft), key:p.key, updatedAt:nowIso}, { mirrorLegacy: mirrorSingle, date, profile: freshProfile });
+            syncedMeta.push({ key: p.key, draft: p.draft });
+          }
         }
         stampTargets(x);
         return x;
       });
       if (doc) {
         S.days[date] = migrateDay(doc);
-        for (const p of syncable) recordSyncedDraft(date, p.key, p.draft);
+        if (persistedRecKeys.length && S.localRecoverySessions) {
+          let recChanged = false;
+          for (const rdk of persistedRecKeys) {
+            if (hasOwn(S.localRecoverySessions, rdk)) {
+              delete S.localRecoverySessions[rdk];
+              recChanged = true;
+            }
+          }
+          if (recChanged) persistLocalRecoverySessions();
+        }
+        for (const m of syncedMeta) recordSyncedDraft(date, m.key, m.draft);
       }
     }
     if (!list.every(e => isVerifiedInDay(e, doc))) allOk = false;
@@ -10227,6 +10449,9 @@ async function logout(btn){
   try {
     clearSyncDraftTimers();
     const id = S.uid || storageUser;
+    if (Object.keys(S.drafts || {}).some(k => /^\d{4}-\d{2}-\d{2}$/.test(k))) {
+      normalizeLegacyDateOnlyDrafts({ daysMap: S.days, profile: S.profile });
+    }
     let entries = localDraftEntries(id);
     if (entries.length) {
       if (S.consentRequired) {
@@ -10256,7 +10481,7 @@ async function logout(btn){
     storageUser = null;
     S.drafts = {};
     S.lastSyncedDrafts = {};
-    S.extraLegacyDraftConflicts = {};
+    S.localRecoverySessions = {};
     S.cardioDraft = {};
     S.cfill = {};
     S.pages = {};
@@ -10511,7 +10736,7 @@ async function finishBootAfterConsent(){
   S.tab = lsGet("bj-tab", "today");
   S.drafts = lsGet("bj-drafts", {});
   S.lastSyncedDrafts = loadDraftBaselines();
-  S.extraLegacyDraftConflicts = loadExtraLegacyConflicts();
+  S.localRecoverySessions = loadLocalRecoverySessions();
   S.hostUser = me;
   S.uid = me?.id || null; S.owner = !!(me?.isOwner || me?.canEdit); // 主人或编辑者（admin）才能读旧的共享根路径
   hydrateRestTimer(S.uid);
