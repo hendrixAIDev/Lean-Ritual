@@ -2599,6 +2599,7 @@ const lsGet = (k, d) => { if (!storageUser) return d; try { const v = localStora
 const lsSet = (k, v) => { if (!storageUser) return; try { localStorage.setItem(`bj-user:${storageUser}:${k}`, JSON.stringify(v)); } catch {} };
 const lsDel = k => { if (!storageUser) return; try { localStorage.removeItem(`bj-user:${storageUser}:${k}`); } catch {} };
 const DRAFT_BASELINES_LS_KEY = "bj-draft-baselines";
+const UNKNOWN_DRAFT_BASELINE_SIG = "__pre_upgrade_unknown__";
 
 /* ============ 存储 ============ */
 const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comments:null, canAsk:false, imgOK:false,
@@ -9249,6 +9250,9 @@ function makeDraftBaseline(draft){
 function normalizeDraftBaseline(entry){
   if (entry === undefined) return undefined;
   if (entry && typeof entry === "object" && typeof entry.sig === "string") {
+    if (entry.unknown || entry.sig === UNKNOWN_DRAFT_BASELINE_SIG) {
+      return { sig: UNKNOWN_DRAFT_BASELINE_SIG, draft: null, unknown: true };
+    }
     return { sig: entry.sig, draft: entry.sig && entry.draft ? cloneDraftContent(entry.draft) : null };
   }
   return makeDraftBaseline(entry);
@@ -9324,14 +9328,27 @@ function reconcileDraftsWithDays(daysMap){
         S.lastSyncedDrafts[dk] = persistedBaseline;
       }
     } else {
-      // Legacy cached draft without persisted provenance
-      if (draftTimestampMs(storedDraft) >= draftTimestampMs(localDraft)) {
-        S.drafts[dk] = clone(storedDraft);
-        S.lastSyncedDrafts[dk] = makeDraftBaseline(storedDraft);
-        draftsChanged = true;
+      // One-time pre-upgrade migration where persisted provenance is missing:
+      // NEVER overwrite a populated pre-upgrade local draft with storedDraft!
+      if (hasDraftData(localDraft)) {
+        const localSig = draftContentSignature(localDraft);
+        const storedSig = draftContentSignature(storedDraft);
+        if (!hasDraftData(storedDraft)) {
+          S.lastSyncedDrafts[dk] = { sig: "", draft: null };
+        } else if (localSig === storedSig) {
+          S.lastSyncedDrafts[dk] = makeDraftBaseline(storedDraft);
+        } else {
+          S.lastSyncedDrafts[dk] = { sig: UNKNOWN_DRAFT_BASELINE_SIG, draft: null, unknown: true };
+        }
         baselinesChanged = true;
       } else {
-        S.lastSyncedDrafts[dk] = makeDraftBaseline(storedDraft);
+        if (hasDraftData(storedDraft)) {
+          S.drafts[dk] = clone(storedDraft);
+          S.lastSyncedDrafts[dk] = makeDraftBaseline(storedDraft);
+          draftsChanged = true;
+        } else {
+          S.lastSyncedDrafts[dk] = { sig: "", draft: null };
+        }
         baselinesChanged = true;
       }
     }
@@ -9344,7 +9361,12 @@ function reconcileDraftsWithDays(daysMap){
     if (daysMap[date]?.workout?.done) continue;
     const localDraft = S.drafts[dk];
     const persistedBaseline = hasOwn(S.lastSyncedDrafts, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : undefined;
-    if (persistedBaseline !== undefined && persistedBaseline.sig !== "" && draftContentSignature(localDraft) === persistedBaseline.sig) {
+    if (persistedBaseline === undefined) {
+      if (hasDraftData(localDraft)) {
+        S.lastSyncedDrafts[dk] = { sig: "", draft: null };
+        baselinesChanged = true;
+      }
+    } else if (persistedBaseline.sig !== "" && !persistedBaseline.unknown && draftContentSignature(localDraft) === persistedBaseline.sig) {
       delete S.drafts[dk];
       S.lastSyncedDrafts[dk] = { sig: "", draft: null };
       draftsChanged = true;
@@ -9357,6 +9379,14 @@ function reconcileDraftsWithDays(daysMap){
 }
 function seedSyncedDraftBaselinesFromDays(daysMap){
   return reconcileDraftsWithDays(daysMap);
+}
+function hasSessionCustomizations(b){
+  return !!(b && (
+    (b.exEdits && Object.keys(b.exEdits).length)
+    || (Array.isArray(b.removedEx) && b.removedEx.length)
+    || (Array.isArray(b.extra?.ex) && b.extra.ex.length)
+    || b.deload !== undefined
+  ));
 }
 function extractSessionCustomizations(day, key){
   if (!day || !key) return {};
@@ -9536,9 +9566,10 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
       const hasLocalDraft = hasDraftData(localDraft);
       const hasServerDraft = hasDraftData(storedDraft);
       const b = sessionBucket(day, rtId);
-      const hasDayCustom = !!(b && ((b.exEdits && Object.keys(b.exEdits).length) || (b.removedEx?.length) || (b.extra?.ex?.length)));
+      const hasDayCustom = hasSessionCustomizations(b);
+      const hasLeftoverSnapshot = !!b?.snapshot;
       const isExplicitOverride = normOverrideKey(day.override) === rtId || normOverrideKey(day.lockedKey) === rtId;
-      if (!(hasPendingLocalChanges && hasLocalDraft) && !hasServerDraft && !hasDayCustom && !isExplicitOverride) continue;
+      if (!(hasPendingLocalChanges && hasLocalDraft) && !hasServerDraft && !hasDayCustom && !isExplicitOverride && !hasLeftoverSnapshot) continue;
       const seenExIds = new Set();
       const snapshotExercises = rt.exercises.map(e => {
         const exId = e.exId && !seenExIds.has(e.exId) ? e.exId : makeExId(seenExIds);
@@ -9581,18 +9612,27 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
         const hasStored = hasDraftData(storedDraft);
         const hasLocal = hasDraftData(item.localDraft);
         const bPrev = sessionBucket(d, item.rtId);
-        const hasDayCustomLive = !!(bPrev && ((bPrev.exEdits && Object.keys(bPrev.exEdits).length) || (bPrev.removedEx?.length) || (bPrev.extra?.ex?.length)));
-        const isOverrideLive = item.isExplicitOverride || normOverrideKey(d.override) === item.rtId || normOverrideKey(d.lockedKey) === item.rtId;
+        const hasDayCustomLive = hasSessionCustomizations(bPrev);
 
         const promoteLegacyDraft = b => {
           if (!b.workoutDraft && d.workoutDraft && String(d.workoutDraft.key || "") === item.rtId && hasDraftData(d.workoutDraft)) {
             b.workoutDraft = clone(d.workoutDraft);
           }
         };
+        const clearEmptyBucketAndUnpin = () => {
+          if (bPrev) {
+            delete bPrev.workoutDraft;
+            delete bPrev.snapshot;
+          }
+          if (d.workoutDraft && normOverrideKey(d.workoutDraft.key) === item.rtId) delete d.workoutDraft;
+          if (normOverrideKey(d.override) === item.rtId) delete d.override;
+          if (normOverrideKey(d.lockedKey) === item.rtId) delete d.lockedKey;
+          pruneSessionBucket(d, item.rtId);
+        };
 
         if (!hasPendingLocalChanges) {
           // Case 1: No unsaved local changes — preserve server's draft untouched!
-          if (hasStored || hasDayCustomLive || isOverrideLive) {
+          if (hasStored || hasDayCustomLive) {
             const b = ensureSessionBucket(d, item.rtId);
             b.snapshot = clone(item.snapshot);
             promoteLegacyDraft(b);
@@ -9600,6 +9640,7 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
             if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
             postActions.push({ kind: "adoptServer", rtId: item.rtId, syncedDraft: hasStored ? clone(storedDraft) : null, snapId: item.rtId });
           } else {
+            clearEmptyBucketAndUnpin();
             postActions.push({ kind: "adoptServer", rtId: item.rtId, syncedDraft: null });
           }
         } else if (!serverChangedSinceBaseline || localSig === storedSig) {
@@ -9614,17 +9655,15 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
             postActions.push({ kind: "flushedLocal", rtId: item.rtId, syncedDraft: clone(flushedDraft), snapId: item.rtId });
           } else {
             // Explicit clear of previously synced draft when server still matches baseline (or is already empty)
-            if (bPrev) delete bPrev.workoutDraft;
-            if (d.workoutDraft && normOverrideKey(d.workoutDraft.key) === item.rtId) delete d.workoutDraft;
             if (hasDayCustomLive) {
+              if (bPrev) delete bPrev.workoutDraft;
+              if (d.workoutDraft && normOverrideKey(d.workoutDraft.key) === item.rtId) delete d.workoutDraft;
               const b = ensureSessionBucket(d, item.rtId);
               b.snapshot = clone(item.snapshot);
               if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
               postActions.push({ kind: "clearedLocal", rtId: item.rtId, snapId: item.rtId });
             } else {
-              if (normOverrideKey(d.override) === item.rtId) delete d.override;
-              if (normOverrideKey(d.lockedKey) === item.rtId) delete d.lockedKey;
-              pruneSessionBucket(d, item.rtId);
+              clearEmptyBucketAndUnpin();
               postActions.push({ kind: "clearedLocal", rtId: item.rtId });
             }
           }
@@ -9670,6 +9709,14 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
             setSessionDraft(d, item.rtId, flushedDraft, { mirrorLegacy: item.pinActive });
             if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
             postActions.push({ kind: "flushedLocal", rtId: item.rtId, syncedDraft: clone(flushedDraft), snapId: item.rtId });
+          } else if (hasDayCustomLive) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "clearedLocal", rtId: item.rtId, snapId: item.rtId });
+          } else {
+            clearEmptyBucketAndUnpin();
+            postActions.push({ kind: "clearedLocal", rtId: item.rtId });
           }
         }
       }
@@ -9962,7 +10009,18 @@ function syncDraft(date, key){
     if (S.days[date]?.workout?.done && S.days[date].workout.key === key) return;
     const nowIso = new Date().toISOString();
     const syncedCopy = clone(d);
-    updateDay(date, x => { setSessionDraft(x, key, {...clone(syncedCopy), key, updatedAt:nowIso}); }, {quiet:true, silent:true})
+    updateDay(date, x => {
+      setSessionDraft(x, key, {...clone(syncedCopy), key, updatedAt:nowIso});
+      if (!hasDraftData(syncedCopy)) {
+        const b = sessionBucket(x, key);
+        if (b) {
+          delete b.workoutDraft;
+          if (isCustomRoutineKey(key) && !hasSessionCustomizations(b)) delete b.snapshot;
+        }
+        if (x.workoutDraft && normOverrideKey(x.workoutDraft.key) === key) delete x.workoutDraft;
+        pruneSessionBucket(x, key);
+      }
+    }, {quiet:true, silent:true})
       .then(() => { recordSyncedDraft(date, key, syncedCopy); })
       .catch(() => {});
   }, 2000);

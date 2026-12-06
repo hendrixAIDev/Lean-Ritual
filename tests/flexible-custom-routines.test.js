@@ -2674,3 +2674,254 @@ test('Codex Round 4 Follow-up [P2 #3]: clearing the last set before debounce flu
 
   vm.runInContext('clearSyncDraftTimers()', appConflict.ctx);
 });
+
+test('Codex Round 5 [P1 #1]: pre-upgrade bj-drafts pending edit (45x6) without bj-draft-baselines is preserved on loadAll across program & custom modes (no updatedAt or same updatedAt), and Delete preserves both versions', async () => {
+  const srvUpdatedAt = '2026-12-01T10:00:00.000Z';
+  const modes = [
+    {
+      label: 'program-no-ts',
+      key: 'push',
+      localUpdatedAt: undefined,
+      profileOverrides: { planSource: 'program', scheduleMode: 'fixed', trainDays: [2] },
+      ex: { name: '上斜杠铃卧推', orig: '上斜杠铃卧推' }
+    },
+    {
+      label: 'program-same-ts',
+      key: 'push',
+      localUpdatedAt: srvUpdatedAt,
+      profileOverrides: { planSource: 'program', scheduleMode: 'fixed', trainDays: [2] },
+      ex: { name: '上斜杠铃卧推', orig: '上斜杠铃卧推' }
+    },
+    {
+      label: 'custom-no-ts',
+      key: 'rt_a',
+      localUpdatedAt: undefined,
+      profileOverrides: {
+        planSource: 'custom',
+        scheduleMode: 'flexible',
+        customRoutines: [
+          { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+          { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+        ]
+      },
+      ex: { exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推' }
+    },
+    {
+      label: 'custom-same-ts',
+      key: 'rt_a',
+      localUpdatedAt: srvUpdatedAt,
+      profileOverrides: {
+        planSource: 'custom',
+        scheduleMode: 'flexible',
+        customRoutines: [
+          { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+          { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+        ]
+      },
+      ex: { exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推' }
+    }
+  ];
+
+  for (const cfg of modes) {
+    const serverDraft = {
+      key: cfg.key,
+      updatedAt: srvUpdatedAt,
+      exercises: [{ ...cfg.ex, sets: [{ w: '40', r: '5' }, { w: '', r: '' }, { w: '', r: '' }] }],
+      feel: '', pain: 'none', painArea: '', note: ''
+    };
+    const localPendingDraft = {
+      key: cfg.key,
+      ...(cfg.localUpdatedAt ? { updatedAt: cfg.localUpdatedAt } : {}),
+      exercises: [{ ...cfg.ex, sets: [{ w: '45', r: '6' }, { w: '', r: '' }, { w: '', r: '' }] }],
+      feel: '', pain: 'none', painArea: '', note: ''
+    };
+    const dayDoc = {
+      date: '2026-12-01',
+      meals: [],
+      override: cfg.key,
+      workoutDraft: JSON.parse(JSON.stringify(serverDraft)),
+      sessions: { [cfg.key]: { workoutDraft: JSON.parse(JSON.stringify(serverDraft)) } }
+    };
+
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: cfg.profileOverrides,
+      days: { '2026-12-01': dayDoc }
+    });
+
+    // Simulate pre-upgrade localStorage: bj-drafts has 45x6, bj-draft-baselines is completely absent!
+    const dk = `2026-12-01|${cfg.key}`;
+    app.ctx.__preDrafts = { [dk]: localPendingDraft };
+    await vm.runInContext(`(async () => {
+      localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__preDrafts));
+      localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+      S.drafts = lsGet("bj-drafts", {});
+      S.lastSyncedDrafts = loadDraftBaselines();
+      await loadAll();
+      S.tab = "today";
+      render();
+    })()`, app.ctx);
+
+    // Assert 45x6 is preserved in S.drafts, in localStorage bj-drafts, AND in Today rendered DOM!
+    const inMem = JSON.parse(vm.runInContext(`JSON.stringify(S.drafts[${JSON.stringify(dk)}])`, app.ctx));
+    assert.equal(inMem.exercises[0].sets[0].w, '45', `${cfg.label}: S.drafts must keep 45 kg`);
+    assert.equal(inMem.exercises[0].sets[0].r, '6', `${cfg.label}: S.drafts must keep 6 reps`);
+
+    const inLs = JSON.parse(vm.runInContext(`localStorage.getItem("bj-user:" + storageUser + ":bj-drafts")`, app.ctx));
+    assert.equal(inLs[dk].exercises[0].sets[0].w, '45', `${cfg.label}: localStorage bj-drafts must keep 45 kg`);
+    assert.equal(inLs[dk].exercises[0].sets[0].r, '6', `${cfg.label}: localStorage bj-drafts must keep 6 reps`);
+
+    assert.match(app.appEl.innerHTML, /data-set="0\.0\.w"[^>]*value="45"/, `${cfg.label}: Today DOM must display 45 kg`);
+    assert.match(app.appEl.innerHTML, /data-set="0\.0\.r"[^>]*value="6"/, `${cfg.label}: Today DOM must display 6 reps`);
+
+    const baseline = JSON.parse(vm.runInContext(`JSON.stringify(S.lastSyncedDrafts[${JSON.stringify(dk)}])`, app.ctx));
+    assert.equal(baseline.unknown, true, `${cfg.label}: unknown-provenance sentinel recorded until next sync`);
+
+    // For custom routine mode, deleting rt_a BEFORE syncing preserves BOTH 40x5 (server) AND 45x6 (local)!
+    if (cfg.key === 'rt_a') {
+      await app.clickAct('tab', 'me');
+      await app.clickAct('me-rt-del', 'rt_a');
+      await app.clickAct('me-rt-del', 'rt_a');
+
+      const srvAfter = app.docs.get('days/2026-12-01');
+      const conflictKey = Object.keys(srvAfter.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+      assert.ok(conflictKey, `${cfg.label}: deleting before sync must preserve both versions via rt_local_...`);
+      assert.equal(srvAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '40', `${cfg.label}: server 40 kg kept`);
+      assert.equal(srvAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].r, '5', `${cfg.label}: server 5 reps kept`);
+      assert.equal(srvAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].w, '45', `${cfg.label}: local 45 kg kept`);
+      assert.equal(srvAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].r, '6', `${cfg.label}: local 6 reps kept`);
+    }
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+
+  // Empty pre-upgrade localDraft (no logged sets) with missing bj-draft-baselines adopts server 40x5 cleanly!
+  const appEmpty = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: { planSource: 'program', scheduleMode: 'fixed', trainDays: [2] },
+    days: {
+      '2026-12-01': {
+        date: '2026-12-01',
+        meals: [],
+        override: 'push',
+        sessions: {
+          push: {
+            workoutDraft: {
+              key: 'push', updatedAt: srvUpdatedAt,
+              exercises: [{ name: '上斜杠铃卧推', orig: '上斜杠铃卧推', sets: [{ w: '40', r: '5' }] }],
+              feel: '', pain: 'none', painArea: '', note: ''
+            }
+          }
+        }
+      }
+    }
+  });
+  await vm.runInContext(`(async () => {
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify({
+      "2026-12-01|push": { key: "push", exercises: [{ name: "上斜杠铃卧推", orig: "上斜杠铃卧推", sets: [{ w: "", r: "" }] }], feel: "", pain: "none", painArea: "", note: "" }
+    }));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    await loadAll();
+  })()`, appEmpty.ctx);
+  const adopted = JSON.parse(vm.runInContext('JSON.stringify(S.drafts["2026-12-01|push"])', appEmpty.ctx));
+  assert.equal(adopted.exercises[0].sets[0].w, '40');
+  assert.equal(adopted.exercises[0].sets[0].r, '5');
+  vm.runInContext('clearSyncDraftTimers()', appEmpty.ctx);
+});
+
+test('Codex Round 5 [P2 #2]: failed profile write on Delete -> clear last set -> retry Delete (both before debounce and after debounce) removes leftover snapshot with zero ghost pill', async () => {
+  for (const timing of ['before-debounce', 'after-debounce']) {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        scheduleMode: 'flexible',
+        planSource: 'custom',
+        customRoutines: [
+          { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+          { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+        ]
+      }
+    });
+
+    // 1. Sync 40 kg x 5 on rt_a
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+    await vm.runInContext(`(async () => {
+      const dk = draftKey("2026-12-01", "rt_a");
+      const snap = { ...clone(S.drafts[dk]), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+      await updateDay("2026-12-01", x => { setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+      recordSyncedDraft("2026-12-01", "rt_a", snap);
+      clearSyncDraftTimers();
+    })()`, app.ctx);
+
+    // 2. Attempt 1 at Delete: let day snapshot write succeed, but fail app/profile write!
+    const origSet = app.store.set;
+    const origCommit = app.store.commit;
+    let failProfileOnce = true;
+    app.store.set = async (p, data) => {
+      if (failProfileOnce && p === 'app/profile') {
+        failProfileOnce = false;
+        throw Object.assign(new Error('HTTP 500 profile'), { status: 500 });
+      }
+      return origSet(p, data);
+    };
+    app.store.commit = async changes => {
+      if (failProfileOnce && changes.some(c => c.path === 'app/profile')) {
+        failProfileOnce = false;
+        throw Object.assign(new Error('HTTP 500 profile'), { status: 500 });
+      }
+      return origCommit(changes);
+    };
+
+    await app.clickAct('tab', 'me');
+    await app.clickAct('me-rt-del', 'rt_a');
+    await app.clickAct('me-rt-del', 'rt_a');
+
+    // Confirm Attempt 1 state: rt_a is STILL a live template in profile, while day.sessions.rt_a.snapshot + workoutDraft exist on server!
+    assert.deepEqual(app.docs.get('app/profile').customRoutines.map(r => r.id), ['rt_a', 'rt_b'], `${timing}: rt_a still live after failed profile write`);
+    assert.ok(app.docs.get('days/2026-12-01')?.sessions?.rt_a?.snapshot, `${timing}: leftover snapshot exists after Attempt 1`);
+
+    // 3. Go back to Today and clear both inputs (40x5 -> empty)
+    const scheduled = [];
+    app.ctx.setTimeout = fn => { scheduled.push(fn); return scheduled.length; };
+    await app.clickAct('tab', 'today');
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+
+    if (timing === 'after-debounce') {
+      // Execute the real scheduled syncDraft debounce callback and wait for its updateDay write!
+      assert.ok(scheduled.length > 0, 'after-debounce: syncDraft must schedule a timer');
+      scheduled[scheduled.length - 1]();
+      await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+      await new Promise(r => setImmediate(r));
+      const midDay = app.docs.get('days/2026-12-01');
+      assert.equal(midDay?.sessions?.rt_a?.workoutDraft, undefined, 'after-debounce: syncDraft clears workoutDraft');
+      assert.equal(midDay?.sessions?.rt_a?.snapshot, undefined, 'after-debounce: syncDraft self-cleans leftover snapshot on live routine');
+    }
+
+    // 4. Retry Delete rt_a in Me (now profile write succeeds)
+    await app.clickAct('tab', 'me');
+    await app.clickAct('me-rt-del', 'rt_a');
+    await app.clickAct('me-rt-del', 'rt_a');
+
+    // Assert template deleted AND zero leftover snapshot/workoutDraft/override on server!
+    assert.deepEqual(app.docs.get('app/profile').customRoutines.map(r => r.id), ['rt_b'], `${timing}: rt_a deleted on retry`);
+    const srvAfter = app.docs.get('days/2026-12-01');
+    assert.equal(srvAfter?.sessions?.rt_a?.snapshot, undefined, `${timing}: leftover snapshot MUST be deleted`);
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, `${timing}: workoutDraft MUST be deleted`);
+    assert.equal(srvAfter?.workoutDraft, undefined, `${timing}: legacy workoutDraft MUST be deleted`);
+    assert.notEqual(srvAfter?.override, 'rt_a', `${timing}: override MUST be unpinned`);
+
+    // 5. Fresh client hydrated from server must show ZERO ghost pill for rt_a!
+    const fresh = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+      days: srvAfter ? { '2026-12-01': JSON.parse(JSON.stringify(srvAfter)) } : {}
+    });
+    assert.doesNotMatch(fresh.appEl.innerHTML, /data-v="rt_a"/, `${timing}: fresh client must show ZERO ghost pill for deleted rt_a`);
+
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+    vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+  }
+});
