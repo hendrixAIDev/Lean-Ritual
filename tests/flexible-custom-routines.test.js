@@ -3055,3 +3055,252 @@ test('Codex Round 6 [P1]: legacy date-only bj-drafts["YYYY-MM-DD"] (45x6) migrat
     vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
   }
 });
+
+test('Codex Round 7 [P1 #1]: keyless top-level day.workoutDraft (40x5, no .key) + day.override="rt_a" + date-only bj-drafts (45x6) archives BOTH versions on Delete and cleans up top-level day.workoutDraft', async () => {
+  const keylessServerDraft = {
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w: '40', r: '5' }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  };
+  const legacyLocalDraft = {
+    key: 'rt_a',
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w: '45', r: '6' }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  };
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      planSource: 'custom',
+      scheduleMode: 'flexible',
+      customRoutines: [
+        { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+        { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+      ]
+    },
+    days: {
+      '2026-12-01': {
+        date: '2026-12-01',
+        meals: [],
+        override: 'rt_a',
+        workoutDraft: keylessServerDraft
+      }
+    }
+  });
+
+  // Boot with date-only 45x6 and keyless server day.workoutDraft 40x5
+  app.ctx.__legacyDrafts = { '2026-12-01': legacyLocalDraft };
+  await vm.runInContext(`(async () => {
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__legacyDrafts));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    await loadAll();
+    S.tab = "today";
+    render();
+  })()`, app.ctx);
+
+  assert.match(app.appEl.innerHTML, /data-set="0\.0\.w"[^>]*value="45"/, 'boot renders 45 kg on Today');
+  assert.match(app.appEl.innerHTML, /data-set="0\.0\.r"[^>]*value="6"/, 'boot renders 6 reps on Today');
+  assert.equal(vm.runInContext('S.drafts["2026-12-01"]', app.ctx), undefined, 'date-only key cleaned up');
+
+  // Delete rt_a BEFORE debounce syncs -> BOTH 40x5 (rt_a) AND 45x6 (rt_local_...) must be archived, and keyless top-level day.workoutDraft cleaned up!
+  await app.clickAct('tab', 'me');
+  await app.clickAct('me-rt-del', 'rt_a');
+  await app.clickAct('me-rt-del', 'rt_a');
+
+  const srvAfter = app.docs.get('days/2026-12-01');
+  const conflictKey = Object.keys(srvAfter.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(conflictKey, `expected rt_local_... conflict session, got: ${JSON.stringify(Object.keys(srvAfter.sessions || {}))}`);
+  assert.equal(srvAfter.workoutDraft, undefined, 'legacy keyless top-level day.workoutDraft must be cleaned up after promotion');
+  assert.ok(srvAfter.sessions.rt_a?.snapshot, 'rt_a snapshot archived');
+  assert.equal(srvAfter.sessions.rt_a.workoutDraft?.key, 'rt_a', 'promoted server draft gets explicit key rt_a');
+  assert.equal(srvAfter.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server 40 kg archived under rt_a');
+  assert.equal(srvAfter.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server 5 reps archived under rt_a');
+  assert.equal(srvAfter.sessions[conflictKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '45', 'local 45 kg archived under conflictKey');
+  assert.equal(srvAfter.sessions[conflictKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '6', 'local 6 reps archived under conflictKey');
+
+  // Fresh client switches between rt_a (40x5) and conflictKey (45x6)
+  const fresh = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(srvAfter)) }
+  });
+  const dSrv = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(dSrv.exercises[0].sets[0].w, '40');
+  assert.equal(dSrv.exercises[0].sets[0].r, '5');
+  await fresh.clickAct('override', conflictKey);
+  await fresh.clickAct('override-confirm');
+  const dLoc = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(dLoc.exercises[0].sets[0].w, '45');
+  assert.equal(dLoc.exercises[0].sets[0].r, '6');
+
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});
+
+test('Codex Round 7 [P1 #2]: mixed bj-drafts cache (date + date|session) promotes pending date-only draft (program & custom, with or without prior loadAll) and preserves all 3 versions in 3-way conflict', async () => {
+  const srvUpdatedAt = '2026-12-01T10:00:00.000Z';
+  const makeDraft = (key, w, r, exName = '平板杠铃卧推', exId = 'ex_a1', updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ ...(exId ? { exId } : {}), name: exName, orig: exName, sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  // Subtest A: Custom routine mixed cache (date=45x6, date|rt_a=40x5, server=40x5) — both WITH boot loadAll AND seeded right before Delete!
+  for (const mode of ['boot-then-delete', 'direct-delete']) {
+    const serverDraft = makeDraft('rt_a', '40', '5', '平板杠铃卧推', 'ex_a1', srvUpdatedAt);
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        planSource: 'custom',
+        scheduleMode: 'flexible',
+        customRoutines: [
+          { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+          { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+        ]
+      },
+      days: { '2026-12-01': { date: '2026-12-01', meals: [], sessions: { rt_a: { workoutDraft: serverDraft } } } }
+    });
+
+    app.ctx.__mixed = {
+      '2026-12-01': makeDraft('rt_a', '45', '6'),
+      '2026-12-01|rt_a': makeDraft('rt_a', '40', '5', '平板杠铃卧推', 'ex_a1', srvUpdatedAt)
+    };
+    await vm.runInContext(`(async () => {
+      localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__mixed));
+      localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+      S.drafts = lsGet("bj-drafts", {});
+      S.lastSyncedDrafts = loadDraftBaselines();
+      if (${JSON.stringify(mode)} === "boot-then-delete") await loadAll();
+      S.tab = "me";
+      render();
+    })()`, app.ctx);
+
+    await app.clickAct('me-rt-del', 'rt_a');
+    await app.clickAct('me-rt-del', 'rt_a');
+
+    assert.equal(vm.runInContext('S.drafts["2026-12-01"]', app.ctx), undefined, `${mode}: date-only key cleaned up`);
+    const lsDrafts = JSON.parse(vm.runInContext('localStorage.getItem("bj-user:" + storageUser + ":bj-drafts")', app.ctx));
+    assert.equal(lsDrafts['2026-12-01'], undefined, `${mode}: date-only key cleaned up in localStorage`);
+
+    const srvAfter = app.docs.get('days/2026-12-01');
+    const conflictKey = Object.keys(srvAfter.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+    assert.ok(conflictKey, `${mode}: must archive 45x6 under rt_local_...`);
+    assert.equal(srvAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '40', `${mode}: server 40 kg archived`);
+    assert.equal(srvAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].r, '5', `${mode}: server 5 reps archived`);
+    assert.equal(srvAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].w, '45', `${mode}: legacy 45 kg archived`);
+    assert.equal(srvAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].r, '6', `${mode}: legacy 6 reps archived`);
+
+    const fresh = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+      days: { '2026-12-01': JSON.parse(JSON.stringify(srvAfter)) }
+    });
+    const d1 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+    assert.equal(d1.exercises[0].sets[0].w, '40');
+    await fresh.clickAct('override', conflictKey);
+    await fresh.clickAct('override-confirm');
+    const d2 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+    assert.equal(d2.exercises[0].sets[0].w, '45');
+    assert.equal(d2.exercises[0].sets[0].r, '6');
+
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+    vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+  }
+
+  // Subtest B: Program mode mixed cache (date=45x6, date|push=40x5, server=40x5) restores 45x6 on Today!
+  const appProg = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: { planSource: 'program', scheduleMode: 'fixed', trainDays: [2] },
+    days: {
+      '2026-12-01': {
+        date: '2026-12-01',
+        meals: [],
+        sessions: { push: { workoutDraft: makeDraft('push', '40', '5', '上斜杠铃卧推', null, srvUpdatedAt) } }
+      }
+    }
+  });
+  appProg.ctx.__mixedProg = {
+    '2026-12-01': makeDraft('push', '45', '6', '上斜杠铃卧推', null),
+    '2026-12-01|push': makeDraft('push', '40', '5', '上斜杠铃卧推', null, srvUpdatedAt)
+  };
+  await vm.runInContext(`(async () => {
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__mixedProg));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    await loadAll();
+    S.tab = "today";
+    render();
+  })()`, appProg.ctx);
+  assert.equal(vm.runInContext('S.drafts["2026-12-01"]', appProg.ctx), undefined, 'program mixed: date-only key cleaned up');
+  assert.match(appProg.appEl.innerHTML, /data-set="0\.0\.w"[^>]*value="45"/, 'program mixed: Today displays 45 kg');
+  assert.match(appProg.appEl.innerHTML, /data-set="0\.0\.r"[^>]*value="6"/, 'program mixed: Today displays 6 reps');
+  vm.runInContext('clearSyncDraftTimers()', appProg.ctx);
+
+  // Subtest C: True 3-way mixed cache (date=45x6, date|rt_a=50x5, server=40x5) preserves ALL 3 versions!
+  const app3 = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      planSource: 'custom',
+      scheduleMode: 'flexible',
+      customRoutines: [
+        { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+        { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+      ]
+    },
+    days: { '2026-12-01': { date: '2026-12-01', meals: [], sessions: { rt_a: { workoutDraft: makeDraft('rt_a', '40', '5', '平板杠铃卧推', 'ex_a1', srvUpdatedAt) } } } }
+  });
+  app3.ctx.__mixed3 = {
+    '2026-12-01': makeDraft('rt_a', '45', '6'),
+    '2026-12-01|rt_a': makeDraft('rt_a', '50', '5')
+  };
+  await vm.runInContext(`(async () => {
+    localStorage.setItem("bj-user:" + storageUser + ":bj-drafts", JSON.stringify(__mixed3));
+    localStorage.removeItem("bj-user:" + storageUser + ":bj-draft-baselines");
+    S.drafts = lsGet("bj-drafts", {});
+    S.lastSyncedDrafts = loadDraftBaselines();
+    await loadAll();
+    S.tab = "today";
+    render();
+  })()`, app3.ctx);
+
+  // Before Delete: date-only key is cleaned up, Today renders 50x5, AND an archived rt_local_... pill is already visible for 45x6!
+  assert.equal(vm.runInContext('S.drafts["2026-12-01"]', app3.ctx), undefined, '3-way: date-only key cleaned up immediately on loadAll');
+  assert.match(app3.appEl.innerHTML, /data-set="0\.0\.w"[^>]*value="50"/, '3-way: Today displays scoped 50 kg');
+  assert.match(app3.appEl.innerHTML, /data-v="rt_local_[a-z0-9]+"/, '3-way: Today switcher immediately surfaces legacy 45x6 pill');
+
+  // Delete rt_a -> ALL 3 versions (40x5, 50x5, 45x6) are persisted to server and recoverable on a fresh client!
+  await app3.clickAct('tab', 'me');
+  await app3.clickAct('me-rt-del', 'rt_a');
+  await app3.clickAct('me-rt-del', 'rt_a');
+
+  const srv3 = app3.docs.get('days/2026-12-01');
+  const localKeys = Object.keys(srv3.sessions || {}).filter(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.equal(localKeys.length, 2, `3-way: expected 2 rt_local_... conflict pills (50x5 + 45x6), got: ${JSON.stringify(Object.keys(srv3.sessions || {}))}`);
+  const archivedPairs = [
+    `${srv3.sessions.rt_a.workoutDraft.exercises[0].sets[0].w}x${srv3.sessions.rt_a.workoutDraft.exercises[0].sets[0].r}`,
+    ...localKeys.map(k => `${srv3.sessions[k].workoutDraft.exercises[0].sets[0].w}x${srv3.sessions[k].workoutDraft.exercises[0].sets[0].r}`)
+  ].sort();
+  assert.deepEqual(archivedPairs, ['40x5', '45x6', '50x5'], '3-way: server must archive all 3 distinct versions');
+
+  const fresh3 = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(app3.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(srv3)) }
+  });
+  const recovered = [];
+  const p0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh3.ctx));
+  recovered.push(`${p0.exercises[0].sets[0].w}x${p0.exercises[0].sets[0].r}`);
+  for (const ck of localKeys) {
+    await fresh3.clickAct('override', ck);
+    await fresh3.clickAct('override-confirm');
+    const pk = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh3.ctx));
+    recovered.push(`${pk.exercises[0].sets[0].w}x${pk.exercises[0].sets[0].r}`);
+  }
+  assert.deepEqual(recovered.sort(), ['40x5', '45x6', '50x5'], '3-way: fresh client recovers all 3 distinct versions');
+
+  vm.runInContext('clearSyncDraftTimers()', app3.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh3.ctx);
+});
