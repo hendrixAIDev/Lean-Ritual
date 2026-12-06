@@ -5220,3 +5220,271 @@ test('Codex Round 13 [P2]: exhausting all 4 bounded retries stops retrying, and 
     vm.runInContext('clearSyncDraftTimers()', app.ctx);
   }
 });
+
+test('Codex Round 14 [P2] (Chromium HTTP): reload during outage flushes retained clear on boot, recovers after continued post-reload 503s via profile read/online, and preserves conflicts', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('playwright/chromium unavailable'); return; }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r14reload@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'CodexRound14Pass!2026';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R14 Reload',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext() {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openSignedInContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  // Subcase A (Codex's exact repro): 40x5 synced -> clear -> tap rt_b -> one HTTP 503 -> RELOAD before retry fires -> reloaded page flushes retained clear!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '40');
+
+    let failOne = true;
+    let resolveHit;
+    const hit503 = new Promise(r => { resolveHit = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (failOne && isDayWrite) {
+        failOne = false;
+        resolveHit();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await Promise.race([hit503, new Promise((_, rej) => setTimeout(() => rej(new Error('Subcase A 503 timeout')), 8000))]);
+
+    // Reload BEFORE the 2s re-armed retry fires (all subsequent requests now succeed!)
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    const deadline = Date.now() + 5000;
+    let srvAfter = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      if (!srvAfter?.sessions?.rt_a?.workoutDraft) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, 'Subcase A: reloaded page MUST flush retained clear to cloud');
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '', 'Subcase A: inputs stay empty');
+    assert.equal(await page.locator('input[data-set="0.0.r"]').inputValue(), '', 'Subcase A: reps stay empty');
+    await bctx.close();
+
+    // Fresh Chromium context sees rt_a empty
+    const { bctx: freshCtx, page: freshPage } = await openSignedInContext();
+    await freshPage.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await freshPage.locator('input[data-set="0.0.w"]').inputValue(), '', 'Subcase A fresh: kg empty');
+    assert.equal(await freshPage.locator('input[data-set="0.0.r"]').inputValue(), '', 'Subcase A fresh: reps empty');
+    await freshCtx.close();
+  }
+
+  // Subcase B: Reload while write outage STILL persists (503 across switch AND post-reload boot recovery) -> server recovers -> subsequent profile read / online event flushes retained clear!
+  for (const trigger of ['profile-read', 'online']) {
+    await apiPutDoc(`days/${todayDate}`, {
+      date: todayDate,
+      meals: [],
+      sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:10:00.000Z`) } }
+    });
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    let blockDayWrites = true;
+    let dayWrite503Count = 0;
+    let resolveSwitchHit;
+    const switchHit = new Promise(r => { resolveSwitchHit = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (blockDayWrites && isDayWrite) {
+        dayWrite503Count++;
+        if (dayWrite503Count === 1) resolveSwitchHit();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await Promise.race([switchHit, new Promise((_, rej) => setTimeout(() => rej(new Error(`Subcase B(${trigger}) switch 503 timeout`)), 8000))]);
+
+    // Reload WHILE day writes are STILL returning 503!
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    // Wait until post-reload boot recovery attempt hits 503 (arming S.hasUnsyncedDraftFailure = true)
+    await page.waitForFunction(() => S.hasUnsyncedDraftFailure === true, null, { timeout: 5000 });
+    // Simulate retries exhausted on this reloaded page (clear active backoff timer and set count = 4)
+    await page.evaluate(dt => {
+      const dk = `${dt}|rt_a`;
+      clearSyncDraftTimers(dk);
+      S.draftRetryCounts[dk] = 4;
+    }, todayDate);
+
+    // Server recovers now!
+    blockDayWrites = false;
+    if (trigger === 'profile-read') {
+      await page.evaluate(() => S.store.get('app/profile'));
+    } else {
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    }
+
+    const deadline = Date.now() + 5000;
+    let srvAfter = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      if (!srvAfter?.sessions?.rt_a?.workoutDraft) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, `Subcase B(${trigger}): retained clear MUST flush after post-reload recovery`);
+    assert.equal(await page.evaluate(() => S.hasUnsyncedDraftFailure), false, `Subcase B(${trigger}): failure flag cleared`);
+    await bctx.close();
+  }
+
+  // Subcase C (Conflict variant across reload during outage): Device 2 writes 60x8 before reload -> reloaded Device 1 preserves 60x8 and renders 60x8!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:20:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    let failOne = true;
+    let resolveHit;
+    const hit503 = new Promise(r => { resolveHit = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (failOne && isDayWrite) {
+        failOne = false;
+        resolveHit();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await Promise.race([hit503, new Promise((_, rej) => setTimeout(() => rej(new Error('Subcase C 503 timeout')), 8000))]);
+
+    // Device 2 writes newer 60x8 before Device 1 reloads!
+    await apiPutDoc(`days/${todayDate}`, {
+      date: todayDate,
+      meals: [],
+      sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '60', '8', `${todayDate}T10:25:00.000Z`) } }
+    });
+
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('input[data-set="0.0.w"]')?.value === '60', null, { timeout: 6000 });
+
+    const srvAfter = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'Subcase C: server 60 kg MUST be preserved across reload');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'Subcase C: server 8 reps MUST be preserved across reload');
+    assert.equal(await page.locator('input[data-set="0.0.r"]').inputValue(), '8', 'Subcase C: reloaded UI adopts 8 reps');
+    await bctx.close();
+  }
+});

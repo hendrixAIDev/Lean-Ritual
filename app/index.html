@@ -2600,6 +2600,7 @@ const lsSet = (k, v) => { if (!storageUser) return; try { localStorage.setItem(`
 const lsDel = k => { if (!storageUser) return; try { localStorage.removeItem(`bj-user:${storageUser}:${k}`); } catch {} };
 const DRAFT_BASELINES_LS_KEY = "bj-draft-baselines";
 const DRAFT_RECOVERY_SESSIONS_LS_KEY = "bj-draft-recovery-sessions";
+const DRAFT_SYNC_PENDING_LS_KEY = "bj-draft-sync-pending";
 const UNKNOWN_DRAFT_BASELINE_SIG = "__pre_upgrade_unknown__";
 
 /* ============ 存储 ============ */
@@ -2607,7 +2608,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -4683,8 +4684,8 @@ function dismissRestTimer(){
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
     if (S.restTimer) syncRestTimer();
-    if (document.visibilityState === "visible" && S.hasUnsyncedDraftFailure) {
-      recoverPendingDrafts({ immediate: true, force: true });
+    if (document.visibilityState === "visible" && (S.hasUnsyncedDraftFailure || hasAnyRecoverablePendingDraft())) {
+      recoverPendingDrafts({ immediate: true, force: true, onlyRecoverable: !S.hasUnsyncedDraftFailure });
     }
   });
 }
@@ -4692,10 +4693,14 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("pageshow", () => { if (S.restTimer) syncRestTimer(); });
   window.addEventListener("focus", () => {
     if (S.restTimer) syncRestTimer();
-    if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
+    if (S.hasUnsyncedDraftFailure || hasAnyRecoverablePendingDraft()) {
+      recoverPendingDrafts({ immediate: true, force: true, onlyRecoverable: !S.hasUnsyncedDraftFailure });
+    }
   });
   window.addEventListener("online", () => {
-    if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
+    if (S.hasUnsyncedDraftFailure || hasAnyRecoverablePendingDraft()) {
+      recoverPendingDrafts({ immediate: true, force: true, onlyRecoverable: !S.hasUnsyncedDraftFailure });
+    }
   });
 }
 
@@ -9344,6 +9349,7 @@ function recordSyncedDraft(date, key, draft, { persist = true } = {}){
   if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
   const dk = draftKey(date, key);
   S.lastSyncedDrafts[dk] = makeDraftBaseline(draft);
+  clearDraftSyncPending(dk);
   if (persist) persistDraftBaselines();
 }
 function loadLocalRecoverySessions(){
@@ -10342,14 +10348,59 @@ function pendingDraftKeys(){
   }
   return out;
 }
+function loadDraftSyncPending(){
+  const raw = lsGet(DRAFT_SYNC_PENDING_LS_KEY, {});
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+function persistDraftSyncPending(){
+  const obj = S.draftSyncPending && typeof S.draftSyncPending === "object" ? S.draftSyncPending : {};
+  if (Object.keys(obj).length) lsSet(DRAFT_SYNC_PENDING_LS_KEY, obj);
+  else lsDel(DRAFT_SYNC_PENDING_LS_KEY);
+}
+function markDraftSyncPending(dk){
+  if (!dk) return;
+  if (!S.draftSyncPending || typeof S.draftSyncPending !== "object") S.draftSyncPending = {};
+  if (!S.draftSyncPending[dk]) {
+    S.draftSyncPending[dk] = 1;
+    persistDraftSyncPending();
+  }
+}
+function clearDraftSyncPending(dk){
+  if (!dk || !S.draftSyncPending || !hasOwn(S.draftSyncPending, dk)) return;
+  delete S.draftSyncPending[dk];
+  persistDraftSyncPending();
+}
+function isRecoverablePendingDraftKey(dk){
+  if (!hasPendingDraftChange(dk)) return false;
+  const bl = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
+  if (bl?.unknown) return false;
+  if (S.localRecoverySessions && hasOwn(S.localRecoverySessions, dk)) return false;
+  const draft = S.drafts[dk];
+  if (!hasDraftData(draft)) return true;
+  if (S.draftSyncPending && hasOwn(S.draftSyncPending, dk)) return true;
+  const [date, key] = dk.split("|");
+  const srv = date && key ? getSessionDraft(S.days[date], key, date, S.profile) : null;
+  const baseSig = bl ? baselineSigOf(bl) : "";
+  if (!hasDraftData(srv) || draftContentSignature(srv) === baseSig) return true;
+  return false;
+}
+function recoverablePendingDraftKeys(){
+  return pendingDraftKeys().filter(({ dk }) => isRecoverablePendingDraftKey(dk));
+}
+function hasAnyRecoverablePendingDraft(){
+  return recoverablePendingDraftKeys().length > 0;
+}
 function refreshUnsyncedDraftFailureFlag(){
   if (!S.hasUnsyncedDraftFailure) return;
   if (!pendingDraftKeys().length) S.hasUnsyncedDraftFailure = false;
 }
-function recoverPendingDrafts({ immediate = false, force = false } = {}){
+function recoverPendingDrafts({ immediate = false, force = false, onlyRecoverable = false } = {}){
   if (S.rescuingDrafts || !S.store || !S.uid || !S.profile || S.busy?.logout || S.consentRequired) return;
-  const pending = pendingDraftKeys();
-  if (!pending.length) { S.hasUnsyncedDraftFailure = false; return; }
+  const pending = onlyRecoverable ? recoverablePendingDraftKeys() : pendingDraftKeys();
+  if (!pending.length) {
+    if (!onlyRecoverable || !pendingDraftKeys().length) S.hasUnsyncedDraftFailure = false;
+    return;
+  }
   S.rescuingDrafts = true;
   try {
     for (const { dk, date, key } of pending) {
@@ -10359,7 +10410,7 @@ function recoverPendingDrafts({ immediate = false, force = false } = {}){
       if (!hasTimer || (force && inBackoff)) {
         if (hasTimer) clearSyncDraftTimers(dk);
         if (S.draftRetryCounts) delete S.draftRetryCounts[dk];
-        syncDraft(date, key, { delayMs: immediate ? 0 : 150, isRetry: true });
+        syncDraft(date, key, { delayMs: immediate ? 0 : 150, isRetry: true, preserveOverride: onlyRecoverable });
       }
     }
   } finally {
@@ -10367,10 +10418,12 @@ function recoverPendingDrafts({ immediate = false, force = false } = {}){
   }
 }
 function maybeRecoverAfterCloudSuccess(){
-  if (!S.hasUnsyncedDraftFailure || S.rescuingDrafts || S.busy?.logout || S.consentRequired) return;
+  if (S.rescuingDrafts || S.busy?.logout || S.consentRequired || !S.ready) return;
   if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.size > 0) return;
-  const hasUnscheduledPending = pendingDraftKeys().some(({ dk }) => !syncDraft.timers?.[dk]);
-  if (hasUnscheduledPending) recoverPendingDrafts({ immediate: true });
+  const useAll = !!S.hasUnsyncedDraftFailure;
+  const candidates = useAll ? pendingDraftKeys() : recoverablePendingDraftKeys();
+  const hasUnscheduledPending = candidates.some(({ dk }) => !syncDraft.timers?.[dk]);
+  if (hasUnscheduledPending) recoverPendingDrafts({ immediate: true, onlyRecoverable: !useAll });
 }
 function rearmSyncDraftIfPending(date, key){
   if (!date || !key) return;
@@ -10378,6 +10431,7 @@ function rearmSyncDraftIfPending(date, key){
   if (S.days[date]?.workout?.done) return;
   if (hasPendingDraftChange(dk)) {
     S.hasUnsyncedDraftFailure = true;
+    markDraftSyncPending(dk);
     if (!syncDraft.timers?.[dk]) syncDraft(date, key);
   }
 }
@@ -10410,6 +10464,7 @@ function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
   S.lastSyncedDrafts = {};
   S.localRecoverySessions = {};
+  S.draftSyncPending = {};
   S.draftRetryCounts = {};
   S.hasUnsyncedDraftFailure = false;
   S.rescuingDrafts = false;
@@ -10747,6 +10802,7 @@ async function logout(btn){
     S.drafts = {};
     S.lastSyncedDrafts = {};
     S.localRecoverySessions = {};
+    S.draftSyncPending = {};
     S.draftRetryCounts = {};
     S.hasUnsyncedDraftFailure = false;
     S.rescuingDrafts = false;
@@ -10799,6 +10855,7 @@ function syncDraft(date, key, opts){
     const hasPendingLocalChanges = isRecoveryKey || (hasLocal && !baseline) || Boolean(baseline?.unknown) || localSig !== baseSig;
     if (!hasPendingLocalChanges) {
       if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+      clearDraftSyncPending(timerKey);
       refreshUnsyncedDraftFailureFlag();
       return;
     }
@@ -10818,7 +10875,7 @@ function syncDraft(date, key, opts){
         if (hasLocal) {
           // True divergence during autosave: keep server's storedDraft intact on `key` AND fork local edits to a unique rt_local_... pill!
           const { conflictKey, localConflictDraft } = archiveDivergedDraftConflict(x, date, key, syncedCopy, nowIso, { profile: S.profile });
-          const stillViewingKey = S.date === date && planFor(date)?.key === key && !S.switchConfirm;
+          const stillViewingKey = !opts?.preserveOverride && S.date === date && planFor(date)?.key === key && !S.switchConfirm;
           if (stillViewingKey) {
             x.override = conflictKey;
             delete x.lockedKey;
@@ -10846,6 +10903,7 @@ function syncDraft(date, key, opts){
       .then(() => {
         S.inFlightDraftSyncKeys?.delete(timerKey);
         if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+        clearDraftSyncPending(timerKey);
         if (syncOutcome.kind === "normal") {
           recordSyncedDraft(date, key, syncedCopy);
           const latestNormal = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
@@ -10875,6 +10933,7 @@ function syncDraft(date, key, opts){
             S.drafts[timerKey] = clone(syncOutcome.storedDraft);
             recordSyncedDraft(date, key, syncOutcome.storedDraft);
             persistDrafts();
+            if (S.tab === "today" && S.date === date && planFor(date)?.key === key) render();
           }
         }
         refreshUnsyncedDraftFailureFlag();
@@ -10885,16 +10944,18 @@ function syncDraft(date, key, opts){
         if (!S.store || !S.uid || isUnauthedError(err)) return;
         if (hasPendingDraftChange(timerKey)) {
           S.hasUnsyncedDraftFailure = true;
+          markDraftSyncPending(timerKey);
           if (!syncDraft.timers?.[timerKey]) {
             S.draftRetryCounts = S.draftRetryCounts || {};
             const attempt = (S.draftRetryCounts[timerKey] || 0) + 1;
             S.draftRetryCounts[timerKey] = attempt;
             if (attempt <= DRAFT_RETRY_DELAYS.length) {
-              syncDraft(date, key, { delayMs: DRAFT_RETRY_DELAYS[attempt - 1], isRetry: true });
+              syncDraft(date, key, { delayMs: DRAFT_RETRY_DELAYS[attempt - 1], isRetry: true, preserveOverride: !!opts?.preserveOverride });
             }
           }
         } else {
           if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+          clearDraftSyncPending(timerKey);
           refreshUnsyncedDraftFailureFlag();
         }
       });
@@ -11111,6 +11172,7 @@ async function finishBootAfterConsent(){
   S.drafts = lsGet("bj-drafts", {});
   S.lastSyncedDrafts = loadDraftBaselines();
   S.localRecoverySessions = loadLocalRecoverySessions();
+  S.draftSyncPending = loadDraftSyncPending();
   S.hostUser = me;
   S.uid = me?.id || null; S.owner = !!(me?.isOwner || me?.canEdit); // 主人或编辑者（admin）才能读旧的共享根路径
   hydrateRestTimer(S.uid);
@@ -11141,6 +11203,7 @@ function rescueDrafts(){
     if (!sk) continue;
     const srv = getSessionDraft(S.days[date], sk, date, S.profile);
     if (srv && hasDraftData(srv)) continue;
+    if (isRecoverablePendingDraftKey(draftKey(date, sk))) continue;
     const rescuedCopy = clone(d);
     let wrote = false;
     updateDay(date, x => {
@@ -11149,9 +11212,11 @@ function rescueDrafts(){
         setSessionDraft(x, sk, {...clone(rescuedCopy), key:sk, updatedAt:new Date().toISOString()}, { mirrorLegacy: !x.workoutDraft, date, profile: S.profile });
         wrote = true;
       }
-    }, {quiet:true, silent:true}).then(() => { if (wrote) recordSyncedDraft(date, sk, rescuedCopy); }).catch(() => {});
+    }, {quiet:true, silent:true}).then(() => { if (wrote) recordSyncedDraft(date, sk, rescuedCopy); }).catch(() => { rearmSyncDraftIfPending(date, sk); });
   }
-  if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
+  if (S.hasUnsyncedDraftFailure || hasAnyRecoverablePendingDraft()) {
+    recoverPendingDrafts({ immediate: true, force: true, onlyRecoverable: !S.hasUnsyncedDraftFailure });
+  }
   if (found.length) toast(t("toast.rescueDrafts", {dates: joinList([...new Set(found)].map(fmtShortDate))}), 8000);
 }
 </script>
