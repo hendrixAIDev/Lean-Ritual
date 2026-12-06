@@ -8530,6 +8530,8 @@ document.addEventListener("click", async ev => {
       if (!sc) break;
       S.ed = null; S.addEx = null; S.switchConfirm = null;
       const fromDk = sc.fromKey ? draftKey(sc.date, sc.fromKey) : null;
+      // Unconditionally cancel any pending autosave timer on the session we are leaving so it cannot fire later and overwrite server state!
+      if (fromDk) clearSyncDraftTimers(fromDk);
       const fromDraft = fromDk ? S.drafts[fromDk] : null;
       const flushFrom = !!(sc.fromKey && fromDraft && hasDraftData(fromDraft));
       const flushedCopy = flushFrom ? clone(fromDraft) : null;
@@ -8537,26 +8539,47 @@ document.addEventListener("click", async ev => {
       const localSig = draftContentSignature(flushedCopy);
       const baseSig = baseline ? baselineSigOf(baseline) : "";
       const nowIso = new Date().toISOString();
-      let flushedToServer = false;
+      let switchOutcome = { kind: "none" };
       try {
         await updateDay(sc.date, d => {
-          flushedToServer = false;
+          switchOutcome = { kind: "none" };
           if (flushFrom && !d.workout?.done) {
             const storedDraft = getSessionDraft(d, sc.fromKey, sc.date, S.profile);
             const storedSig = draftContentSignature(storedDraft);
+            const hasStored = hasDraftData(storedDraft);
             const isRecoveryFrom = !!(fromDk && hasOwn(S.localRecoverySessions || {}, fromDk));
-            const serverChangedSinceBaseline = !isRecoveryFrom && hasDraftData(storedDraft) && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
-            if (!serverChangedSinceBaseline) {
+            const hasPendingLocalChanges = isRecoveryFrom || !baseline || baseline.unknown || localSig !== baseSig;
+            const serverChangedSinceBaseline = !isRecoveryFrom && hasStored && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
+            if (!hasPendingLocalChanges) {
+              switchOutcome = { kind: "keepServer", storedDraft: hasStored ? clone(storedDraft) : null };
+            } else if (!serverChangedSinceBaseline || localSig === storedSig) {
               setSessionDraft(d, sc.fromKey, { ...clone(flushedCopy), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false, date: sc.date, profile: S.profile });
-              flushedToServer = true;
+              switchOutcome = { kind: "flushed" };
+            } else {
+              // Diverged local edits on the session we are leaving: keep server's storedDraft intact AND archive local edits under a unique rt_local_... pill!
+              const { conflictKey, localConflictDraft } = archiveDivergedDraftConflict(d, sc.date, sc.fromKey, flushedCopy, nowIso, { profile: S.profile });
+              switchOutcome = { kind: "conflictArchived", storedDraft: clone(storedDraft), conflictKey, localConflictDraft };
             }
           }
           d.override = sc.toKey || null;
           delete d.lockedKey;
         });
-        if (flushedToServer && !S.days[sc.date]?.workout?.done) {
-          clearSyncDraftTimers(fromDk);
-          recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
+        if (!S.days[sc.date]?.workout?.done) {
+          if (fromDk) clearSyncDraftTimers(fromDk);
+          if (switchOutcome.kind === "flushed") {
+            recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
+          } else if (switchOutcome.kind === "keepServer" && switchOutcome.storedDraft) {
+            S.drafts[fromDk] = clone(switchOutcome.storedDraft);
+            recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
+            persistDrafts();
+          } else if (switchOutcome.kind === "conflictArchived") {
+            S.drafts[fromDk] = clone(switchOutcome.storedDraft);
+            recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
+            const cdk = draftKey(sc.date, switchOutcome.conflictKey);
+            S.drafts[cdk] = clone(switchOutcome.localConflictDraft);
+            recordSyncedDraft(sc.date, switchOutcome.conflictKey, switchOutcome.localConflictDraft);
+            persistDrafts();
+          }
         }
       } catch {}
       break;
@@ -9433,6 +9456,29 @@ function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey, fallb
     }
   }
   return null;
+}
+function archiveDivergedDraftConflict(day, date, sessionKey, localDraft, nowIso, { profile = S.profile, localDays = S.days } = {}){
+  if (day.workoutDraft && resolveLegacyCloudDraftKey(date, day, profile) === sessionKey) {
+    const sb = ensureSessionBucket(day, sessionKey);
+    if (!sb.workoutDraft && hasDraftData(day.workoutDraft)) {
+      sb.workoutDraft = { ...clone(day.workoutDraft), key: sessionKey };
+    }
+    delete day.workoutDraft;
+  }
+  const seenKeys = new Set([
+    ...Object.keys(day.sessions || {}),
+    ...getCustomRoutines(profile).map(r => r.id),
+    ...Object.values(S.localRecoverySessions || {}).map(r => r?.sessionKey).filter(Boolean)
+  ]);
+  const conflictKey = makeLocalConflictKey(seenKeys);
+  const snap = buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey, localDraft);
+  const cb = ensureSessionBucket(day, conflictKey);
+  if (snap) cb.snapshot = snap;
+  applySessionCustomizationsToBucket(cb, extractSessionCustomizations(localDays?.[date] || day, sessionKey), extractSessionCustomizations(day, sessionKey));
+  const localConflictDraft = { ...clone(localDraft), key: conflictKey, updatedAt: nowIso };
+  ensureDraftExercisesResolvableInBucket(day, conflictKey, cb, localConflictDraft, { profile, mutateDraftIfNeeded: true });
+  setSessionDraft(day, conflictKey, localConflictDraft, { mirrorLegacy: false, date, profile });
+  return { conflictKey, localConflictDraft };
 }
 function applyRecoveryDescriptorToDay(d, rec, { includeDraft = false, nowIso = null, profile = S.profile } = {}){
   if (!d || !rec || !rec.sessionKey || d.workout?.done) return false;
@@ -10512,7 +10558,40 @@ function syncDraft(date, key){
     if (S.days[date]?.workout?.done && S.days[date].workout.key === key) return;
     const nowIso = new Date().toISOString();
     const syncedCopy = clone(d);
+    const localSig = draftContentSignature(syncedCopy);
+    const hasLocal = hasDraftData(syncedCopy);
+    const baseline = hasOwn(S.lastSyncedDrafts || {}, timerKey) ? normalizeDraftBaseline(S.lastSyncedDrafts[timerKey]) : null;
+    const baseSig = baseline ? baselineSigOf(baseline) : "";
+    const isRecoveryKey = !!(S.localRecoverySessions && hasOwn(S.localRecoverySessions, timerKey));
+    const hasPendingLocalChanges = isRecoveryKey || !baseline || baseline.unknown || localSig !== baseSig;
+    if (!hasPendingLocalChanges) return;
+
+    let syncOutcome = { kind: "none" };
     updateDay(date, x => {
+      syncOutcome = { kind: "none" };
+      if (x.workout?.done) return;
+      const storedDraft = getSessionDraft(x, key, date, S.profile);
+      const storedSig = draftContentSignature(storedDraft);
+      const hasStored = hasDraftData(storedDraft);
+      const serverChangedSinceBaseline = !isRecoveryKey && hasStored && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
+
+      if (serverChangedSinceBaseline) {
+        if (hasLocal) {
+          // True divergence during autosave: keep server's storedDraft intact on `key` AND fork local edits to a unique rt_local_... pill!
+          const { conflictKey, localConflictDraft } = archiveDivergedDraftConflict(x, date, key, syncedCopy, nowIso, { profile: S.profile });
+          const stillViewingKey = S.date === date && planFor(date)?.key === key && !S.switchConfirm;
+          if (stillViewingKey) {
+            x.override = conflictKey;
+            delete x.lockedKey;
+          }
+          syncOutcome = { kind: "conflictForked", storedDraft: clone(storedDraft), conflictKey, localConflictDraft, stillViewingKey };
+        } else {
+          // Diverged empty clear must never wipe another device's newer server draft
+          syncOutcome = { kind: "adoptServer", storedDraft: clone(storedDraft) };
+        }
+        return;
+      }
+
       setSessionDraft(x, key, {...clone(syncedCopy), key, updatedAt:nowIso});
       if (!hasDraftData(syncedCopy)) {
         const b = sessionBucket(x, key);
@@ -10523,8 +10602,28 @@ function syncDraft(date, key){
         if (x.workoutDraft && resolveLegacyCloudDraftKey(date, x, S.profile) === key) delete x.workoutDraft;
         pruneSessionBucket(x, key);
       }
+      syncOutcome = { kind: "normal" };
     }, {quiet:true, silent:true})
-      .then(() => { recordSyncedDraft(date, key, syncedCopy); })
+      .then(() => {
+        if (syncOutcome.kind === "normal") {
+          recordSyncedDraft(date, key, syncedCopy);
+        } else if (syncOutcome.kind === "conflictForked") {
+          const latestLocal = S.drafts[timerKey];
+          const typedWhileInFlight = latestLocal && draftContentSignature(latestLocal) !== localSig;
+          const cdk = draftKey(date, syncOutcome.conflictKey);
+          S.drafts[timerKey] = clone(syncOutcome.storedDraft);
+          recordSyncedDraft(date, key, syncOutcome.storedDraft);
+          S.drafts[cdk] = typedWhileInFlight ? { ...clone(latestLocal), key: syncOutcome.conflictKey } : clone(syncOutcome.localConflictDraft);
+          recordSyncedDraft(date, syncOutcome.conflictKey, syncOutcome.localConflictDraft);
+          persistDrafts();
+          if (typedWhileInFlight) syncDraft(date, syncOutcome.conflictKey);
+          if (syncOutcome.stillViewingKey && S.tab === "today" && S.date === date) render();
+        } else if (syncOutcome.kind === "adoptServer") {
+          S.drafts[timerKey] = clone(syncOutcome.storedDraft);
+          recordSyncedDraft(date, key, syncOutcome.storedDraft);
+          persistDrafts();
+        }
+      })
       .catch(() => {});
   }, 2000);
 }

@@ -3374,9 +3374,12 @@ test('Codex Round 8 [P1 #1]: selecting recovered Local draft pill immediately af
   assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server rt_a MUST stay 40 kg (not overwritten by 50x5)');
   assert.equal(srvDay.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server rt_a MUST stay 5 reps');
 
-  const localRtA = JSON.parse(vm.runInContext('JSON.stringify(S.drafts["2026-12-01|rt_a"])', app.ctx));
-  assert.equal(localRtA.exercises[0].sets[0].w, '50', 'local S.drafts[date|rt_a] still holds 50 kg');
-  assert.equal(localRtA.exercises[0].sets[0].r, '5', 'local S.drafts[date|rt_a] still holds 5 reps');
+  // 50x5 from rt_a was also archived on server under a second unique rt_local_... conflict pill with .snapshot!
+  const otherConflictKey = Object.keys(srvDay.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k) && k !== recoveryKey);
+  assert.ok(otherConflictKey, 'diverged 50x5 on rt_a archived under its own rt_local_... pill on switch');
+  assert.ok(srvDay.sessions[otherConflictKey]?.snapshot, 'archived 50x5 conflict pill has .snapshot');
+  assert.equal(srvDay.sessions[otherConflictKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '50');
+  assert.equal(srvDay.sessions[otherConflictKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5');
   assert.equal(vm.runInContext(`S.localRecoverySessions["2026-12-01|${recoveryKey}"]`, app.ctx), undefined, 'persisted recoveryKey removed from S.localRecoverySessions');
 
   vm.runInContext('clearSyncDraftTimers()', app.ctx);
@@ -3546,4 +3549,243 @@ test('Codex Round 8 [P1 #2]: logging out from 3-version mixed-cache state over r
 
   vm.runInContext('clearSyncDraftTimers()', app.ctx);
   vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});
+
+test('Codex Round 9 [P1]: Chromium HTTP pending autosave + switch to recovered Local draft AND direct 2s debounce autosave on diverged session NEVER overwrite server draft', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) {
+    t.skip('Playwright/Chromium not installed in this environment');
+    return;
+  }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r9autosave@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'r9-autosave-strong-pw-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R9 Autosave',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+  async function apiDelDoc(docPath) {
+    await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'DELETE',
+      headers: { 'X-Bojin': '1', Cookie: cookie }
+    });
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext(preLocalStorage = null) {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    if (preLocalStorage) {
+      await page.addInitScript(entries => {
+        if (!sessionStorage.getItem('__r9_seeded')) {
+          sessionStorage.setItem('__r9_seeded', '1');
+          for (const [k, v] of Object.entries(entries)) {
+            if (v === null) localStorage.removeItem(k);
+            else localStorage.setItem(k, v);
+          }
+        }
+      }, preLocalStorage);
+    }
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  // ---- Part 1: Codex's exact pending-autosave + switch to recovered Local draft test ----
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openSignedInContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+
+  const { bctx: ctx1, page: page1 } = await openSignedInContext({
+    [`bj-user:${me.id}:bj-drafts`]: JSON.stringify({
+      [todayDate]: mkDraft('rt_a', '45', '6'),
+      [`${todayDate}|rt_a`]: mkDraft('rt_a', '50', '5')
+    }),
+    [`bj-user:${me.id}:bj-draft-baselines`]: null,
+    [`bj-user:${me.id}:bj-draft-recovery-sessions`]: null
+  });
+  await page1.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+  // Verify boot shows 50x5 on rt_a and recoveryKey pill exists
+  assert.equal(await page1.locator('input[data-set="0.0.w"]').inputValue(), '50');
+  const recoveryKey = await page1.evaluate(() => Object.values(S.localRecoverySessions)[0]?.sessionKey);
+  assert.match(recoveryKey || '', /^rt_local_[a-z0-9]+$/);
+
+  // Edit rt_a to 55x9 (arming 2s syncDraft debounce), then immediately switch to Local draft (45x6) BEFORE 2s fires!
+  await page1.locator('input[data-set="0.0.w"]').fill('55');
+  await page1.locator('input[data-set="0.0.r"]').fill('9');
+  await page1.locator(`button[data-act="override"][data-v="${recoveryKey}"]`).click();
+  await page1.locator('button[data-act="override-confirm"]').click();
+  await page1.waitForFunction(rk => planFor(todayStr()).key === rk, recoveryKey, { timeout: 10000 });
+
+  // Wait >2.3 seconds so any uncancelled debounce timer WOULD have fired!
+  await new Promise(r => setTimeout(r, 2400));
+
+  // Active pill is STILL Local draft (45x6)
+  assert.equal(await page1.evaluate(() => planFor(todayStr()).key), recoveryKey);
+  assert.equal(await page1.locator('input[data-set="0.0.w"]').inputValue(), '45');
+  assert.equal(await page1.locator('input[data-set="0.0.r"]').inputValue(), '6');
+
+  // Server MUST still have 40x5 on rt_a, 45x6 on recoveryKey, AND 55x9 on a second conflict pill with .snapshot!
+  const srvDay1 = await apiGetDoc(`days/${todayDate}`);
+  assert.equal(srvDay1.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server rt_a MUST still be 40 kg');
+  assert.equal(srvDay1.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server rt_a MUST still be 5 reps');
+  const conflictKeys1 = Object.keys(srvDay1.sessions || {}).filter(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.equal(conflictKeys1.length, 2, `expected 2 rt_local_... pills (45x6 + 55x9), got: ${JSON.stringify(Object.keys(srvDay1.sessions || {}))}`);
+  for (const ck of conflictKeys1) assert.ok(srvDay1.sessions[ck]?.snapshot, `${ck}: must have .snapshot`);
+  const triples1 = [
+    `${srvDay1.sessions.rt_a.workoutDraft.exercises[0].sets[0].w}x${srvDay1.sessions.rt_a.workoutDraft.exercises[0].sets[0].r}`,
+    ...conflictKeys1.map(ck => `${srvDay1.sessions[ck].workoutDraft.exercises[0].sets[0].w}x${srvDay1.sessions[ck].workoutDraft.exercises[0].sets[0].r}`)
+  ].sort();
+  assert.deepEqual(triples1, ['40x5', '45x6', '55x9'], 'server must preserve 40x5, 45x6, and 55x9');
+
+  // Fresh browser context verifies all 3 versions are readable in Today's switcher!
+  const { bctx: ctxFresh1, page: pageFresh1 } = await openSignedInContext();
+  await pageFresh1.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  const freshSeen1 = [];
+  for (const tk of ['rt_a', ...conflictKeys1]) {
+    const cur = await pageFresh1.evaluate(() => planFor(todayStr()).key);
+    if (cur !== tk) {
+      await pageFresh1.locator(`button[data-act="override"][data-v="${tk}"]`).click();
+      const hasConfirm = await pageFresh1.locator('button[data-act="override-confirm"]').isVisible().catch(() => false);
+      if (hasConfirm) await pageFresh1.locator('button[data-act="override-confirm"]').click();
+      await pageFresh1.waitForFunction(k => planFor(todayStr()).key === k, tk, { timeout: 10000 });
+    }
+    const w = await pageFresh1.locator('input[data-set="0.0.w"]').inputValue();
+    const r = await pageFresh1.locator('input[data-set="0.0.r"]').inputValue();
+    freshSeen1.push(`${w}x${r}`);
+  }
+  assert.deepEqual(freshSeen1.sort(), ['40x5', '45x6', '55x9'], 'fresh browser recovers 40x5, 45x6, and 55x9');
+  await ctx1.close();
+  await ctxFresh1.close();
+
+  // ---- Part 2: Direct 2s debounce autosave on a diverged session WITHOUT switching pills ----
+  await apiPutDoc('app/profile', seedProfile);
+  await apiDelDoc(`days/${todayDate}`);
+
+  // Browser B syncs 40x5 on rt_a
+  const { bctx: ctxB, page: pageB } = await openSignedInContext();
+  await pageB.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  await pageB.locator('input[data-set="0.0.w"]').fill('40');
+  await pageB.locator('input[data-set="0.0.r"]').fill('5');
+  await pageB.waitForFunction(
+    ([uid, dt]) => Boolean(JSON.parse(localStorage.getItem(`bj-user:${uid}:bj-draft-baselines`) || '{}')[`${dt}|rt_a`]?.sig),
+    [me.id, todayDate],
+    { timeout: 8000 }
+  );
+
+  // Browser A concurrently syncs 60x8 on rt_a while Browser B stays open on Today
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '60', '8', `${todayDate}T11:00:00.000Z`) } }
+  });
+
+  // Browser B edits rt_a to 55x9 WITHOUT switching pills and waits >2.5s for real 2s syncDraft debounce!
+  await pageB.locator('input[data-set="0.0.w"]').fill('55');
+  await pageB.locator('input[data-set="0.0.r"]').fill('9');
+  await pageB.waitForFunction(() => /^rt_local_[a-z0-9]+$/.test(planFor(todayStr()).key || ''), null, { timeout: 8000 });
+
+  // Server MUST keep 60x8 on rt_a AND fork 55x9 with .snapshot onto a conflict rt_local_... pill!
+  const srvDay2 = await apiGetDoc(`days/${todayDate}`);
+  assert.equal(srvDay2.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'direct autosave must keep server 60 kg on rt_a');
+  assert.equal(srvDay2.sessions.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'direct autosave must keep server 8 reps on rt_a');
+  const forkedKey = Object.keys(srvDay2.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(forkedKey, 'direct autosave must fork 55x9 onto a conflict rt_local_... pill');
+  assert.ok(srvDay2.sessions[forkedKey]?.snapshot, 'forked conflict pill must have .snapshot');
+  assert.equal(srvDay2.sessions[forkedKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55');
+  assert.equal(srvDay2.sessions[forkedKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9');
+
+  // Further typing (55x10) on Browser B autosaves cleanly onto that SAME forkedKey without duplicating pills!
+  await pageB.locator('input[data-set="0.0.r"]').fill('10');
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    const d = await apiGetDoc(`days/${todayDate}`);
+    if (d?.sessions?.[forkedKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r === '10') break;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  const srvDay2After = await apiGetDoc(`days/${todayDate}`);
+  const allForkKeys = Object.keys(srvDay2After.sessions || {}).filter(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.deepEqual(allForkKeys, [forkedKey], 'further typing on forked pill must NOT create duplicate conflict pills');
+  assert.equal(srvDay2After.sessions[forkedKey].workoutDraft.exercises[0].sets[0].r, '10');
+  assert.equal(srvDay2After.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '60');
+
+  await ctxB.close();
 });
