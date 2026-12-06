@@ -1211,12 +1211,14 @@ test('Codex Round 1 [P2 #4]: deleting or replacing an active customRoutine in Me
   await app.clickAct('me-rt-del', 'rt_1');
   await app.clickAct('me-rt-del', 'rt_1');
 
-  // Return to Today -> in-progress workout & 60 kg x 8 must remain visible, editable, switchable & savable!
+  // Return to Today -> in-progress workout & 60 kg x 8 must remain visible in place under rt_1 snapshot, editable, switchable & savable!
   await app.clickAct('tab', 'today');
   const planAfterDel = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
-  assert.equal(planAfterDel.key, 'custom');
+  assert.equal(planAfterDel.key, 'rt_1');
+  assert.equal(planAfterDel.isSnapshot, true);
   assert.equal(planAfterDel.title, '胸背日');
   assert.deepEqual(planAfterDel.ex.map(e => e.name), ['平板杠铃卧推', '杠铃划船']);
+  assert.match(app.appEl.innerHTML, /data-v="rt_1"/, 'Today switcher must include archived snapshot pill');
   const draftAfterDel = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
   assert.equal(draftAfterDel.exercises[0].sets[0].w, '60');
   assert.equal(draftAfterDel.exercises[0].sets[0].r, '8');
@@ -1228,18 +1230,25 @@ test('Codex Round 1 [P2 #4]: deleting or replacing an active customRoutine in Me
     days: { '2026-12-01': JSON.parse(JSON.stringify(app.docs.get('days/2026-12-01'))) }
   });
   const freshPlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', freshAfterDel.ctx));
-  assert.equal(freshPlan.key, 'custom');
+  assert.equal(freshPlan.key, 'rt_1');
+  assert.equal(freshPlan.isSnapshot, true);
   assert.equal(freshPlan.title, '胸背日');
   const freshDraft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', freshAfterDel.ctx));
   assert.equal(freshDraft.exercises[0].sets[0].w, '60');
   assert.equal(freshDraft.exercises[0].sets[0].r, '8');
 
-  // And saving the preserved snapshot works cleanly without error
+  // Editing an exercise on an archived snapshot works cleanly (today-only) and saving offers Save as Routine
+  await freshAfterDel.clickAct('ed-open', '1');
+  freshAfterDel.setVal('ed-name', '高位下拉');
+  await freshAfterDel.clickAct('ed-save');
+  assert.equal(JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', freshAfterDel.ctx)).ex[1].name, '高位下拉');
+
   await freshAfterDel.clickAct('save-workout');
   const savedDay = freshAfterDel.docs.get('days/2026-12-01');
   assert.equal(savedDay.workout?.done, true);
   assert.equal(savedDay.workout.exercises[0].sets[0].w, '60');
   assert.equal(savedDay.workout.exercises[0].sets[0].r, '8');
+  assert.ok(vm.runInContext('!!S.saveRoutinePrompt', freshAfterDel.ctx), 'saving archived snapshot offers Save as Routine');
   vm.runInContext('clearSyncDraftTimers()', app.ctx);
   vm.runInContext('clearSyncDraftTimers()', freshAfterDel.ctx);
 });
@@ -1290,4 +1299,277 @@ test('Codex Round 1 [P2 #5]: strict primitive validation rejects non-string name
   assert.equal(clientOut[0].exercises.length, 1);
   assert.equal(clientOut[0].exercises[0].name, 'Valid Bench');
   assert.ok(clientOut[0].exercises[0].exId, 'client sanitizer assigns stable exId');
+});
+
+test('Codex Round 2 [P1 #1]: Replace All preserves MULTIPLE active drafts on the same date in place and hydrates cleanly over HTTP /api/doc', async t => {
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        {
+          id: 'rt_a',
+          name: '推日 A',
+          exercises: [
+            { exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }
+          ]
+        },
+        {
+          id: 'rt_b',
+          name: '拉日 B',
+          exercises: [
+            { exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }
+          ]
+        }
+      ]
+    }
+  });
+
+  // Type 60 kg x 8 in rt_a
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+
+  // Switch to rt_b and type 80 kg x 6
+  await app.clickAct('override', 'rt_b');
+  await app.clickAct('override-confirm');
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '80' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '6' });
+
+  // Open Me importer and Replace All [rt_a, rt_b] -> [rt_c]
+  await app.clickAct('tab', 'me');
+  vm.runInContext(`
+    S.meImport = {
+      open: true,
+      importText: '腿日 C：深蹲 4x6',
+      routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+      busy: false, err: null, msg: null
+    };
+  `, app.ctx);
+  await app.clickAct('me-import-commit', 'replace');
+
+  // Return to Today -> stays on rt_b (80 x 6), switcher shows rt_c, rt_a, and rt_b
+  await app.clickAct('tab', 'today');
+  const activePlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+  assert.equal(activePlan.key, 'rt_b');
+  assert.equal(activePlan.isSnapshot, true);
+  assert.match(app.appEl.innerHTML, /data-v="rt_c"/);
+  assert.match(app.appEl.innerHTML, /data-v="rt_a"/);
+  assert.match(app.appEl.innerHTML, /data-v="rt_b"/);
+  const draftB = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(draftB.exercises[0].sets[0].w, '80');
+  assert.equal(draftB.exercises[0].sets[0].r, '6');
+
+  // Switching to rt_a restores 60 kg x 8
+  await app.clickAct('override', 'rt_a');
+  await app.clickAct('override-confirm');
+  const draftA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(draftA.exercises[0].sets[0].w, '60');
+  assert.equal(draftA.exercises[0].sets[0].r, '8');
+
+  // Persist both profile and day over real HTTP /api/doc and hydrate a fresh client from server!
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r2sync@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pw = 'r2-sync-strong-pass-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pw, name: 'R2 Sync',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pw })
+  });
+  assert.equal(si.status, 200);
+  const cookie = si.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+
+  const pPath = `data/users/${me.id}/app/app/profile`;
+  const dPath = `data/users/${me.id}/app/days/2026-12-01`;
+  assert.equal((await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(pPath)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+    body: JSON.stringify({ data: app.docs.get('app/profile') })
+  })).status, 200);
+  assert.equal((await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(dPath)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+    body: JSON.stringify({ data: app.docs.get('days/2026-12-01') })
+  })).status, 200);
+
+  const gotProf = (await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(pPath)}`, { headers: { Cookie: cookie } })).json()).data;
+  const gotDay = (await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(dPath)}`, { headers: { Cookie: cookie } })).json()).data;
+
+  const fresh = createFrontendApp({ today: '2026-12-01', profileOverrides: gotProf, days: { '2026-12-01': gotDay } });
+  const freshA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(vm.runInContext('planFor("2026-12-01").key', fresh.ctx), 'rt_a');
+  assert.equal(freshA.exercises[0].sets[0].w, '60');
+  assert.equal(freshA.exercises[0].sets[0].r, '8');
+
+  await fresh.clickAct('override', 'rt_b');
+  await fresh.clickAct('override-confirm');
+  const freshB = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(freshB.exercises[0].sets[0].w, '80');
+  assert.equal(freshB.exercises[0].sets[0].r, '6');
+
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});
+
+test('Codex Round 2 [P1 #2]: deleting rt_a in Me when free/custom ALREADY has 20 kg x 12 preserves BOTH rt_a (60 kg x 8) and free/custom (20 kg x 12)', async () => {
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        {
+          id: 'rt_a',
+          name: '推日 A',
+          exercises: [
+            { exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }
+          ]
+        }
+      ]
+    }
+  });
+
+  // Switch to free/custom workout, add an exercise, and type 20 kg x 12
+  await app.clickAct('override', 'custom');
+  await app.clickAct('addex-open');
+  app.setVal('addex-name', '哑铃弯举');
+  app.setVal('addex-sets', '3');
+  app.setVal('addex-lo', '10');
+  app.setVal('addex-hi', '15');
+  await app.clickAct('addex-save');
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '20' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '12' });
+
+  // Switch to rt_a (confirms & flushes custom draft) and type 60 kg x 8
+  await app.clickAct('override', 'rt_a');
+  await app.clickAct('override-confirm');
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+
+  // Delete rt_a in Me
+  await app.clickAct('tab', 'me');
+  await app.clickAct('me-rt-del', 'rt_a');
+  await app.clickAct('me-rt-del', 'rt_a');
+
+  // Return to Today -> rt_a (60 x 8) stays active, AND switching to custom still has 20 x 12!
+  await app.clickAct('tab', 'today');
+  assert.equal(vm.runInContext('planFor("2026-12-01").key', app.ctx), 'rt_a');
+  const dRtA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(dRtA.exercises[0].sets[0].w, '60');
+  assert.equal(dRtA.exercises[0].sets[0].r, '8');
+
+  await app.clickAct('override', 'custom');
+  await app.clickAct('override-confirm');
+  const dFree = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(dFree.exercises[0].name, '哑铃弯举');
+  assert.equal(dFree.exercises[0].sets[0].w, '20', 'existing free/custom workout weight MUST NOT be overwritten');
+  assert.equal(dFree.exercises[0].sets[0].r, '12', 'existing free/custom workout reps MUST NOT be overwritten');
+
+  // Verify fresh client sees BOTH custom (20 x 12) and archived rt_a (60 x 8)
+  const fresh = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(app.docs.get('days/2026-12-01'))) }
+  });
+  const freshFree = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(freshFree.exercises[0].sets[0].w, '20');
+  assert.equal(freshFree.exercises[0].sets[0].r, '12');
+
+  await fresh.clickAct('override', 'rt_a');
+  await fresh.clickAct('override-confirm');
+  const freshRtA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(freshRtA.exercises[0].sets[0].w, '60');
+  assert.equal(freshRtA.exercises[0].sets[0].r, '8');
+
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});
+
+test('Codex Round 2 [P1 #3]: fail-closed when day-doc PUT fails during routine deletion or Replace All (profile and 60 kg x 8 draft stay intact)', async () => {
+  for (const op of ['delete', 'replace']) {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        scheduleMode: 'flexible',
+        planSource: 'custom',
+        customRoutines: [
+          {
+            id: 'rt_a',
+            name: '推日 A',
+            exercises: [
+              { exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }
+            ]
+          }
+        ]
+      }
+    });
+    // Type 60 kg x 8 in rt_a on Today
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+
+    // Inject failing day-doc write while profile write would succeed
+    const origSet = app.store.set;
+    const origCommit = app.store.commit;
+    let profileWrites = 0;
+    app.store.set = async (p, data) => {
+      if (p.startsWith('days/')) throw Object.assign(new Error('HTTP 500'), { status: 500 });
+      if (p === 'app/profile') profileWrites++;
+      return origSet(p, data);
+    };
+    app.store.commit = async (changes) => {
+      if (changes.some(c => c.path.startsWith('days/'))) throw Object.assign(new Error('HTTP 500'), { status: 500 });
+      if (changes.some(c => c.path === 'app/profile')) profileWrites++;
+      return origCommit(changes);
+    };
+
+    await app.clickAct('tab', 'me');
+    if (op === 'delete') {
+      await app.clickAct('me-rt-del', 'rt_a');
+      await app.clickAct('me-rt-del', 'rt_a');
+    } else {
+      vm.runInContext(`
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+      `, app.ctx);
+      await app.clickAct('me-import-commit', 'replace');
+    }
+
+    // Must fail closed: ZERO profile writes, rt_a NOT deleted from S.profile or server profile, 60 x 8 intact on Today!
+    assert.equal(profileWrites, 0, `${op}: profile MUST NOT be written when day snapshot write fails`);
+    const liveIds = JSON.parse(vm.runInContext('JSON.stringify(getCustomRoutines().map(r => r.id))', app.ctx));
+    assert.deepEqual(liveIds, ['rt_a'], `${op}: rt_a must stay in S.profile`);
+    assert.deepEqual(app.docs.get('app/profile').customRoutines.map(r => r.id), ['rt_a'], `${op}: rt_a must stay in server profile`);
+    if (op === 'replace') {
+      assert.ok(vm.runInContext('!!S.meImport?.open', app.ctx), 'replace failure keeps importer open for retry');
+    }
+
+    await app.clickAct('tab', 'today');
+    assert.equal(vm.runInContext('planFor("2026-12-01").key', app.ctx), 'rt_a');
+    const draft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+    assert.equal(draft.exercises[0].sets[0].w, '60', `${op}: 60 kg must stay intact on Today`);
+    assert.equal(draft.exercises[0].sets[0].r, '8', `${op}: 8 reps must stay intact on Today`);
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
 });
