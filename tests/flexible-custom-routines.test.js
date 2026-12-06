@@ -2176,3 +2176,501 @@ test('Codex Round 4 [P1]: true concurrent diverged edits (Device A 60x8 synced v
   vm.runInContext('clearSyncDraftTimers()', appB.ctx);
   vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
 });
+
+test('Codex Round 4 Follow-up [P1 #1]: two-Chromium HTTP reload before Delete & Replace All preserves Device A 60x8, and preserves BOTH 60x8 + 45x6 when Device B reloads with unsynced edits', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) {
+    t.skip('Playwright/Chromium not installed in this environment');
+    return;
+  }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'twobrowser@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'two-browser-strong-password-123';
+
+  // Sign up & verify via HTTP API
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'Two Browser',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+  async function apiDelDoc(docPath) {
+    await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'DELETE',
+      headers: { 'X-Bojin': '1', Cookie: cookie }
+    });
+  }
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext() {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+
+  async function waitForServerSet(todayDate, expW, expR) {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const d = await apiGetDoc(`days/${todayDate}`);
+      const s0 = d?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0];
+      if (s0 && s0.w === expW && s0.r === expR) return d;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    throw new Error(`Timed out waiting for server draft ${expW}x${expR} on ${todayDate}`);
+  }
+
+  // Part 1: Reload Browser B (without unsynced edits) before Delete AND before Replace All -> 60x8 preserved!
+  for (const op of ['delete', 'replace']) {
+    await apiPutDoc('app/profile', seedProfile);
+    const { bctx: ctxB, page: pageB } = await openSignedInContext();
+    const todayDate = await pageB.evaluate(() => todayStr());
+    await apiDelDoc(`days/${todayDate}`);
+    await pageB.reload();
+    await pageB.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    // Browser B types 40 x 5 and waits for syncDraft + persisted baseline in localStorage
+    await pageB.locator('input[data-set="0.0.w"]').fill('40');
+    await pageB.locator('input[data-set="0.0.r"]').fill('5');
+    await waitForServerSet(todayDate, '40', '5');
+    await pageB.waitForFunction(
+      ([uid, dt]) => {
+        const raw = localStorage.getItem(`bj-user:${uid}:bj-draft-baselines`);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed[`${dt}|rt_a`]?.sig);
+      },
+      [me.id, todayDate],
+      { timeout: 5000 }
+    );
+    // Switch Browser B to Me
+    await pageB.locator('button[data-act="tab"][data-v="me"]').click();
+    await pageB.locator('#me-routines-card').waitFor({ state: 'visible' });
+
+    // Browser A enters and syncs 60 x 8
+    const { bctx: ctxA, page: pageA } = await openSignedInContext();
+    await pageA.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await pageA.locator('input[data-set="0.0.w"]').fill('60');
+    await pageA.locator('input[data-set="0.0.r"]').fill('8');
+    await waitForServerSet(todayDate, '60', '8');
+    await ctxA.close();
+
+    // Browser B RELOADS directly onto Me without changing sets, then deletes rt_a / runs Replace All
+    await pageB.reload();
+    await pageB.locator('#me-routines-card').waitFor({ state: 'visible', timeout: 15000 });
+
+    if (op === 'delete') {
+      const delBtn = pageB.locator('button[data-act="me-rt-del"][data-v="rt_a"]');
+      await delBtn.click();
+      await delBtn.click();
+      await pageB.waitForFunction(() => !getCustomRoutines().some(r => r.id === 'rt_a'), null, { timeout: 10000 });
+    } else {
+      await pageB.evaluate(() => {
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+        render();
+      });
+      await pageB.locator('button[data-act="me-import-commit"][data-v="replace"]').click();
+      await pageB.waitForFunction(() => !getCustomRoutines().some(r => r.id === 'rt_a'), null, { timeout: 10000 });
+    }
+
+    // Verify server day doc has 60 x 8 (NOT 40 x 5!) and rt_a snapshot
+    const srvDay = await apiGetDoc(`days/${todayDate}`);
+    assert.ok(srvDay?.sessions?.rt_a?.snapshot, `${op}: server day must contain rt_a snapshot`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', `${op}: server must preserve 60 kg after B reload`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', `${op}: server must preserve 8 reps after B reload`);
+
+    // Verify fresh Chromium context sees 60 x 8 on Today
+    const { bctx: ctxFresh, page: pageFresh } = await openSignedInContext();
+    await pageFresh.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await pageFresh.locator('input[data-set="0.0.w"]').inputValue(), '60', `${op}: fresh browser shows 60 kg`);
+    assert.equal(await pageFresh.locator('input[data-set="0.0.r"]').inputValue(), '8', `${op}: fresh browser shows 8 reps`);
+
+    await ctxB.close();
+    await ctxFresh.close();
+  }
+
+  // Part 2: Browser B syncs 40x5, Browser A syncs 60x8, Browser B edits unsynced 45x6 -> RELOADS -> deletes rt_a -> BOTH 60x8 AND 45x6 preserved!
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: ctxB2, page: pageB2 } = await openSignedInContext();
+  const todayDate2 = await pageB2.evaluate(() => todayStr());
+  await apiDelDoc(`days/${todayDate2}`);
+  await pageB2.reload();
+  await pageB2.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+  await pageB2.locator('input[data-set="0.0.w"]').fill('40');
+  await pageB2.locator('input[data-set="0.0.r"]').fill('5');
+  await waitForServerSet(todayDate2, '40', '5');
+  await pageB2.waitForFunction(
+    ([uid, dt]) => Boolean(JSON.parse(localStorage.getItem(`bj-user:${uid}:bj-draft-baselines`) || '{}')[`${dt}|rt_a`]?.sig),
+    [me.id, todayDate2],
+    { timeout: 5000 }
+  );
+
+  // Browser A syncs 60x8
+  const { bctx: ctxA2, page: pageA2 } = await openSignedInContext();
+  await pageA2.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  await pageA2.locator('input[data-set="0.0.w"]').fill('60');
+  await pageA2.locator('input[data-set="0.0.r"]').fill('8');
+  await waitForServerSet(todayDate2, '60', '8');
+  await ctxA2.close();
+
+  // Browser B edits locally to 45x6 (unsynced!) and immediately reloads BEFORE 2s debounce runs
+  await pageB2.locator('input[data-set="0.0.w"]').fill('45');
+  await pageB2.locator('input[data-set="0.0.r"]').fill('6');
+  await pageB2.reload();
+  await pageB2.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+  // After reload, Browser B still holds its unsynced 45x6 locally while server still has 60x8!
+  assert.equal(await pageB2.locator('input[data-set="0.0.w"]').inputValue(), '45', 'Browser B keeps unsynced 45 kg across reload');
+  assert.equal(await pageB2.locator('input[data-set="0.0.r"]').inputValue(), '6', 'Browser B keeps unsynced 6 reps across reload');
+  const srvMid = await apiGetDoc(`days/${todayDate2}`);
+  assert.equal(srvMid.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '60', 'server still has 60 kg before delete');
+
+  // Browser B goes to Me and deletes rt_a
+  await pageB2.locator('button[data-act="tab"][data-v="me"]').click();
+  await pageB2.locator('#me-routines-card').waitFor({ state: 'visible' });
+  const delBtn2 = pageB2.locator('button[data-act="me-rt-del"][data-v="rt_a"]');
+  await delBtn2.click();
+  await delBtn2.click();
+  await pageB2.waitForFunction(() => !getCustomRoutines().some(r => r.id === 'rt_a'), null, { timeout: 10000 });
+
+  // Verify BOTH 60x8 (rt_a) AND 45x6 (rt_local_...) are persisted on server AND selectable on a fresh browser!
+  const srvBoth = await apiGetDoc(`days/${todayDate2}`);
+  const conflictKey = Object.keys(srvBoth.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(conflictKey, `expected rt_local_... conflict key after reload-with-unsynced-edit delete, got: ${JSON.stringify(Object.keys(srvBoth.sessions || {}))}`);
+  assert.equal(srvBoth.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '60');
+  assert.equal(srvBoth.sessions.rt_a.workoutDraft.exercises[0].sets[0].r, '8');
+  assert.equal(srvBoth.sessions[conflictKey].workoutDraft.exercises[0].sets[0].w, '45');
+  assert.equal(srvBoth.sessions[conflictKey].workoutDraft.exercises[0].sets[0].r, '6');
+
+  const { bctx: ctxFresh2, page: pageFresh2 } = await openSignedInContext();
+  await pageFresh2.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(await pageFresh2.locator('input[data-set="0.0.w"]').inputValue(), '60');
+  assert.equal(await pageFresh2.locator('input[data-set="0.0.r"]').inputValue(), '8');
+  await pageFresh2.locator(`button[data-act="override"][data-v="${conflictKey}"]`).click();
+  await pageFresh2.locator('button[data-act="override-confirm"]').click();
+  await pageFresh2.waitForFunction(() => document.querySelector('input[data-set="0.0.w"]')?.value === '45', null, { timeout: 10000 });
+  assert.equal(await pageFresh2.locator('input[data-set="0.0.r"]').inputValue(), '6');
+
+  await ctxB2.close();
+  await ctxFresh2.close();
+});
+
+test('Codex Round 4 Follow-up [P1 #2]: conflict copy (rt_local_...) preserves Today-only + Add Exercise (Cable Curl 20 kg x 12) across fresh client pill switches and orphaned-exercise fallback', async () => {
+  const sharedProfile = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+  const appB = createFrontendApp({ today: '2026-12-01', profileOverrides: sharedProfile });
+
+  // 1. Device B syncs baseline 40 kg x 5 on Bench Press
+  appB.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+  appB.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+  await vm.runInContext(`(async () => {
+    const d = S.drafts[draftKey("2026-12-01", "rt_a")];
+    const snap = { ...clone(d), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+    await updateDay("2026-12-01", x => { setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+    recordSyncedDraft("2026-12-01", "rt_a", snap);
+    clearSyncDraftTimers();
+  })()`, appB.ctx);
+
+  // 2. Device B adds a Today-only exercise (+ Add Exercise: Cable Curl) and enters 45x6 on Bench + 20x12 on Cable Curl (unsynced!)
+  await appB.clickAct('addex-open');
+  appB.setVal('addex-name', 'Cable Curl');
+  appB.setVal('addex-sets', '3');
+  appB.setVal('addex-lo', '10');
+  appB.setVal('addex-hi', '15');
+  vm.runInContext('S.addEx.scope = "once";', appB.ctx);
+  await appB.clickAct('addex-save');
+  appB.fireInput({ dataset: { set: '0.0.w' }, value: '45' });
+  appB.fireInput({ dataset: { set: '0.0.r' }, value: '6' });
+  appB.fireInput({ dataset: { set: '1.0.w' }, value: '20' });
+  appB.fireInput({ dataset: { set: '1.0.r' }, value: '12' });
+
+  // 3. Device A concurrently syncs 60 kg x 8 on Bench Press to server
+  const srvBefore = JSON.parse(JSON.stringify(appB.docs.get('days/2026-12-01')));
+  srvBefore.sessions.rt_a.workoutDraft.exercises[0].sets[0] = { w: '60', r: '8' };
+  srvBefore.sessions.rt_a.workoutDraft.updatedAt = '2026-12-01T11:00:00.000Z';
+  srvBefore.workoutDraft = JSON.parse(JSON.stringify(srvBefore.sessions.rt_a.workoutDraft));
+  appB.docs.set('days/2026-12-01', srvBefore);
+
+  // 4. Device B deletes rt_a in Me
+  await appB.clickAct('tab', 'me');
+  await appB.clickAct('me-rt-del', 'rt_a');
+  await appB.clickAct('me-rt-del', 'rt_a');
+
+  const srvAfter = appB.docs.get('days/2026-12-01');
+  const conflictKey = Object.keys(srvAfter.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(conflictKey, 'expected rt_local_... conflict session');
+  assert.ok(srvAfter.sessions[conflictKey].extra?.ex?.some(e => e.name === 'Cable Curl'), 'conflict bucket must copy Today-only extra Cable Curl');
+
+  // 5. Fresh client opens Local draft pill, verifies BOTH Bench (45x6) and Cable Curl (20x12), switches away (persisting draft!), and switches back!
+  const fresh = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(appB.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(srvAfter)) }
+  });
+  await fresh.clickAct('override', conflictKey);
+  await fresh.clickAct('override-confirm');
+  const planConflict = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', fresh.ctx));
+  assert.equal(planConflict.ex.length, 2, 'fresh client conflict pill must render BOTH Bench Press and Cable Curl');
+  assert.equal(planConflict.ex[1].name, 'Cable Curl');
+  const draftConflict1 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(draftConflict1.exercises[0].sets[0].w, '45');
+  assert.equal(draftConflict1.exercises[0].sets[0].r, '6');
+  assert.equal(draftConflict1.exercises[1].name, 'Cable Curl');
+  assert.equal(draftConflict1.exercises[1].sets[0].w, '20');
+  assert.equal(draftConflict1.exercises[1].sets[0].r, '12');
+
+  // Switch away to rt_b (triggers switch-time override-confirm draft flush!)
+  await fresh.clickAct('override', 'rt_b');
+  await fresh.clickAct('override-confirm');
+
+  // Verify persisted server day doc STILL has Cable Curl 20x12 after switch-away flush!
+  const persistedAfterSwitch = fresh.docs.get('days/2026-12-01');
+  const persistedCurl = persistedAfterSwitch.sessions[conflictKey].workoutDraft.exercises.find(e => e.name === 'Cable Curl');
+  assert.ok(persistedCurl, 'Cable Curl must remain in persisted server workoutDraft after switching away');
+  assert.equal(persistedCurl.sets[0].w, '20');
+  assert.equal(persistedCurl.sets[0].r, '12');
+
+  // Switch back to conflictKey and verify 20x12 is 100% intact
+  await fresh.clickAct('override', conflictKey);
+  const draftConflict2 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(draftConflict2.exercises[1].name, 'Cable Curl');
+  assert.equal(draftConflict2.exercises[1].sets[0].w, '20');
+  assert.equal(draftConflict2.exercises[1].sets[0].r, '12');
+
+  // 6. Belt-and-suspenders guard: even if another device removed an exercise from server extra/template before Delete,
+  // ensureDraftExercisesResolvableInBucket appends a descriptor so no logged set is ever orphaned!
+  const appOrphan = createFrontendApp({ today: '2026-12-01', profileOverrides: sharedProfile });
+  appOrphan.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+  appOrphan.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+  await vm.runInContext(`(async () => {
+    const dk = draftKey("2026-12-01", "rt_a");
+    const snap = { ...clone(S.drafts[dk]), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+    await updateDay("2026-12-01", x => { setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+    recordSyncedDraft("2026-12-01", "rt_a", snap);
+    // Inject an unsynced exercise in local draft that does NOT exist in snapshot or extra on server
+    S.drafts[dk].exercises.push({ exId: "ex_orphan", name: "绳索面拉", orig: "绳索面拉", sets: [{ w: "25", r: "15" }] });
+    persistDrafts();
+    clearSyncDraftTimers();
+  })()`, appOrphan.ctx);
+  const srvOrphanBefore = JSON.parse(JSON.stringify(appOrphan.docs.get('days/2026-12-01')));
+  srvOrphanBefore.sessions.rt_a.workoutDraft.exercises[0].sets[0] = { w: '65', r: '8' };
+  srvOrphanBefore.sessions.rt_a.workoutDraft.updatedAt = '2026-12-01T11:30:00.000Z';
+  appOrphan.docs.set('days/2026-12-01', srvOrphanBefore);
+  await appOrphan.clickAct('tab', 'me');
+  await appOrphan.clickAct('me-rt-del', 'rt_a');
+  await appOrphan.clickAct('me-rt-del', 'rt_a');
+  const srvOrphanAfter = appOrphan.docs.get('days/2026-12-01');
+  const orphanConflictKey = Object.keys(srvOrphanAfter.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(orphanConflictKey, 'expected conflict key for orphaned exercise test');
+  assert.ok(srvOrphanAfter.sessions[orphanConflictKey].extra?.ex?.some(e => e.exId === 'ex_orphan' && e.name === '绳索面拉'), 'guard must append missing drafted exercise to extra');
+
+  vm.runInContext('clearSyncDraftTimers()', appB.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+  vm.runInContext('clearSyncDraftTimers()', appOrphan.ctx);
+});
+
+test('Codex Round 4 Follow-up [P2 #3]: clearing the last set before debounce flushes clear on Delete/Replace All without ghost snapshot pill, while retaining newer server edits on conflict', async () => {
+  const seedProfile = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+
+  // Part A: No server divergence — both Delete and Replace All must flush the clear and leave ZERO ghost snapshot pill
+  for (const op of ['delete', 'replace']) {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides: seedProfile });
+    // Sync 40 kg x 5 on rt_a (with override explicitly pinned to rt_a)
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+    await vm.runInContext(`(async () => {
+      const dk = draftKey("2026-12-01", "rt_a");
+      const snap = { ...clone(S.drafts[dk]), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+      await updateDay("2026-12-01", x => { x.override = "rt_a"; setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+      recordSyncedDraft("2026-12-01", "rt_a", snap);
+      clearSyncDraftTimers();
+    })()`, app.ctx);
+
+    // Clear BOTH kg and reps inputs on Today WITHOUT waiting for debounce
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+
+    // Immediately go to Me and delete rt_a / Replace All before debounce runs
+    await app.clickAct('tab', 'me');
+    if (op === 'delete') {
+      await app.clickAct('me-rt-del', 'rt_a');
+      await app.clickAct('me-rt-del', 'rt_a');
+    } else {
+      vm.runInContext(`
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+      `, app.ctx);
+      await app.clickAct('me-import-commit', 'replace');
+    }
+
+    // Assert server day doc cleared 40x5, did NOT attach ghost snapshot, and unpinned override
+    const srvDay = app.docs.get('days/2026-12-01');
+    assert.equal(srvDay?.sessions?.rt_a?.workoutDraft, undefined, `${op}: rt_a session workoutDraft must be deleted`);
+    assert.equal(srvDay?.workoutDraft, undefined, `${op}: legacy workoutDraft must be deleted`);
+    assert.equal(srvDay?.sessions?.rt_a?.snapshot, undefined, `${op}: no ghost snapshot when draft was cleared and no day customizations exist`);
+    assert.notEqual(srvDay?.override, 'rt_a', `${op}: override must be unpinned from cleared rt_a`);
+
+    // Assert local S.drafts deleted and S.lastSyncedDrafts recorded known-empty { sig: "" }
+    assert.equal(vm.runInContext('S.drafts["2026-12-01|rt_a"]', app.ctx), undefined, `${op}: local draft deleted after clear`);
+    assert.equal(vm.runInContext('S.lastSyncedDrafts["2026-12-01|rt_a"]?.sig', app.ctx), '', `${op}: baseline recorded as known empty`);
+
+    // Fresh client hydrated from server must show ZERO ghost rt_a pill!
+    const fresh = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+      days: srvDay ? { '2026-12-01': JSON.parse(JSON.stringify(srvDay)) } : {}
+    });
+    assert.doesNotMatch(fresh.appEl.innerHTML, /data-v="rt_a"/, `${op}: fresh client must NOT show ghost rt_a snapshot pill`);
+
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+    vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+  }
+
+  // Part B: Genuine conflict — Device B clears 40x5 locally while Device A concurrently synced 60x8 on server -> 60x8 MUST be retained!
+  const appConflict = createFrontendApp({ today: '2026-12-01', profileOverrides: seedProfile });
+  appConflict.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+  appConflict.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+  await vm.runInContext(`(async () => {
+    const dk = draftKey("2026-12-01", "rt_a");
+    const snap = { ...clone(S.drafts[dk]), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+    await updateDay("2026-12-01", x => { setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+    recordSyncedDraft("2026-12-01", "rt_a", snap);
+    clearSyncDraftTimers();
+  })()`, appConflict.ctx);
+
+  // Device A concurrently syncs 60x8 on server
+  const srvCon = JSON.parse(JSON.stringify(appConflict.docs.get('days/2026-12-01')));
+  srvCon.sessions.rt_a.workoutDraft.exercises[0].sets[0] = { w: '60', r: '8' };
+  srvCon.sessions.rt_a.workoutDraft.updatedAt = '2026-12-01T11:30:00.000Z';
+  srvCon.workoutDraft = JSON.parse(JSON.stringify(srvCon.sessions.rt_a.workoutDraft));
+  appConflict.docs.set('days/2026-12-01', srvCon);
+
+  // Device B clears inputs locally and immediately deletes rt_a
+  appConflict.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+  appConflict.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+  await appConflict.clickAct('tab', 'me');
+  await appConflict.clickAct('me-rt-del', 'rt_a');
+  await appConflict.clickAct('me-rt-del', 'rt_a');
+
+  const srvConAfter = appConflict.docs.get('days/2026-12-01');
+  assert.ok(srvConAfter?.sessions?.rt_a?.snapshot, 'conflict clear must retain rt_a snapshot for Device A 60x8');
+  assert.equal(srvConAfter.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'conflict clear must retain Device A 60 kg');
+  assert.equal(srvConAfter.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'conflict clear must retain Device A 8 reps');
+
+  await appConflict.clickAct('tab', 'today');
+  const adoptedB = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', appConflict.ctx));
+  assert.equal(adoptedB.exercises[0].sets[0].w, '60', 'Device B adopts Device A 60 kg after conflict clear');
+  assert.equal(adoptedB.exercises[0].sets[0].r, '8', 'Device B adopts Device A 8 reps after conflict clear');
+
+  vm.runInContext('clearSyncDraftTimers()', appConflict.ctx);
+});
