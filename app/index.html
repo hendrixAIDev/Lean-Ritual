@@ -3372,8 +3372,8 @@ function setSessionExEdit(day, key, orig, val){
 function getSessionDraft(day, key){
   if (!day || !key) return null;
   const b = sessionBucket(day, key);
-  if (b?.workoutDraft && String(b.workoutDraft.key || key) === key) return b.workoutDraft;
-  if (day.workoutDraft && String(day.workoutDraft.key || "") === key) return day.workoutDraft;
+  if (b?.workoutDraft && normOverrideKey(b.workoutDraft.key || key) === key) return b.workoutDraft;
+  if (day.workoutDraft && normOverrideKey(day.workoutDraft.key) === key) return day.workoutDraft;
   return null;
 }
 function setSessionDraft(day, key, snap, { mirrorLegacy = true } = {}){
@@ -3381,6 +3381,7 @@ function setSessionDraft(day, key, snap, { mirrorLegacy = true } = {}){
   const b = ensureSessionBucket(day, key);
   b.workoutDraft = clone(snap);
   if (mirrorLegacy) day.workoutDraft = clone(snap);
+  else if (day.workoutDraft && normOverrideKey(day.workoutDraft.key) === key) delete day.workoutDraft;
 }
 function sessionRemovedSet(day, key){
   const b = sessionBucket(day, key);
@@ -9283,19 +9284,66 @@ function recordSyncedDraft(date, key, draft, { persist = true } = {}){
   S.lastSyncedDrafts[dk] = makeDraftBaseline(draft);
   if (persist) persistDraftBaselines();
 }
+function normalizeLegacyDateOnlyDrafts({ daysMap = null, profile = null } = {}){
+  if (!S.drafts || typeof S.drafts !== "object") return false;
+  if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
+  const effDays = daysMap || S.days || {};
+  const effProfile = profile || S.profile;
+  let draftsChanged = false;
+  let baselinesChanged = false;
+
+  for (const date of Object.keys(S.drafts)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const legacyDraft = S.drafts[date];
+    if (!legacyDraft || typeof legacyDraft !== "object") continue;
+    const day = effDays[date] || {};
+    let sessionKey = normOverrideKey(legacyDraft.key);
+    if (!sessionKey && effProfile) {
+      sessionKey = activeKeyForRemovalDate(date, day, effProfile) || normOverrideKey(planFor(date)?.key);
+    }
+    if (!sessionKey || sessionKey === "rest") continue;
+    const dk = draftKey(date, sessionKey);
+    const existing = hasOwn(S.drafts, dk) ? S.drafts[dk] : undefined;
+    if (!hasDraftData(existing)) {
+      if (legacyDraft.key !== sessionKey) legacyDraft.key = sessionKey;
+      S.drafts[dk] = legacyDraft;
+      delete S.drafts[date];
+      draftsChanged = true;
+      if (hasOwn(S.lastSyncedDrafts, date)) {
+        if (!hasOwn(S.lastSyncedDrafts, dk)) S.lastSyncedDrafts[dk] = S.lastSyncedDrafts[date];
+        delete S.lastSyncedDrafts[date];
+        baselinesChanged = true;
+      }
+    } else if (draftContentSignature(existing) === draftContentSignature(legacyDraft)) {
+      delete S.drafts[date];
+      draftsChanged = true;
+      if (hasOwn(S.lastSyncedDrafts, date)) {
+        delete S.lastSyncedDrafts[date];
+        baselinesChanged = true;
+      }
+    }
+  }
+
+  if (draftsChanged) lsSet("bj-drafts", S.drafts);
+  if (baselinesChanged) persistDraftBaselines();
+  return draftsChanged;
+}
 function reconcileDraftsWithDays(daysMap){
   if (!daysMap || typeof daysMap !== "object") return;
   if (!S.drafts || typeof S.drafts !== "object") S.drafts = {};
   if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
+  normalizeLegacyDateOnlyDrafts({ daysMap, profile: S.profile });
   let draftsChanged = false;
   let baselinesChanged = false;
 
   const serverDrafts = new Map();
   for (const [date, day] of Object.entries(daysMap)) {
     if (!day || day.workout?.done) continue;
-    if (day.workoutDraft && hasDraftData(day.workoutDraft) && day.workoutDraft.key) {
-      const wk = normOverrideKey(day.workoutDraft.key);
-      if (wk) serverDrafts.set(draftKey(date, wk), day.workoutDraft);
+    if (day.workoutDraft && hasDraftData(day.workoutDraft)) {
+      const wk = normOverrideKey(day.workoutDraft.key)
+        || normOverrideKey(day.override || day.lockedKey)
+        || (S.profile ? activeKeyForRemovalDate(date, day, S.profile) : null);
+      if (wk && wk !== "rest") serverDrafts.set(draftKey(date, wk), day.workoutDraft);
     }
     if (day.sessions && typeof day.sessions === "object") {
       for (const [sk, b] of Object.entries(day.sessions)) {
@@ -9540,6 +9588,7 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
   const effectiveProfile = serverProfile
     ? { ...serverProfile, customRoutines: [...routineById.values()] }
     : S.profile;
+  normalizeLegacyDateOnlyDrafts({ daysMap, profile: effectiveProfile });
   const dates = new Set([...Object.keys(S.days || {}), ...Object.keys(daysMap)]);
   if (S.date) dates.add(S.date);
   dates.add(todayStr());
@@ -9593,6 +9642,7 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
   return dayUpdates;
 }
 async function persistSnapshotsForRemovedRoutines(dayUpdates){
+  normalizeLegacyDateOnlyDrafts({ daysMap: S.days, profile: S.profile });
   if (!Array.isArray(dayUpdates) || !dayUpdates.length) return new Set();
   const nowIso = new Date().toISOString();
   const allSnapshottedIds = new Set();
@@ -9615,7 +9665,7 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
         const hasDayCustomLive = hasSessionCustomizations(bPrev);
 
         const promoteLegacyDraft = b => {
-          if (!b.workoutDraft && d.workoutDraft && String(d.workoutDraft.key || "") === item.rtId && hasDraftData(d.workoutDraft)) {
+          if (!b.workoutDraft && d.workoutDraft && normOverrideKey(d.workoutDraft.key) === item.rtId && hasDraftData(d.workoutDraft)) {
             b.workoutDraft = clone(d.workoutDraft);
           }
         };
