@@ -18,6 +18,7 @@ const {
   validateRoutineInputText,
   buildRoutineImportPrompt,
   sanitizeImportedRoutines,
+  parseRoutineImportResponse,
   importRoutinesWithAI
 } = require('../lib/routine-import');
 
@@ -221,7 +222,11 @@ function createFrontendApp({ lang = 'zh', today = '2026-12-01', profileOverrides
     return node;
   }
 
-  return { ctx, store, appEl, toastEl, clickAct, setVal, inputValues, listeners };
+  function fireInput(target) {
+    for (const fn of listeners.input || []) fn({ target });
+  }
+
+  return { ctx, store, docs, appEl, toastEl, clickAct, setVal, fireInput, inputValues, listeners };
 }
 
 /* ============ 1. Backend AI Routine Import Unit & Security Tests ============ */
@@ -919,4 +924,370 @@ test('headless Chromium (390×844): flexible schedule, custom routines, + Add ex
       await assertCleanView(`me-routines-${lang}-${scheme}`);
     }
   }
+});
+
+test('Codex Round 1 [P1 #1]: ed-remove-once and ed-remove-always on Exercise 1 preserve Exercise 2 typed draft (55 kg x 10) on BOTH custom routines and program templates', async () => {
+  // Part A: Custom routine — both ed-remove-once and ed-remove-always
+  for (const mode of ['once', 'always']) {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        scheduleMode: 'flexible',
+        planSource: 'custom',
+        customRoutines: [
+          {
+            id: 'rt_chest',
+            name: '胸+三头',
+            exercises: [
+              { exId: 'ex_1', name: '平板杠铃卧推', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 },
+              { exId: 'ex_2', name: '绳索下压', sets: 3, lo: 10, hi: 15, timed: false, restSec: 90, bw: false, inc: 1 }
+            ]
+          }
+        ]
+      }
+    });
+    // Type 55 kg x 10 on Exercise 2 (index 1)
+    app.fireInput({ dataset: { set: '1.0.w' }, value: '55' });
+    app.fireInput({ dataset: { set: '1.0.r' }, value: '10' });
+    await app.clickAct('ed-open', '0');
+    await app.clickAct('ed-remove-ask');
+    await app.clickAct(mode === 'always' ? 'ed-remove-always' : 'ed-remove-once');
+
+    const plan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+    assert.equal(plan.ex.length, 1, `custom ${mode}: should have 1 exercise left`);
+    assert.equal(plan.ex[0].name, '绳索下压');
+    const draft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+    assert.equal(draft.exercises.length, 1);
+    assert.equal(draft.exercises[0].name, '绳索下压');
+    assert.equal(draft.exercises[0].sets[0].w, '55', `custom ${mode}: Exercise 2 weight 55 must be preserved`);
+    assert.equal(draft.exercises[0].sets[0].r, '10', `custom ${mode}: Exercise 2 reps 10 must be preserved`);
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+
+  // Part B: Program template — both ed-remove-once and ed-remove-always
+  for (const mode of ['once', 'always']) {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        scheduleMode: 'flexible',
+        planSource: 'program'
+      }
+    });
+    const beforePlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+    const ex2Name = beforePlan.ex[1].name;
+    app.fireInput({ dataset: { set: '1.0.w' }, value: '55' });
+    app.fireInput({ dataset: { set: '1.0.r' }, value: '10' });
+    await app.clickAct('ed-open', '0');
+    await app.clickAct('ed-remove-ask');
+    await app.clickAct(mode === 'always' ? 'ed-remove-always' : 'ed-remove-once');
+
+    const afterPlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+    assert.equal(afterPlan.ex[0].name, ex2Name, `program ${mode}: Exercise 2 moves to slot 0`);
+    const draft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+    assert.equal(draft.exercises[0].name, ex2Name);
+    assert.equal(draft.exercises[0].sets[0].w, '55', `program ${mode}: Exercise 2 weight 55 must be preserved`);
+    assert.equal(draft.exercises[0].sets[0].r, '10', `program ${mode}: Exercise 2 reps 10 must be preserved`);
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+});
+
+test('Codex Round 1 [P1 #2]: equal-length template replacement never copies sets onto unrelated exercise, while explicit ed-save rename keeps typed sets', async () => {
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        {
+          id: 'rt_upper',
+          name: '上肢',
+          exercises: [
+            { exId: 'ex_bench', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 },
+            { exId: 'ex_row', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }
+          ]
+        }
+      ]
+    }
+  });
+  // Log 99 kg x 9 reps on Bench (index 0) and 40 kg x 12 on Row (index 1)
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '99' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+  app.fireInput({ dataset: { set: '1.0.w' }, value: '40' });
+  app.fireInput({ dataset: { set: '1.0.r' }, value: '12' });
+
+  // Case A: Second device replaces [Bench, Row] -> [Row, Squat] (equal length = 2, Bench removed, Squat added!)
+  vm.runInContext(`
+    S.profile.customRoutines[0].exercises = [
+      { exId: 'ex_row', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 },
+      { exId: 'ex_squat', name: '深蹲', sets: 3, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }
+    ];
+    render();
+  `, app.ctx);
+  const dA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(dA.exercises[0].name, '杠铃划船');
+  assert.equal(dA.exercises[0].sets[0].w, '40');
+  assert.equal(dA.exercises[0].sets[0].r, '12');
+  assert.equal(dA.exercises[1].name, '深蹲');
+  assert.equal(dA.exercises[1].sets[0].w, '', 'Squat must NEVER inherit Bench 99 kg');
+  assert.equal(dA.exercises[1].sets[0].r, '', 'Squat must NEVER inherit Bench 9 reps');
+
+  // Case B: [Bench, Row] -> [Bench, Squat] (Bench stays with 99x9, Squat must be blank)
+  const appB = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        {
+          id: 'rt_upper',
+          name: '上肢',
+          exercises: [
+            { exId: 'ex_bench', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 },
+            { exId: 'ex_row', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }
+          ]
+        }
+      ]
+    }
+  });
+  appB.fireInput({ dataset: { set: '0.0.w' }, value: '99' });
+  appB.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+  appB.fireInput({ dataset: { set: '1.0.w' }, value: '50' });
+  appB.fireInput({ dataset: { set: '1.0.r' }, value: '10' });
+  vm.runInContext(`
+    S.profile.customRoutines[0].exercises = [
+      { exId: 'ex_bench', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 },
+      { exId: 'ex_squat', name: '深蹲', sets: 3, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }
+    ];
+    render();
+  `, appB.ctx);
+  const dB = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', appB.ctx));
+  assert.equal(dB.exercises[0].name, '平板杠铃卧推');
+  assert.equal(dB.exercises[0].sets[0].w, '99');
+  assert.equal(dB.exercises[0].sets[0].r, '9');
+  assert.equal(dB.exercises[1].name, '深蹲');
+  assert.equal(dB.exercises[1].sets[0].w, '', 'Squat must NOT inherit Row 50 kg');
+  assert.equal(dB.exercises[1].sets[0].r, '', 'Squat must NOT inherit Row 10 reps');
+
+  // Case C: Intentional in-place swap via ed-save (always) preserves typed sets on that slot
+  await appB.clickAct('ed-open', '0');
+  appB.setVal('ed-name', '上斜哑铃卧推');
+  await appB.clickAct('ed-scope', 'always');
+  await appB.clickAct('ed-save');
+  const dC = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', appB.ctx));
+  assert.equal(dC.exercises[0].name, '上斜哑铃卧推');
+  assert.equal(dC.exercises[0].sets[0].w, '99', 'intentional ed-save swap keeps typed weight');
+  assert.equal(dC.exercises[0].sets[0].r, '9', 'intentional ed-save swap keeps typed reps');
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', appB.ctx);
+});
+
+test('Codex Round 1 [P1 #3]: day-only customizations (removedEx/extra/exEdits) and cloud workoutDraft are scoped per sessionKey across Routine A <-> B and fresh server reload', async () => {
+  const sharedProfile = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: 'Routine A',
+        exercises: [
+          { exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 },
+          { exId: 'ex_a2', name: '侧平举', sets: 3, lo: 12, hi: 15, timed: false, restSec: 60, bw: false, inc: 1 }
+        ]
+      },
+      {
+        id: 'rt_b',
+        name: 'Routine B',
+        exercises: [
+          { exId: 'ex_b1', name: '平板杠铃卧推', sets: 3, lo: 8, hi: 12, timed: false, restSec: 120, bw: false, inc: 2.5 },
+          { exId: 'ex_b2', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }
+        ]
+      }
+    ]
+  };
+  const app1 = createFrontendApp({ today: '2026-12-01', profileOverrides: sharedProfile });
+
+  // On Routine A: skip Bench ("today only"), edit 侧平举 ("today only"), add extra 绳索下压 ("today only"), type 12 kg x 15
+  await app1.clickAct('ed-open', '0');
+  await app1.clickAct('ed-remove-ask');
+  await app1.clickAct('ed-remove-once');
+
+  await app1.clickAct('ed-open', '0'); // 侧平举 is now slot 0
+  app1.setVal('ed-name', '哑铃侧平举');
+  app1.setVal('ed-sets', '4');
+  await app1.clickAct('ed-scope', 'once');
+  await app1.clickAct('ed-save');
+
+  await app1.clickAct('addex-open');
+  app1.setVal('addex-name', '绳索下压');
+  app1.setVal('addex-sets', '3');
+  app1.setVal('addex-lo', '10');
+  app1.setVal('addex-hi', '15');
+  await app1.clickAct('addex-scope', 'once');
+  await app1.clickAct('addex-save');
+
+  app1.fireInput({ dataset: { set: '0.0.w' }, value: '12' });
+  app1.fireInput({ dataset: { set: '0.0.r' }, value: '15' });
+
+  // Switch Today to Routine B (triggers draft-safety confirmation, flushes A's draft to day.sessions.rt_a.workoutDraft)
+  await app1.clickAct('override', 'rt_b');
+  await app1.clickAct('override-confirm');
+
+  const planB = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app1.ctx));
+  assert.equal(planB.key, 'rt_b');
+  assert.deepEqual(planB.ex.map(e => e.name), ['平板杠铃卧推', '杠铃划船'], 'Routine A skip/edit/extra MUST NOT leak into Routine B');
+
+  // Type distinct sets in Routine B (80 kg x 6 on Bench) and sync to cloud
+  app1.fireInput({ dataset: { set: '0.0.w' }, value: '80' });
+  app1.fireInput({ dataset: { set: '0.0.r' }, value: '6' });
+  // Switch back to Routine A (confirm flushes B's draft to day.sessions.rt_b.workoutDraft)
+  await app1.clickAct('override', 'rt_a');
+  await app1.clickAct('override-confirm');
+
+  const planABack = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app1.ctx));
+  assert.deepEqual(planABack.ex.map(e => e.name), ['哑铃侧平举', '绳索下压'], 'Routine A customizations preserved locally');
+  const draftABack = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app1.ctx));
+  assert.equal(draftABack.exercises[0].sets[0].w, '12');
+  assert.equal(draftABack.exercises[0].sets[0].r, '15');
+
+  // Hydrate a FRESH client strictly from the persisted server day doc (empty localStorage!)
+  const persistedDay = app1.docs.get('days/2026-12-01');
+  assert.ok(persistedDay.sessions?.rt_a?.workoutDraft, 'server day must store Routine A cloud draft');
+  assert.ok(persistedDay.sessions?.rt_b?.workoutDraft, 'server day must store Routine B cloud draft');
+
+  const freshClient = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: sharedProfile,
+    days: { '2026-12-01': JSON.parse(JSON.stringify(persistedDay)) }
+  });
+  const freshPlanA = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', freshClient.ctx));
+  assert.equal(freshPlanA.key, 'rt_a');
+  assert.deepEqual(freshPlanA.ex.map(e => e.name), ['哑铃侧平举', '绳索下压']);
+  const freshDraftA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', freshClient.ctx));
+  assert.equal(freshDraftA.exercises[0].sets[0].w, '12', 'fresh client preserves Routine A sets from server');
+  assert.equal(freshDraftA.exercises[0].sets[0].r, '15');
+
+  await freshClient.clickAct('override', 'rt_b');
+  await freshClient.clickAct('override-confirm');
+  const freshDraftB = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', freshClient.ctx));
+  assert.equal(freshDraftB.exercises[0].name, '平板杠铃卧推');
+  assert.equal(freshDraftB.exercises[0].sets[0].w, '80', 'fresh client preserves Routine B sets from server');
+  assert.equal(freshDraftB.exercises[0].sets[0].r, '6');
+
+  vm.runInContext('clearSyncDraftTimers()', app1.ctx);
+  vm.runInContext('clearSyncDraftTimers()', freshClient.ctx);
+});
+
+test('Codex Round 1 [P2 #4]: deleting or replacing an active customRoutine in Me preserves in-progress Today workout (60 kg x 8) as a self-contained custom snapshot', async () => {
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        {
+          id: 'rt_1',
+          name: '胸背日',
+          exercises: [
+            { exId: 'ex_1', name: '平板杠铃卧推', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 },
+            { exId: 'ex_2', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }
+          ]
+        },
+        {
+          id: 'rt_2',
+          name: '腿肩日',
+          exercises: [
+            { exId: 'ex_3', name: '深蹲', sets: 3, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }
+          ]
+        }
+      ]
+    }
+  });
+  // Enter 60 kg x 8 in rt_1 on Today
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+
+  // Go to Me and delete rt_1 (double tap)
+  await app.clickAct('tab', 'me');
+  await app.clickAct('me-rt-del', 'rt_1');
+  await app.clickAct('me-rt-del', 'rt_1');
+
+  // Return to Today -> in-progress workout & 60 kg x 8 must remain visible, editable, switchable & savable!
+  await app.clickAct('tab', 'today');
+  const planAfterDel = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+  assert.equal(planAfterDel.key, 'custom');
+  assert.equal(planAfterDel.title, '胸背日');
+  assert.deepEqual(planAfterDel.ex.map(e => e.name), ['平板杠铃卧推', '杠铃划船']);
+  const draftAfterDel = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(draftAfterDel.exercises[0].sets[0].w, '60');
+  assert.equal(draftAfterDel.exercises[0].sets[0].r, '8');
+
+  // Verify persisted snapshot survives a fresh client reload from server
+  const freshAfterDel = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(app.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(app.docs.get('days/2026-12-01'))) }
+  });
+  const freshPlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', freshAfterDel.ctx));
+  assert.equal(freshPlan.key, 'custom');
+  assert.equal(freshPlan.title, '胸背日');
+  const freshDraft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', freshAfterDel.ctx));
+  assert.equal(freshDraft.exercises[0].sets[0].w, '60');
+  assert.equal(freshDraft.exercises[0].sets[0].r, '8');
+
+  // And saving the preserved snapshot works cleanly without error
+  await freshAfterDel.clickAct('save-workout');
+  const savedDay = freshAfterDel.docs.get('days/2026-12-01');
+  assert.equal(savedDay.workout?.done, true);
+  assert.equal(savedDay.workout.exercises[0].sets[0].w, '60');
+  assert.equal(savedDay.workout.exercises[0].sets[0].r, '8');
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  vm.runInContext('clearSyncDraftTimers()', freshAfterDel.ctx);
+});
+
+test('Codex Round 1 [P2 #5]: strict primitive validation rejects non-string names, array/object/boolean numbers, and non-boolean flags on both server and client sanitizers', () => {
+  const hostilePayload = {
+    routines: [
+      // Routine with non-string object name -> rejected completely
+      { name: {}, exercises: [{ name: 'Bench Press', sets: 3, lo: 8, hi: 12 }] },
+      // Routine with numeric name -> rejected completely
+      { name: 42, exercises: [{ name: 'Bench Press', sets: 3, lo: 8, hi: 12 }] },
+      // Routine with valid name containing mixed hostile + valid exercises -> hostile ones rejected, valid kept
+      {
+        name: 'Upper',
+        exercises: [
+          { name: {}, sets: 3, lo: 8, hi: 12 },
+          { name: 42, sets: 3, lo: 8, hi: 12 },
+          { name: 'Array Sets', sets: [4], lo: 8, hi: 12 },
+          { name: 'Bool Lo', sets: 3, lo: true, hi: 12 },
+          { name: 'String Timed', sets: 3, lo: 30, hi: 60, timed: 'yes' },
+          { name: 'Num Bw', sets: 3, lo: 8, hi: 12, bw: 1 },
+          { name: 'Obj Rest', sets: 3, lo: 8, hi: 12, restSec: {} },
+          { name: 'Valid Bench', sets: 4, lo: 6, hi: 8, timed: false, bw: false, restSec: 150 }
+        ]
+      }
+    ]
+  };
+
+  // Server-side sanitizer (lib/routine-import.js)
+  const serverOut = sanitizeImportedRoutines(hostilePayload, 'en');
+  assert.equal(serverOut.length, 1);
+  assert.equal(serverOut[0].name, 'Upper');
+  assert.equal(serverOut[0].exercises.length, 1);
+  assert.equal(serverOut[0].exercises[0].name, 'Valid Bench');
+  assert.ok(serverOut[0].exercises[0].exId, 'server sanitizer assigns stable exId');
+
+  // If ONLY hostile items exist, parseRoutineImportResponse rejects cleanly with routine_not_recognized
+  assert.throws(
+    () => parseRoutineImportResponse({ text: JSON.stringify({ routines: [{ name: {}, exercises: [{ name: 42, sets: [4] }] }] }) }, 'en'),
+    err => err.status === 422 && err.code === 'routine_not_recognized'
+  );
+
+  // Client-side sanitizer (app/index.html)
+  const app = createFrontendApp();
+  const clientOut = JSON.parse(vm.runInContext(`JSON.stringify(sanitizeCustomRoutines(${JSON.stringify(hostilePayload.routines)}, { generateId: true }))`, app.ctx));
+  assert.equal(clientOut.length, 1);
+  assert.equal(clientOut[0].name, 'Upper');
+  assert.equal(clientOut[0].exercises.length, 1);
+  assert.equal(clientOut[0].exercises[0].name, 'Valid Bench');
+  assert.ok(clientOut[0].exercises[0].exId, 'client sanitizer assigns stable exId');
 });
