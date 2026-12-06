@@ -8522,96 +8522,14 @@ document.addEventListener("click", async ev => {
         break;
       }
       S.ed = null; S.addEx = null; S.switchConfirm = null;
-      const prevKey = plan.key;
-      const prevDk = prevKey ? draftKey(date, prevKey) : null;
-      const capturedPrevSig = prevDk ? draftContentSignature(S.drafts[prevDk]) : "";
-      try {
-        await updateDay(date, d => { d.override = nextVal; delete d.lockedKey; });
-        if (prevDk && prevKey !== targetKey && !S.days[date]?.workout?.done) {
-          const latestPrevSig = draftContentSignature(S.drafts[prevDk]);
-          if (latestPrevSig !== capturedPrevSig && !syncDraft.timers?.[prevDk]) {
-            syncDraft(date, prevKey);
-          }
-        }
-      } catch {}
+      try { await commitSwitchWithOutgoingDraft(date, plan.key, nextVal); } catch {}
       break;
     }
     case "override-confirm": {
       const sc = S.switchConfirm;
       if (!sc) break;
       S.ed = null; S.addEx = null; S.switchConfirm = null;
-      const fromDk = sc.fromKey ? draftKey(sc.date, sc.fromKey) : null;
-      // Unconditionally cancel any pending autosave timer on the session we are leaving BEFORE starting the async write!
-      if (fromDk) clearSyncDraftTimers(fromDk);
-      const fromDraft = fromDk ? S.drafts[fromDk] : null;
-      const flushFrom = !!(sc.fromKey && fromDraft && hasDraftData(fromDraft));
-      const flushedCopy = flushFrom ? clone(fromDraft) : null;
-      const baseline = fromDk && hasOwn(S.lastSyncedDrafts || {}, fromDk) ? normalizeDraftBaseline(S.lastSyncedDrafts[fromDk]) : null;
-      const localSig = draftContentSignature(flushedCopy);
-      const baseSig = baseline ? baselineSigOf(baseline) : "";
-      const nowIso = new Date().toISOString();
-      let switchOutcome = { kind: "none" };
-      try {
-        await updateDay(sc.date, d => {
-          switchOutcome = { kind: "none" };
-          if (flushFrom && !d.workout?.done) {
-            const storedDraft = getSessionDraft(d, sc.fromKey, sc.date, S.profile);
-            const storedSig = draftContentSignature(storedDraft);
-            const hasStored = hasDraftData(storedDraft);
-            const isRecoveryFrom = !!(fromDk && hasOwn(S.localRecoverySessions || {}, fromDk));
-            const hasPendingLocalChanges = isRecoveryFrom || !baseline || baseline.unknown || localSig !== baseSig;
-            const serverChangedSinceBaseline = !isRecoveryFrom && hasStored && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
-            if (!hasPendingLocalChanges) {
-              switchOutcome = { kind: "keepServer", storedDraft: hasStored ? clone(storedDraft) : null };
-            } else if (!serverChangedSinceBaseline || localSig === storedSig) {
-              setSessionDraft(d, sc.fromKey, { ...clone(flushedCopy), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false, date: sc.date, profile: S.profile });
-              switchOutcome = { kind: "flushed" };
-            } else {
-              // Diverged local edits on the session we are leaving: keep server's storedDraft intact AND archive local edits under a unique rt_local_... pill!
-              const { conflictKey, localConflictDraft } = archiveDivergedDraftConflict(d, sc.date, sc.fromKey, flushedCopy, nowIso, { profile: S.profile });
-              switchOutcome = { kind: "conflictArchived", storedDraft: clone(storedDraft), conflictKey, localConflictDraft };
-            }
-          }
-          d.override = sc.toKey || null;
-          delete d.lockedKey;
-        });
-        if (!S.days[sc.date]?.workout?.done && fromDk) {
-          const latestOutDraft = S.drafts[fromDk];
-          const latestOutSig = draftContentSignature(latestOutDraft);
-          const editedInFlight = latestOutSig !== localSig;
-          if (switchOutcome.kind === "flushed") {
-            recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
-            if (editedInFlight) {
-              if (!syncDraft.timers?.[fromDk]) syncDraft(sc.date, sc.fromKey);
-            } else {
-              clearSyncDraftTimers(fromDk);
-            }
-          } else if (switchOutcome.kind === "keepServer") {
-            if (editedInFlight) {
-              if (!syncDraft.timers?.[fromDk]) syncDraft(sc.date, sc.fromKey);
-            } else {
-              clearSyncDraftTimers(fromDk);
-              if (switchOutcome.storedDraft) {
-                S.drafts[fromDk] = clone(switchOutcome.storedDraft);
-                recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
-                persistDrafts();
-              }
-            }
-          } else if (switchOutcome.kind === "conflictArchived") {
-            // Cancel any in-flight timer queued on fromDk; route post-capture edits onto the forked conflictKey!
-            clearSyncDraftTimers(fromDk);
-            S.drafts[fromDk] = clone(switchOutcome.storedDraft);
-            recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
-            const cdk = draftKey(sc.date, switchOutcome.conflictKey);
-            S.drafts[cdk] = editedInFlight
-              ? { ...clone(latestOutDraft), key: switchOutcome.conflictKey }
-              : clone(switchOutcome.localConflictDraft);
-            recordSyncedDraft(sc.date, switchOutcome.conflictKey, switchOutcome.localConflictDraft);
-            persistDrafts();
-            if (editedInFlight) syncDraft(sc.date, switchOutcome.conflictKey);
-          }
-        }
-      } catch {}
+      try { await commitSwitchWithOutgoingDraft(sc.date, sc.fromKey, sc.toKey || null); } catch {}
       break;
     }
     case "override-cancel": {
@@ -9487,6 +9405,109 @@ function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey, fallb
   }
   return null;
 }
+async function commitSwitchWithOutgoingDraft(date, fromKey, toVal){
+  const targetKey = toVal === "rest" ? null : normOverrideKey(toVal);
+  const sameSession = !!(fromKey && fromKey === targetKey);
+  const fromDk = fromKey && !sameSession ? draftKey(date, fromKey) : null;
+  // Unconditionally cancel any pending autosave timer on the session we are leaving BEFORE starting the async write!
+  if (fromDk) clearSyncDraftTimers(fromDk);
+  const hasFromDraft = !!(fromDk && hasOwn(S.drafts || {}, fromDk) && S.drafts[fromDk]);
+  const capturedCopy = hasFromDraft ? clone(S.drafts[fromDk]) : null;
+  const localSig = draftContentSignature(capturedCopy);
+  const hasLocal = hasDraftData(capturedCopy);
+  const baseline = fromDk && hasOwn(S.lastSyncedDrafts || {}, fromDk) ? normalizeDraftBaseline(S.lastSyncedDrafts[fromDk]) : null;
+  const baseSig = baseline ? baselineSigOf(baseline) : "";
+  const isRecoveryFrom = !!(fromDk && hasOwn(S.localRecoverySessions || {}, fromDk));
+  const hasPendingLocalChanges = !!(hasFromDraft && (isRecoveryFrom || (hasLocal && !baseline) || Boolean(baseline?.unknown) || localSig !== baseSig));
+  const nowIso = new Date().toISOString();
+  let switchOutcome = { kind: "none" };
+
+  await updateDay(date, d => {
+    switchOutcome = { kind: "none" };
+    if (fromDk && hasFromDraft && !d.workout?.done) {
+      const storedDraft = getSessionDraft(d, fromKey, date, S.profile);
+      const storedSig = draftContentSignature(storedDraft);
+      const hasStored = hasDraftData(storedDraft);
+      const serverChangedSinceBaseline = !isRecoveryFrom && hasStored && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
+
+      if (!hasPendingLocalChanges) {
+        switchOutcome = { kind: "keepServer", storedDraft: hasStored ? clone(storedDraft) : null };
+      } else if (!serverChangedSinceBaseline || localSig === storedSig) {
+        if (hasLocal) {
+          setSessionDraft(d, fromKey, { ...clone(capturedCopy), key: fromKey, updatedAt: nowIso }, { mirrorLegacy: false, date, profile: S.profile });
+          switchOutcome = { kind: "flushed" };
+        } else {
+          // Explicit clear of previously synced draft when server still matches baseline (or is already empty)
+          const b = sessionBucket(d, fromKey);
+          if (b) {
+            delete b.workoutDraft;
+            if ((isCustomRoutineKey(fromKey) || /^rt_local_[a-z0-9]+$/.test(fromKey)) && !hasSessionCustomizations(b)) delete b.snapshot;
+          }
+          if (d.workoutDraft && resolveLegacyCloudDraftKey(date, d, S.profile) === fromKey) delete d.workoutDraft;
+          pruneSessionBucket(d, fromKey);
+          switchOutcome = { kind: "cleared" };
+        }
+      } else {
+        if (hasLocal) {
+          const { conflictKey, localConflictDraft } = archiveDivergedDraftConflict(d, date, fromKey, capturedCopy, nowIso, { profile: S.profile });
+          switchOutcome = { kind: "conflictArchived", storedDraft: clone(storedDraft), conflictKey, localConflictDraft };
+        } else if (hasStored) {
+          // Diverged empty clear must never wipe another device's newer server draft
+          switchOutcome = { kind: "keepServer", storedDraft: clone(storedDraft) };
+        }
+      }
+    }
+    d.override = toVal || null;
+    delete d.lockedKey;
+  });
+
+  if (!S.days[date]?.workout?.done && fromDk) {
+    const latestOutDraft = hasOwn(S.drafts || {}, fromDk) ? S.drafts[fromDk] : null;
+    const latestOutSig = draftContentSignature(latestOutDraft);
+    const editedInFlight = latestOutSig !== localSig;
+    if (switchOutcome.kind === "flushed") {
+      recordSyncedDraft(date, fromKey, capturedCopy);
+      if (editedInFlight) {
+        if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
+      } else {
+        clearSyncDraftTimers(fromDk);
+      }
+    } else if (switchOutcome.kind === "cleared") {
+      recordSyncedDraft(date, fromKey, null);
+      if (editedInFlight) {
+        if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
+      } else {
+        clearSyncDraftTimers(fromDk);
+        delete S.drafts[fromDk];
+        persistDrafts();
+      }
+    } else if (switchOutcome.kind === "keepServer") {
+      if (editedInFlight) {
+        if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
+      } else {
+        clearSyncDraftTimers(fromDk);
+        if (switchOutcome.storedDraft) {
+          S.drafts[fromDk] = clone(switchOutcome.storedDraft);
+          recordSyncedDraft(date, fromKey, switchOutcome.storedDraft);
+          persistDrafts();
+        }
+      }
+    } else if (switchOutcome.kind === "conflictArchived") {
+      clearSyncDraftTimers(fromDk);
+      S.drafts[fromDk] = clone(switchOutcome.storedDraft);
+      recordSyncedDraft(date, fromKey, switchOutcome.storedDraft);
+      const cdk = draftKey(date, switchOutcome.conflictKey);
+      S.drafts[cdk] = editedInFlight
+        ? { ...clone(latestOutDraft || { exercises: [], feel: "", pain: "none", painArea: "", note: "" }), key: switchOutcome.conflictKey }
+        : clone(switchOutcome.localConflictDraft);
+      recordSyncedDraft(date, switchOutcome.conflictKey, switchOutcome.localConflictDraft);
+      persistDrafts();
+      if (editedInFlight) syncDraft(date, switchOutcome.conflictKey);
+    } else if (editedInFlight) {
+      if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
+    }
+  }
+}
 function archiveDivergedDraftConflict(day, date, sessionKey, localDraft, nowIso, { profile = S.profile, localDays = S.days } = {}){
   if (day.workoutDraft && resolveLegacyCloudDraftKey(date, day, profile) === sessionKey) {
     const sb = ensureSessionBucket(day, sessionKey);
@@ -10330,7 +10351,18 @@ function sameDraft(a, aKey, b, bKey){
   return !!aKey && aKey === bKey && JSON.stringify(draftPayload(a, aKey)) === JSON.stringify(draftPayload(b, bKey));
 }
 function isVerifiedInDay(entry, doc){
-  if (!doc || !entry.key) return false;
+  if (!entry.key) return false;
+  if (entry.isClear) {
+    if (!doc || doc.workout?.done) return true;
+    const stored = getSessionDraft(doc, entry.key, entry.date, S.profile);
+    if (!hasDraftData(stored)) return true;
+    const dk = draftKey(entry.date, entry.key);
+    const bl = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
+    const expectedBaseSig = entry.baseSig || (bl && !bl.unknown ? bl.sig : "");
+    if (expectedBaseSig && draftContentSignature(stored) !== expectedBaseSig) return true;
+    return false;
+  }
+  if (!doc) return false;
   if (doc.workout?.done && sameDraft(entry.draft, entry.key, doc.workout, String(doc.workout.key || ""))) return true;
   if (!doc.workout?.done) {
     const recDk = draftKey(entry.date, entry.key);
@@ -10362,10 +10394,28 @@ function localDraftEntries(id = S.uid || storageUser){
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed;
     } catch { return [{invalid: true, sig: "invalid"}]; }
   }
+  let storedBaselines = {};
+  if (id) {
+    try {
+      const parsedB = JSON.parse(localStorage.getItem(`bj-user:${id}:${DRAFT_BASELINES_LS_KEY}`) || "{}");
+      if (parsedB && typeof parsedB === "object" && !Array.isArray(parsedB)) storedBaselines = parsedB;
+    } catch {}
+  }
   const seen = new Set(), out = [];
   const add = (rawKey, d) => {
-    if (!hasDraftData(d)) return;
-    const [date, kKey] = rawKey.split("|"), key = String(d.key || kKey || "");
+    const [date, kKey] = rawKey.split("|"), key = String(d?.key || kKey || "");
+    if (!hasDraftData(d)) {
+      if (!date || !key) return;
+      const dk = draftKey(date, key);
+      const rawBl = hasOwn(S.lastSyncedDrafts || {}, dk) ? S.lastSyncedDrafts[dk] : (hasOwn(storedBaselines, dk) ? storedBaselines[dk] : undefined);
+      const bl = normalizeDraftBaseline(rawBl);
+      if (!bl || bl.unknown || !bl.sig) return;
+      const sig = `${date}|${key}|__clear__`;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      out.push({date, key, draft: clone(d), sig, isClear: true, baseSig: bl.sig});
+      return;
+    }
     const sig = `${date}|${key}|${JSON.stringify(draftPayload(d, key))}`;
     if (seen.has(sig)) return;
     seen.add(sig);
@@ -10443,7 +10493,7 @@ async function verifyAndSyncDrafts(entries){
         for (const p of syncable) {
           const pdk = draftKey(date, p.key);
           const rec = S.localRecoverySessions && hasOwn(S.localRecoverySessions, pdk) ? S.localRecoverySessions[pdk] : null;
-          if (rec) {
+          if (rec && !p.isClear) {
             applyRecoveryDescriptorToDay(x, rec, { includeDraft: false, profile: freshProfile });
             const recDraft = { ...clone(p.draft), key: p.key, updatedAt: nowIso };
             const rb = ensureSessionBucket(x, p.key);
@@ -10457,9 +10507,28 @@ async function verifyAndSyncDrafts(entries){
           const localSig = draftContentSignature(p.draft);
           const storedSig = draftContentSignature(storedDraft);
           const baseline = hasOwn(S.lastSyncedDrafts || {}, pdk) ? normalizeDraftBaseline(S.lastSyncedDrafts[pdk]) : null;
-          const baseSig = baseline ? baselineSigOf(baseline) : "";
+          const baseSig = baseline ? baselineSigOf(baseline) : (p.baseSig || "");
           const hasStored = hasDraftData(storedDraft);
           const hasLocal = hasDraftData(p.draft);
+
+          if (p.isClear || !hasLocal) {
+            // Pending explicit clear before logout: flush clear only if server still matches baseline (never wipe newer server edits!)
+            const expectedBaseSig = p.baseSig || (baseline && !baseline.unknown ? baseSig : "");
+            if (!hasStored || (expectedBaseSig && storedSig === expectedBaseSig)) {
+              const b = sessionBucket(x, p.key);
+              if (b) {
+                delete b.workoutDraft;
+                if ((isCustomRoutineKey(p.key, freshProfile) || /^rt_local_[a-z0-9]+$/.test(p.key)) && !hasSessionCustomizations(b)) delete b.snapshot;
+              }
+              if (x.workoutDraft && resolveLegacyCloudDraftKey(date, x, freshProfile) === p.key) delete x.workoutDraft;
+              pruneSessionBucket(x, p.key);
+              syncedMeta.push({ key: p.key, draft: null });
+            } else {
+              syncedMeta.push({ key: p.key, draft: clone(storedDraft) });
+            }
+            continue;
+          }
+
           const isConflict = hasStored && hasLocal && localSig !== storedSig && (!baseline || baseline.unknown || storedSig !== baseSig);
 
           if (isConflict) {
@@ -10627,7 +10696,7 @@ function syncDraft(date, key){
         const b = sessionBucket(x, key);
         if (b) {
           delete b.workoutDraft;
-          if (isCustomRoutineKey(key) && !hasSessionCustomizations(b)) delete b.snapshot;
+          if ((isCustomRoutineKey(key) || /^rt_local_[a-z0-9]+$/.test(key)) && !hasSessionCustomizations(b)) delete b.snapshot;
         }
         if (x.workoutDraft && resolveLegacyCloudDraftKey(date, x, S.profile) === key) delete x.workoutDraft;
         pruneSessionBucket(x, key);
@@ -10637,25 +10706,27 @@ function syncDraft(date, key){
       .then(() => {
         if (syncOutcome.kind === "normal") {
           recordSyncedDraft(date, key, syncedCopy);
-          const latestNormal = S.drafts[timerKey];
-          if (latestNormal && draftContentSignature(latestNormal) !== localSig && !syncDraft.timers?.[timerKey]) {
+          const latestNormal = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
+          if (draftContentSignature(latestNormal) !== localSig && !syncDraft.timers?.[timerKey]) {
             syncDraft(date, key);
           }
         } else if (syncOutcome.kind === "conflictForked") {
-          const latestLocal = S.drafts[timerKey];
-          const typedWhileInFlight = latestLocal && draftContentSignature(latestLocal) !== localSig;
+          const latestLocal = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
+          const typedWhileInFlight = draftContentSignature(latestLocal) !== localSig;
           clearSyncDraftTimers(timerKey);
           const cdk = draftKey(date, syncOutcome.conflictKey);
           S.drafts[timerKey] = clone(syncOutcome.storedDraft);
           recordSyncedDraft(date, key, syncOutcome.storedDraft);
-          S.drafts[cdk] = typedWhileInFlight ? { ...clone(latestLocal), key: syncOutcome.conflictKey } : clone(syncOutcome.localConflictDraft);
+          S.drafts[cdk] = typedWhileInFlight
+            ? { ...clone(latestLocal || { exercises: [], feel: "", pain: "none", painArea: "", note: "" }), key: syncOutcome.conflictKey }
+            : clone(syncOutcome.localConflictDraft);
           recordSyncedDraft(date, syncOutcome.conflictKey, syncOutcome.localConflictDraft);
           persistDrafts();
           if (typedWhileInFlight) syncDraft(date, syncOutcome.conflictKey);
           if (syncOutcome.stillViewingKey && S.tab === "today" && S.date === date) render();
         } else if (syncOutcome.kind === "adoptServer") {
-          const latestAdopt = S.drafts[timerKey];
-          const typedWhileInFlight = latestAdopt && draftContentSignature(latestAdopt) !== localSig;
+          const latestAdopt = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
+          const typedWhileInFlight = draftContentSignature(latestAdopt) !== localSig;
           if (typedWhileInFlight) {
             if (!syncDraft.timers?.[timerKey]) syncDraft(date, key);
           } else {

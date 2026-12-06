@@ -4073,3 +4073,372 @@ test('Codex Round 10 [P1]: delayed switch commit + in-flight typing (57x10) on n
     vm.runInContext('clearSyncDraftTimers()', app.ctx);
   }
 });
+
+test('Codex Round 11 [P2] (Chromium HTTP): explicit clear before switch confirm, direct switch, and conflict preservation', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('playwright/chromium unavailable'); return; }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r11clear@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'CodexRound11Pass!2026';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R11 Clear',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext() {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openSignedInContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  // Case A (Codex's exact repro): sync 40x5 in rt_a -> click rt_b to open confirm -> clear both inputs -> confirm before 2s debounce -> rt_a cloud draft MUST be cleared!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '40');
+    assert.equal(await page.locator('input[data-set="0.0.r"]').inputValue(), '5');
+
+    // Open switch confirmation while 40x5 is populated
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').waitFor({ state: 'visible', timeout: 5000 });
+
+    // Clear both inputs on rt_a and immediately confirm before the 2s syncDraft debounce fires
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override-confirm"]').click();
+    await page.waitForFunction(() => planFor(todayStr()).key === 'rt_b', null, { timeout: 10000 });
+
+    // Wait >2.2s to ensure no stale timer revives 40x5
+    await new Promise(r => setTimeout(r, 2300));
+    const srvAfter = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfter?.override, 'rt_b', 'Case A: server override is rt_b');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, 'Case A: rt_a cloud draft MUST be cleared');
+    assert.equal(srvAfter?.workoutDraft, undefined, 'Case A: legacy cloud workoutDraft MUST be cleared');
+    await bctx.close();
+
+    // Fresh browser context verifies rt_b is active AND switching to rt_a shows empty inputs (no 40x5 revival!)
+    const { bctx: freshCtx, page: freshPage } = await openSignedInContext();
+    await freshPage.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await freshPage.evaluate(() => planFor(todayStr()).key), 'rt_b', 'Case A fresh: rt_b active');
+    await freshPage.locator('button[data-act="override"][data-v="rt_a"]').click();
+    await freshPage.waitForFunction(() => planFor(todayStr()).key === 'rt_a', null, { timeout: 10000 });
+    assert.equal(await freshPage.locator('input[data-set="0.0.w"]').inputValue(), '', 'Case A fresh: rt_a kg MUST be empty');
+    assert.equal(await freshPage.locator('input[data-set="0.0.r"]').inputValue(), '', 'Case A fresh: rt_a reps MUST be empty');
+    await freshCtx.close();
+  }
+
+  // Case B (Conflict variant of Codex's exact repro): Device 2 syncs 60x8 while confirm box is open -> clear & confirm MUST keep 60x8!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '40');
+
+    // Device 2 writes newer 60x8 to rt_a on server
+    await apiPutDoc(`days/${todayDate}`, {
+      date: todayDate,
+      meals: [],
+      sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '60', '8', `${todayDate}T10:05:00.000Z`) } }
+    });
+
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override-confirm"]').click();
+    await page.waitForFunction(() => planFor(todayStr()).key === 'rt_b', null, { timeout: 10000 });
+
+    const srvAfter = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfter?.override, 'rt_b', 'Case B: server override is rt_b');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'Case B: newer server 60 kg MUST be preserved');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'Case B: newer server 8 reps MUST be preserved');
+    await bctx.close();
+  }
+
+  // Case C (Direct confirmless switch after explicit clear): clear first -> immediate click rt_b (no confirm dialog) -> clears server rt_a!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:10:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '40');
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.waitForFunction(() => planFor(todayStr()).key === 'rt_b', null, { timeout: 10000 });
+    assert.equal(await page.locator('button[data-act="override-confirm"]').count(), 0, 'Case C: direct switch should not require confirm box');
+
+    await new Promise(r => setTimeout(r, 2300));
+    const srvAfter = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfter?.override, 'rt_b', 'Case C: server override is rt_b');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, 'Case C: rt_a cloud draft MUST be cleared on direct switch');
+    await bctx.close();
+  }
+
+  // Case D (Direct confirmless switch after clear WITH server conflict): newer server 60x8 MUST be preserved!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:15:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await apiPutDoc(`days/${todayDate}`, {
+      date: todayDate,
+      meals: [],
+      sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '60', '8', `${todayDate}T10:20:00.000Z`) } }
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.waitForFunction(() => planFor(todayStr()).key === 'rt_b', null, { timeout: 10000 });
+
+    const srvAfter = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvAfter?.override, 'rt_b', 'Case D: server override is rt_b');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'Case D: newer server 60 kg MUST be preserved');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'Case D: newer server 8 reps MUST be preserved');
+    await bctx.close();
+  }
+});
+
+test('Codex Round 11 [P2]: in-flight explicit clears during switch commit AND diverged syncDraft flush cleanly and prune empty conflict snapshot', async () => {
+  const profileOverrides = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+
+  // Part 1: user types 55x9, confirms switch to rt_b, and clears both inputs WHILE the switch commit is in flight -> follow-up clear removes rt_a from server!
+  {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = fn => { const id = ++tid; timers.set(id, fn); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '55' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+
+    const origCommit = app.store.commit;
+    let holdOnce = true;
+    let commitStartedResolve;
+    const commitStarted = new Promise(r => { commitStartedResolve = r; });
+    let releaseResolve;
+    const release = new Promise(r => { releaseResolve = r; });
+    app.store.commit = async changes => {
+      if (holdOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        holdOnce = false;
+        commitStartedResolve();
+        await release;
+      }
+      return origCommit(changes);
+    };
+
+    await app.clickAct('override', 'rt_b');
+    const switchPromise = app.clickAct('override-confirm');
+    await commitStarted;
+
+    // Clear both inputs while switch commit (55x9) is still in flight!
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+
+    releaseResolve();
+    await switchPromise;
+
+    assert.ok(timers.size > 0, 'Part 1: follow-up clear timer MUST remain armed after in-flight clear');
+    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+
+    const srvDay = app.docs.get('days/2026-12-01');
+    assert.equal(srvDay.override, 'rt_b', 'Part 1: override stays rt_b');
+    assert.equal(srvDay.sessions?.rt_a?.workoutDraft, undefined, 'Part 1: server rt_a draft MUST be cleared');
+    assert.equal(srvDay.sessions?.rt_a, undefined, 'Part 1: empty rt_a session bucket pruned');
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+
+  // Part 2: diverged syncDraft forks local 55x9 while server has 60x8; user clears inputs while syncDraft is in flight -> forked rt_local_... draft & snapshot pruned, server rt_a stays 60x8!
+  {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides,
+      days: {
+        '2026-12-01': {
+          date: '2026-12-01',
+          meals: [],
+          sessions: {
+            rt_a: {
+              workoutDraft: {
+                key: 'rt_a',
+                updatedAt: '2026-12-01T10:00:00.000Z',
+                exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w: '40', r: '5' }, { w: '', r: '' }, { w: '', r: '' }] }],
+                feel: '', pain: 'none', painArea: '', note: ''
+              }
+            }
+          }
+        }
+      }
+    });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = fn => { const id = ++tid; timers.set(id, fn); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+
+    // Record baseline 40x5 then simulate Device 2 updating server rt_a to 60x8
+    vm.runInContext('recordSyncedDraft("2026-12-01", "rt_a", S.days["2026-12-01"].sessions.rt_a.workoutDraft);', app.ctx);
+    app.docs.set('days/2026-12-01', {
+      date: '2026-12-01',
+      meals: [],
+      sessions: {
+        rt_a: {
+          workoutDraft: {
+            key: 'rt_a',
+            updatedAt: '2026-12-01T10:05:00.000Z',
+            exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w: '60', r: '8' }, { w: '', r: '' }, { w: '', r: '' }] }],
+            feel: '', pain: 'none', painArea: '', note: ''
+          }
+        }
+      }
+    });
+
+    // Local user types 55x9
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '55' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+
+    const origCommit = app.store.commit;
+    let holdOnce = true;
+    let commitStartedResolve;
+    const commitStarted = new Promise(r => { commitStartedResolve = r; });
+    let releaseResolve;
+    const release = new Promise(r => { releaseResolve = r; });
+    app.store.commit = async changes => {
+      if (holdOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        holdOnce = false;
+        commitStartedResolve();
+        await release;
+      }
+      return origCommit(changes);
+    };
+
+    // Fire the armed syncDraft timer -> pauses mid-commit!
+    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    await commitStarted;
+
+    // While conflictForked commit is in flight, clear both inputs!
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+
+    releaseResolve();
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+
+    // Execute follow-up clear timer on the forked conflictKey
+    assert.ok(timers.size > 0, 'Part 2: follow-up clear timer armed on forked conflictKey');
+    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+
+    const srvDay = app.docs.get('days/2026-12-01');
+    assert.equal(srvDay.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'Part 2: server rt_a stays 60 kg');
+    assert.equal(srvDay.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'Part 2: server rt_a stays 8 reps');
+    const leftoverForkKeys = Object.keys(srvDay.sessions || {}).filter(k => /^rt_local_/.test(k));
+    assert.deepEqual(leftoverForkKeys, [], 'Part 2: cleared conflictKey bucket and snapshot MUST be pruned');
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+});
