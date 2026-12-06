@@ -2607,19 +2607,20 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
 function mkCloud(db, prefix){
   const P = x => prefix ? prefix + "/" + x : x;
+  const noteCloudOk = () => { maybeRecoverAfterCloudSuccess(); };
   return {
-    async get(p){ const s = await db.doc(P(p)).get(); return s.exists ? clone(s.data()) : null; },
-    async set(p, d){ await db.doc(P(p)).set(d); },
-    commit(changes){ return db.commit(changes.map(change => ({...change, path:P(change.path)}))); },
-    async del(p){ await db.doc(P(p)).delete(); },
-    async list(col, opt={}){ let q = db.collection(P(col)); if (opt.order) q = q.orderBy(opt.order, "desc"); if (opt.limit) q = q.limit(opt.limit); const s = await q.get(); return s.docs.map(d => ({id:d.id, data:clone(d.data())})); }
+    async get(p){ const s = await db.doc(P(p)).get(); noteCloudOk(); return s.exists ? clone(s.data()) : null; },
+    async set(p, d){ await db.doc(P(p)).set(d); noteCloudOk(); },
+    async commit(changes){ const res = await db.commit(changes.map(change => ({...change, path:P(change.path)}))); noteCloudOk(); return res; },
+    async del(p){ await db.doc(P(p)).delete(); noteCloudOk(); },
+    async list(col, opt={}){ let q = db.collection(P(col)); if (opt.order) q = q.orderBy(opt.order, "desc"); if (opt.limit) q = q.limit(opt.limit); const s = await q.get(); noteCloudOk(); return s.docs.map(d => ({id:d.id, data:clone(d.data())})); }
   };
 }
 // All AI requests use the authenticated backend; no browser API keys or subscriptions.
@@ -3173,6 +3174,7 @@ async function updateDay(date, fn, opt = {}){
       materializeLocalRecoverySessionsForDate(date, S.days[date], S.profile);
       if (!opt.quiet) render();
     }
+    if (!opt.fromDraftSync) maybeRecoverAfterCloudSuccess();
     return next;
   } catch (e) { console.warn("day write failed", e); if (!opt.silent) saveErr(e); throw e; }
 }
@@ -3188,6 +3190,7 @@ async function updateProfile(fn, opt = {}){
       S.profile = nextProfile;
       if (!opt.quiet) render();
     }
+    maybeRecoverAfterCloudSuccess();
     return next;
   } catch (e) { console.warn("profile write failed", e); if (!opt.silent) saveErr(e); throw e; }
 }
@@ -4678,11 +4681,22 @@ function dismissRestTimer(){
   if (focusInside) focusEl($('[data-act="rest-start"]'));
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("visibilitychange", () => { if (S.restTimer) syncRestTimer(); });
+  document.addEventListener("visibilitychange", () => {
+    if (S.restTimer) syncRestTimer();
+    if (document.visibilityState === "visible" && S.hasUnsyncedDraftFailure) {
+      recoverPendingDrafts({ immediate: true, force: true });
+    }
+  });
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("pageshow", () => { if (S.restTimer) syncRestTimer(); });
-  window.addEventListener("focus", () => { if (S.restTimer) syncRestTimer(); });
+  window.addEventListener("focus", () => {
+    if (S.restTimer) syncRestTimer();
+    if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
+  });
+  window.addEventListener("online", () => {
+    if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
+  });
 }
 
 function cardioCard(date, day){
@@ -10297,6 +10311,12 @@ async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll
     throw err;
   }
 }
+const DRAFT_RETRY_DELAYS = [1200, 2400, 4800, 9600];
+function isUnauthedError(err){
+  const status = Number(err?.status || 0);
+  const code = String(err?.code || "");
+  return status === 401 || status === 403 || code === "session_expired" || code === "unauthenticated" || code === "unauthorized" || code === "http_401" || code === "http_403";
+}
 function hasPendingDraftChange(dk){
   if (!dk || !hasOwn(S.drafts || {}, dk) || !S.drafts[dk]) return false;
   const draft = S.drafts[dk];
@@ -10307,12 +10327,58 @@ function hasPendingDraftChange(dk){
   const isRecovery = !!(S.localRecoverySessions && hasOwn(S.localRecoverySessions, dk));
   return !!(isRecovery || (hasLocal && !baseline) || Boolean(baseline?.unknown) || localSig !== baseSig);
 }
+function pendingDraftKeys(){
+  const keys = new Set([
+    ...Object.keys(S.drafts || {}),
+    ...Object.keys(S.lastSyncedDrafts || {}),
+    ...Object.keys(S.localRecoverySessions || {})
+  ]);
+  const out = [];
+  for (const dk of keys) {
+    const [date, key] = dk.split("|");
+    if (!date || !key || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (S.days[date]?.workout?.done) continue;
+    if (hasPendingDraftChange(dk)) out.push({ dk, date, key });
+  }
+  return out;
+}
+function refreshUnsyncedDraftFailureFlag(){
+  if (!S.hasUnsyncedDraftFailure) return;
+  if (!pendingDraftKeys().length) S.hasUnsyncedDraftFailure = false;
+}
+function recoverPendingDrafts({ immediate = false, force = false } = {}){
+  if (S.rescuingDrafts || !S.store || !S.uid || !S.profile || S.busy?.logout || S.consentRequired) return;
+  const pending = pendingDraftKeys();
+  if (!pending.length) { S.hasUnsyncedDraftFailure = false; return; }
+  S.rescuingDrafts = true;
+  try {
+    for (const { dk, date, key } of pending) {
+      if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.has(dk)) continue;
+      const inBackoff = (S.draftRetryCounts?.[dk] || 0) > 0;
+      const hasTimer = Boolean(syncDraft.timers?.[dk]);
+      if (!hasTimer || (force && inBackoff)) {
+        if (hasTimer) clearSyncDraftTimers(dk);
+        if (S.draftRetryCounts) delete S.draftRetryCounts[dk];
+        syncDraft(date, key, { delayMs: immediate ? 0 : 150, isRetry: true });
+      }
+    }
+  } finally {
+    S.rescuingDrafts = false;
+  }
+}
+function maybeRecoverAfterCloudSuccess(){
+  if (!S.hasUnsyncedDraftFailure || S.rescuingDrafts || S.busy?.logout || S.consentRequired) return;
+  if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.size > 0) return;
+  const hasUnscheduledPending = pendingDraftKeys().some(({ dk }) => !syncDraft.timers?.[dk]);
+  if (hasUnscheduledPending) recoverPendingDrafts({ immediate: true });
+}
 function rearmSyncDraftIfPending(date, key){
   if (!date || !key) return;
   const dk = draftKey(date, key);
   if (S.days[date]?.workout?.done) return;
-  if (!syncDraft.timers?.[dk] && hasPendingDraftChange(dk)) {
-    syncDraft(date, key);
+  if (hasPendingDraftChange(dk)) {
+    S.hasUnsyncedDraftFailure = true;
+    if (!syncDraft.timers?.[dk]) syncDraft(date, key);
   }
 }
 function clearSyncDraftTimers(targetKey = null){
@@ -10344,6 +10410,10 @@ function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
   S.lastSyncedDrafts = {};
   S.localRecoverySessions = {};
+  S.draftRetryCounts = {};
+  S.hasUnsyncedDraftFailure = false;
+  S.rescuingDrafts = false;
+  if (S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys.clear();
   S.cardioDraft = {};
   S.addEx = null;
   S.switchConfirm = null;
@@ -10677,6 +10747,10 @@ async function logout(btn){
     S.drafts = {};
     S.lastSyncedDrafts = {};
     S.localRecoverySessions = {};
+    S.draftRetryCounts = {};
+    S.hasUnsyncedDraftFailure = false;
+    S.rescuingDrafts = false;
+    if (S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys.clear();
     S.cardioDraft = {};
     S.cfill = {};
     S.pages = {};
@@ -10703,12 +10777,16 @@ async function logout(btn){
   }
 }
 // 边填边存：按「日期|课表」独立防抖，停手 2 秒后存入 day.sessions[key].workoutDraft（同时兼容旧 workoutDraft）
-function syncDraft(date, key){
+function syncDraft(date, key, opts){
   const timerKey = draftKey(date, key);
+  const delayMs = Number.isFinite(opts?.delayMs) ? Math.max(0, opts.delayMs) : 2000;
+  const isRetry = !!opts?.isRetry;
+  if (!isRetry && S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
   syncDraft.timers = syncDraft.timers || {};
   clearTimeout(syncDraft.timers[timerKey]);
-  syncDraft.timers[timerKey] = setTimeout(() => {
+  const timer = setTimeout(() => {
     delete syncDraft.timers[timerKey];
+    if (!S.store || !S.uid) return;
     const d = S.drafts[timerKey]; if (!d) return;
     if (S.days[date]?.workout?.done && S.days[date].workout.key === key) return;
     const nowIso = new Date().toISOString();
@@ -10718,9 +10796,15 @@ function syncDraft(date, key){
     const baseline = hasOwn(S.lastSyncedDrafts || {}, timerKey) ? normalizeDraftBaseline(S.lastSyncedDrafts[timerKey]) : null;
     const baseSig = baseline ? baselineSigOf(baseline) : "";
     const isRecoveryKey = !!(S.localRecoverySessions && hasOwn(S.localRecoverySessions, timerKey));
-    const hasPendingLocalChanges = isRecoveryKey || !baseline || baseline.unknown || localSig !== baseSig;
-    if (!hasPendingLocalChanges) return;
+    const hasPendingLocalChanges = isRecoveryKey || (hasLocal && !baseline) || Boolean(baseline?.unknown) || localSig !== baseSig;
+    if (!hasPendingLocalChanges) {
+      if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+      refreshUnsyncedDraftFailureFlag();
+      return;
+    }
 
+    if (!S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys = new Set();
+    S.inFlightDraftSyncKeys.add(timerKey);
     let syncOutcome = { kind: "none" };
     updateDay(date, x => {
       syncOutcome = { kind: "none" };
@@ -10758,8 +10842,10 @@ function syncDraft(date, key){
         pruneSessionBucket(x, key);
       }
       syncOutcome = { kind: "normal" };
-    }, {quiet:true, silent:true})
+    }, {quiet:true, silent:true, fromDraftSync:true})
       .then(() => {
+        S.inFlightDraftSyncKeys?.delete(timerKey);
+        if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
         if (syncOutcome.kind === "normal") {
           recordSyncedDraft(date, key, syncedCopy);
           const latestNormal = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
@@ -10791,9 +10877,30 @@ function syncDraft(date, key){
             persistDrafts();
           }
         }
+        refreshUnsyncedDraftFailureFlag();
+        if (S.hasUnsyncedDraftFailure) maybeRecoverAfterCloudSuccess();
       })
-      .catch(() => {});
-  }, 2000);
+      .catch(err => {
+        S.inFlightDraftSyncKeys?.delete(timerKey);
+        if (!S.store || !S.uid || isUnauthedError(err)) return;
+        if (hasPendingDraftChange(timerKey)) {
+          S.hasUnsyncedDraftFailure = true;
+          if (!syncDraft.timers?.[timerKey]) {
+            S.draftRetryCounts = S.draftRetryCounts || {};
+            const attempt = (S.draftRetryCounts[timerKey] || 0) + 1;
+            S.draftRetryCounts[timerKey] = attempt;
+            if (attempt <= DRAFT_RETRY_DELAYS.length) {
+              syncDraft(date, key, { delayMs: DRAFT_RETRY_DELAYS[attempt - 1], isRetry: true });
+            }
+          }
+        } else {
+          if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+          refreshUnsyncedDraftFailureFlag();
+        }
+      });
+  }, delayMs);
+  if (isRetry && timer && typeof timer.unref === "function") timer.unref();
+  syncDraft.timers[timerKey] = timer;
 }
 document.addEventListener("input", ev => {
   const el = ev.target;
@@ -11044,6 +11151,7 @@ function rescueDrafts(){
       }
     }, {quiet:true, silent:true}).then(() => { if (wrote) recordSyncedDraft(date, sk, rescuedCopy); }).catch(() => {});
   }
+  if (S.hasUnsyncedDraftFailure) recoverPendingDrafts({ immediate: true, force: true });
   if (found.length) toast(t("toast.rescueDrafts", {dates: joinList([...new Set(found)].map(fmtShortDate))}), 8000);
 }
 </script>
