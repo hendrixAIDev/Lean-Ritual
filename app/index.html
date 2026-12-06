@@ -2808,6 +2808,10 @@ function findCustomRoutine(id, p = S.profile){
 function isCustomRoutineKey(k, p = S.profile){
   return !!findCustomRoutine(k, p);
 }
+function canLongTermEditSession(plan, p = S.profile){
+  if (!plan || !plan.key || plan.saved || plan.custom || plan.isSnapshot) return false;
+  return !!PROGRAM[plan.key] || isCustomRoutineKey(plan.key, p);
+}
 function getDaysPerWeek(p = S.profile){
   if (getScheduleMode(p) === "flexible") {
     const fallback = Math.max(2, Math.min(6, (p?.trainDays || []).length || 3));
@@ -4019,10 +4023,7 @@ async function submitSetup(form){
   const resolvedDays = days.length ? days : (prev.trainDays?.length ? prev.trainDays : defaultFlexDays);
   const daysPerWeek = clampIntVal(g("daysPerWeek") ?? ui?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, resolvedDays.length || 3)));
   const cleanedRoutines = ui ? sanitizeCustomRoutines(ui.routines, { generateId: true }) : sanitizeCustomRoutines(prev.customRoutines, { generateId: true });
-  const prevRoutineIds = new Set(getCustomRoutines(prev).map(r => r.id));
   const nextRoutineIds = new Set(cleanedRoutines.map(r => r.id));
-  const removedRoutineIds = new Set([...prevRoutineIds].filter(id => !nextRoutineIds.has(id)));
-  const removedDayUpdates = removedRoutineIds.size ? collectSnapshotsForRemovedRoutines(removedRoutineIds) : [];
   const fields = {
     sex: g("sex") || "m", age: +g("age"), height: +g("height"), weight: +g("weight"), bf: g("bf") === "" ? null : +g("bf"),
     steps: +g("steps"), exp: g("exp") || prev.exp || "new", stage: g("stage") || "auto",
@@ -4045,7 +4046,9 @@ async function submitSetup(form){
   };
   S.busy.setup = true; if (btn) btn.disabled = true;
   try {
-    if (removedDayUpdates.length) await persistSnapshotsForRemovedRoutines(removedDayUpdates);
+    if (prev.startDate && (planSource === "custom" || cleanedRoutines.length || Array.isArray(prev.customRoutines))) {
+      await preserveRemovedRoutinesFailClosed({ keepIds: nextRoutineIds });
+    }
     let h = null;
     if (prev.startDate) {
       const after = clone(prev); apply(after);
@@ -4189,7 +4192,7 @@ function addExercisePanel(plan, date){
   const ddOpen = !!ax.ddOpen;
   const opts = ddOpen ? edDropdownOptions("", ax) : [];
   const activeIdx = ddOpen && Number.isInteger(ax.ddActive) && ax.ddActive >= 0 && ax.ddActive < opts.length ? ax.ddActive : -1;
-  const namedSession = !plan.custom && !plan.saved && (!!PROGRAM[plan.key] || isCustomRoutineKey(plan.key));
+  const namedSession = canLongTermEditSession(plan);
   const sessionLabel = plan.routineName || progTitle(plan.key);
   return `<div class="tip stack" id="addex-panel" role="group" aria-label="${esc(t("today.addExTitle"))}" style="gap:10px">
     <div class="row between"><b id="addex-heading" tabindex="-1">${esc(t("today.addExTitle"))}</b><button type="button" class="link" data-act="addex-cancel">${esc(t("common.cancel"))}</button></div>
@@ -5363,8 +5366,8 @@ function editor(e, planArg = null){
   const opts = open ? edDropdownOptions(e.orig, ed) : [];
   const activeIdx = open && Number.isInteger(ed.ddActive) && ed.ddActive >= 0 && ed.ddActive < opts.length ? ed.ddActive : -1;
   const alts = altsFor(e.orig);
-  const isNamedTemplate = !plan.custom && !e.extra && (!!PROGRAM[dayKey] || isCustomRoutineKey(dayKey));
-  const isCustomRt = isCustomRoutineKey(dayKey);
+  const isNamedTemplate = canLongTermEditSession(plan) && !e.extra;
+  const isCustomRt = isNamedTemplate && isCustomRoutineKey(dayKey);
   const alwaysLabel = PROGRAM[dayKey]
     ? t("ed.scopeAlways", {day:progLabel(dayKey)})
     : isCustomRt
@@ -5451,12 +5454,13 @@ function openAddEx(){
 }
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
-  const longTerm = !!(S.profile.exEdits || {})[e.orig];
+  const allowLong = canLongTermEditSession(plan) && !e.extra;
+  const longTerm = allowLong && !!(S.profile.exEdits || {})[e.orig];
   S.addEx = null;
   S.exComboComposingEl = null;
   S.ed = {
     date:S.date, i, orig:e.orig, exId:e.exId || null, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
-    why:"", ai:[], scope: plan.saved ? "once" : longTerm ? "always" : "once", rec:!!plan.saved,
+    why:"", ai:[], scope: allowLong && longTerm ? "always" : "once", rec:!!plan.saved,
     isExtra:!!e.extra, extraIdx:e.extraIdx, extraLegacy:!!e.extraLegacy, customIdx:e.customIdx,
     setsTouched:false, loTouched:false, hiTouched:false, confirmRemove:false,
     ddOpen:false, ddFilter:false, ddActive:-1
@@ -5515,8 +5519,11 @@ async function saveEdit(reset){
   const exactToday = deloadOnDate || ed.setsTouched;
   const isCustomWorkout = ed.planKey === "custom" && ed.customIdx != null;
   const isExtraSlot = !!ed.isExtra && ed.extraIdx != null;
-  const isCustomRt = isCustomRoutineKey(ed.planKey);
-  const prevActiveDay = !reset && ed.scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile, ed.planKey) : null;
+  const livePlan = planFor(ed.date);
+  const allowLong = canLongTermEditSession(livePlan) && livePlan.key === ed.planKey && !isExtraSlot && !isCustomWorkout;
+  const scope = allowLong && ed.scope === "always" ? "always" : "once";
+  const isCustomRt = allowLong && isCustomRoutineKey(ed.planKey);
+  const prevActiveDay = !reset && scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile, ed.planKey) : null;
   const updateSlotDraftIdentity = (newName, newOrig, newExId) => {
     const dk = draftKey(ed.date, ed.planKey);
     const dr = S.drafts[dk];
@@ -5556,7 +5563,7 @@ async function saveEdit(reset){
     }
     let savedLong = null;
     let updatedRtExId = ed.exId || null;
-    if (!reset && ed.scope === "always") {
+    if (!reset && scope === "always") {
       if (isCustomRt) {
         await updateProfile(p => {
           const rts = getCustomRoutines(p);
@@ -5588,12 +5595,12 @@ async function saveEdit(reset){
       }
     }
     const longRef = savedLong ? {name:savedLong.name, sets:savedLong.sets, lo:savedLong.lo, hi:savedLong.hi} : null;
-    const keepDayOverride = !reset && ed.scope === "always" && !isCustomRt && (
+    const keepDayOverride = !reset && scope === "always" && !isCustomRt && (
       (ed.setsTouched && deloadOnDate)
       || (!ed.setsTouched && prevActiveDay && (prevActiveDay.exactSets || prevActiveDay.sets !== savedLong?.sets))
     );
     await updateDay(ed.date, day => {
-      if (reset || (ed.scope === "always" && !keepDayOverride)) {
+      if (reset || (scope === "always" && !keepDayOverride)) {
         setSessionExEdit(day, ed.planKey, ed.orig, null);
       } else if (keepDayOverride) {
         if (ed.setsTouched) {
@@ -5612,8 +5619,8 @@ async function saveEdit(reset){
         if (getScheduleMode() === "flexible" && !day.override) day.lockedKey = ed.planKey;
       }
     });
-    if (reset && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
-    toast(reset ? t("toast.resetDefault") : ed.scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
+    if (reset && allowLong && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
+    toast(reset ? t("toast.resetDefault") : scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
   } catch {}
 }
 async function saveAddEx(){
@@ -5627,7 +5634,7 @@ async function saveAddEx(){
   const plan = planFor(date);
   const cleanEx = sanitizeCustomExercise({ name, sets, lo, hi, timed: isTimed(name) }, { generateId: true });
   if (!cleanEx) { toast(t("toast.needExName")); return; }
-  const namedSession = !plan.custom && !plan.saved && (!!PROGRAM[plan.key] || isCustomRoutineKey(plan.key));
+  const namedSession = canLongTermEditSession(plan);
   const scope = namedSession && ax.scope === "always" ? "always" : "once";
   S.addEx = null;
   try {
@@ -5683,9 +5690,11 @@ async function removeExerciseFromToday(scope){
   if (!e) { S.ed = null; render(); return; }
   const dr = getDraft(date, plan);
   const removedEntry = Array.isArray(dr.exercises) ? dr.exercises[i] : null;
-  const isCustomRt = isCustomRoutineKey(plan.key);
+  const allowLong = canLongTermEditSession(plan);
+  const effectiveScope = allowLong && scope === "always" ? "always" : "once";
+  const isCustomRt = allowLong && isCustomRoutineKey(plan.key);
   const routineName = plan.routineName || progTitle(plan.key);
-  if (scope === "always" && isCustomRt) {
+  if (effectiveScope === "always" && isCustomRt) {
     const rt = findCustomRoutine(plan.key);
     if (rt && rt.exercises.length <= 1) {
       toast(t("rt.errNoEx"));
@@ -5709,7 +5718,7 @@ async function removeExerciseFromToday(scope){
           if (!d.extra.ex.length) delete d.extra;
         }
       }, { quiet: true });
-    } else if (scope === "always") {
+    } else if (effectiveScope === "always") {
       if (isCustomRt) {
         await updateProfile(p => {
           const rts = getCustomRoutines(p);
@@ -5752,7 +5761,7 @@ async function removeExerciseFromToday(scope){
     persistDrafts();
     if (nextPlan.key === plan.key && hasDraftData(S.drafts[draftKey(date, plan.key)])) syncDraft(date, plan.key);
     render();
-    toast(scope === "always" ? t("toast.exRemovedAlways", { name: routineName }) : t("toast.exRemoved"));
+    toast(effectiveScope === "always" ? t("toast.exRemovedAlways", { name: routineName }) : t("toast.exRemoved"));
   } catch { render(); }
 }
 async function saveRoutineFromPrompt(){
@@ -9009,13 +9018,10 @@ document.addEventListener("click", async ev => {
       const cleaned = sanitizeCustomRoutines(imp?.routines, { generateId: true });
       if (!cleaned.length) { toast(t("rt.errNoEx")); break; }
       const mode = v === "append" ? "append" : "replace";
-      const removedIds = mode === "replace"
-        ? new Set(getCustomRoutines().map(r => r.id))
-        : new Set();
-      const dayUpdates = removedIds.size ? collectSnapshotsForRemovedRoutines(removedIds) : [];
-      const snapshottedIds = new Set(dayUpdates.flatMap(u => u.entries.map(e => e.rtId)));
       try {
-        if (dayUpdates.length) await persistSnapshotsForRemovedRoutines(dayUpdates);
+        const snapshottedIds = mode === "replace"
+          ? await preserveRemovedRoutinesFailClosed({ replaceAll: true })
+          : new Set();
         await updateProfile(p => {
           const existing = mode === "append" ? getCustomRoutines(p) : [];
           const seen = new Set([...existing.map(r => r.id), ...snapshottedIds]);
@@ -9081,9 +9087,8 @@ document.addEventListener("click", async ev => {
     case "me-rt-del": {
       if (S.meDelRt !== v) { S.meDelRt = v; render(); break; }
       S.meDelRt = null;
-      const dayUpdates = collectSnapshotsForRemovedRoutines(new Set([v]));
       try {
-        if (dayUpdates.length) await persistSnapshotsForRemovedRoutines(dayUpdates);
+        await preserveRemovedRoutinesFailClosed({ removedIds: new Set([v]) });
         await updateProfile(p => {
           const next = getCustomRoutines(p).filter(r => r.id !== v);
           p.customRoutines = next;
@@ -9100,9 +9105,73 @@ document.addEventListener("click", async ev => {
     case "clear-swaps": S.undoConflict = null; updateProfile(p => { p.swaps = {}; }).catch(()=>{}); break;
   }
 });
-function collectSnapshotsForRemovedRoutines(removedIds){
-  if (!removedIds || !removedIds.size || !S.profile) return [];
-  const dates = new Set(Object.keys(S.days || {}));
+async function fetchFreshPersistedStateForRemoval(){
+  if (!S.store) return { serverProfile: S.profile, freshDays: { ...S.days } };
+  try {
+    const [rawProf, dayList] = await Promise.all([
+      typeof S.store.get === "function" ? S.store.get("app/profile") : Promise.resolve(S.profile),
+      typeof S.store.list === "function"
+        ? S.store.list("days", { order: "date", limit: 1000 })
+        : Promise.resolve(Object.entries(S.days || {}).map(([id, data]) => ({ id, data })))
+    ]);
+    const serverProfile = rawProf ? migrateProfile(rawProf) : S.profile;
+    const freshDays = {};
+    for (const [dt, d] of Object.entries(S.days || {})) {
+      if (d) freshDays[dt] = migrateDay(clone(d));
+    }
+    for (const item of (Array.isArray(dayList) ? dayList : [])) {
+      const d = item?.data;
+      const dt = d?.date || item?.id;
+      if (dt && d && typeof d === "object") freshDays[dt] = migrateDay(clone(d));
+    }
+    return { serverProfile, freshDays };
+  } catch (e) {
+    console.warn("fresh state read failed before routine removal", e);
+    saveErr(e);
+    throw e;
+  }
+}
+function activeKeyForRemovalDate(date, day, p){
+  if (!day || day.workout?.done) return null;
+  const rawOverride = normOverrideKey(day.override);
+  if (rawOverride === "rest") return null;
+  if (rawOverride && isValidSessionKey(rawOverride, p, day)) return rawOverride;
+  if (day.workoutDraft && hasDraftData(day.workoutDraft) && isValidSessionKey(day.workoutDraft.key, p, day)) {
+    return normOverrideKey(day.workoutDraft.key);
+  }
+  if (day.sessions && typeof day.sessions === "object") {
+    let bestKey = null, bestTs = "";
+    for (const [k, b] of Object.entries(day.sessions)) {
+      const wd = b?.workoutDraft;
+      if (!wd || !hasDraftData(wd)) continue;
+      const sk = normOverrideKey(wd.key || k);
+      if (!isValidSessionKey(sk, p, day)) continue;
+      const ts = String(wd.updatedAt || "");
+      if (!bestKey || ts > bestTs) { bestKey = sk; bestTs = ts; }
+    }
+    if (bestKey) return bestKey;
+  }
+  const prefix = date + "|";
+  for (const [k, d] of Object.entries(S.drafts || {})) {
+    if (!k.startsWith(prefix) || !hasDraftData(d)) continue;
+    const sk = normOverrideKey(d.key || k.slice(prefix.length));
+    if (isValidSessionKey(sk, p, day)) return sk;
+  }
+  if (day.lockedKey && isValidSessionKey(day.lockedKey, p, day)) return normOverrideKey(day.lockedKey);
+  const flex = getScheduleMode(p) === "flexible";
+  const isTrainDay = flex ? true : (p?.trainDays || []).includes(parseD(date).getDay());
+  return isTrainDay ? nextKey(date, p) : null;
+}
+function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, freshDays = null } = {}){
+  if (!removedIds || !removedIds.size || (!S.profile && !serverProfile)) return [];
+  const daysMap = freshDays || S.days || {};
+  const routineById = new Map();
+  for (const r of getCustomRoutines(S.profile)) routineById.set(r.id, r);
+  for (const r of getCustomRoutines(serverProfile)) routineById.set(r.id, r);
+  const effectiveProfile = serverProfile
+    ? { ...serverProfile, customRoutines: [...routineById.values()] }
+    : S.profile;
+  const dates = new Set([...Object.keys(S.days || {}), ...Object.keys(daysMap)]);
   if (S.date) dates.add(S.date);
   dates.add(todayStr());
   for (const k of Object.keys(S.drafts || {})) {
@@ -9111,12 +9180,12 @@ function collectSnapshotsForRemovedRoutines(removedIds){
   }
   const dayUpdates = [];
   for (const date of dates) {
-    const day = S.days[date] || {};
+    const day = daysMap[date] || {};
     if (day.workout?.done) continue;
-    const activePlan = planFor(date);
+    const activeKey = activeKeyForRemovalDate(date, day, effectiveProfile);
     const entries = [];
     for (const rtId of removedIds) {
-      const rt = findCustomRoutine(rtId);
+      const rt = routineById.get(rtId);
       if (!rt) continue;
       const localDraft = S.drafts[draftKey(date, rtId)];
       const hasLocalDraft = hasDraftData(localDraft);
@@ -9135,7 +9204,7 @@ function collectSnapshotsForRemovedRoutines(removedIds){
         rtId,
         snapshot: { id: rt.id, name: rt.name, exercises: snapshotExercises },
         draftToFlush: hasLocalDraft ? clone(localDraft) : null,
-        pinActive: activePlan.key === rtId
+        pinActive: activeKey === rtId
       });
     }
     if (entries.length) dayUpdates.push({ date, entries });
@@ -9154,6 +9223,8 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
         b.snapshot = clone(item.snapshot);
         if (item.draftToFlush) {
           setSessionDraft(d, item.rtId, { ...clone(item.draftToFlush), key: item.rtId, updatedAt: nowIso }, { mirrorLegacy: item.pinActive });
+        } else if (!b.workoutDraft && d.workoutDraft && String(d.workoutDraft.key || "") === item.rtId && hasDraftData(d.workoutDraft)) {
+          b.workoutDraft = clone(d.workoutDraft);
         }
         if (item.pinActive) {
           d.override = item.rtId;
@@ -9165,6 +9236,27 @@ async function persistSnapshotsForRemovedRoutines(dayUpdates){
       if (item.draftToFlush) clearSyncDraftTimers(draftKey(date, item.rtId));
     }
   }
+}
+async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll = false, keepIds = null } = {}){
+  const { serverProfile, freshDays } = await fetchFreshPersistedStateForRemoval();
+  // Hydrate fresh server day docs into S.days without touching Device B's local S.drafts.
+  for (const [dt, d] of Object.entries(freshDays)) S.days[dt] = d;
+  const allExistingIds = new Set([
+    ...getCustomRoutines(S.profile).map(r => r.id),
+    ...getCustomRoutines(serverProfile).map(r => r.id)
+  ]);
+  let effectiveRemoved;
+  if (replaceAll) {
+    effectiveRemoved = allExistingIds;
+  } else if (keepIds) {
+    effectiveRemoved = new Set([...allExistingIds].filter(id => !keepIds.has(id)));
+  } else {
+    effectiveRemoved = new Set(removedIds || []);
+  }
+  if (!effectiveRemoved.size) return new Set();
+  const dayUpdates = collectSnapshotsForRemovedRoutines(effectiveRemoved, { serverProfile, freshDays });
+  if (dayUpdates.length) await persistSnapshotsForRemovedRoutines(dayUpdates);
+  return new Set(dayUpdates.flatMap(u => u.entries.map(e => e.rtId)));
 }
 function clearSyncDraftTimers(targetKey = null){
   if (!syncDraft.timers) syncDraft.timers = {};

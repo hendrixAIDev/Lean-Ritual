@@ -1573,3 +1573,285 @@ test('Codex Round 2 [P1 #3]: fail-closed when day-doc PUT fails during routine d
     vm.runInContext('clearSyncDraftTimers()', app.ctx);
   }
 });
+
+test('Codex Round 3 [P1 #1]: stale Device B deleting or Replace-All-ing a routine over real HTTP preserves Device A newly synced draft, and fails closed if fresh read returns HTTP 500', async t => {
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'twodevice@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pw = 'two-device-strong-pw-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pw, name: 'Two Device',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pw })
+  });
+  assert.equal(si.status, 200);
+  const cookie = si.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  function makeHttpStore(failList = false) {
+    const apiReq = async (method, url, body) => {
+      const r = await fetch(`${srv.base}${url}`, {
+        method,
+        headers: { 'X-Bojin': '1', Cookie: cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw Object.assign(new Error(j?.message || `HTTP ${r.status}`), { status: r.status, code: j?.error || `http_${r.status}` });
+      return j;
+    };
+    return {
+      async get(p) {
+        const j = await apiReq('GET', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+        return j.exists ? j.data : null;
+      },
+      async set(p, d) {
+        await apiReq('PUT', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`, { data: d });
+      },
+      async del(p) {
+        await apiReq('DELETE', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+      },
+      async commit(changes) {
+        await apiReq('POST', '/api/doc-commit', {
+          changes: changes.map(c => ({ ...c, path: `${prefix}/${c.path}` }))
+        });
+      },
+      async list(col, opt = {}) {
+        if (failList) throw Object.assign(new Error('HTTP 500'), { status: 500, code: 'http_500' });
+        const q = new URLSearchParams({ col: `${prefix}/${col}` });
+        if (opt.order) { q.set('order', opt.order); q.set('dir', 'desc'); }
+        if (opt.limit) q.set('limit', String(opt.limit));
+        const j = await apiReq('GET', `/api/list?${q}`);
+        return j.docs;
+      }
+    };
+  }
+
+  async function mountHttpDevice(today, failList = false) {
+    const httpStore = makeHttpStore(failList);
+    const prof = await httpStore.get('app/profile');
+    const dayRows = await httpStore.list('days', { order: 'date', limit: 1000 }).catch(() => []);
+    const daysMap = {};
+    for (const r of dayRows) if (r.data?.date) daysMap[r.data.date] = r.data;
+    const app = createFrontendApp({ today, profileOverrides: prof, days: daysMap });
+    app.ctx.__httpStore = httpStore;
+    vm.runInContext('S.store = __httpStore;', app.ctx);
+    return { app, httpStore };
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+
+  for (const op of ['delete', 'replace']) {
+    const adminStore = makeHttpStore(false);
+    await adminStore.set('app/profile', seedProfile);
+    await adminStore.del('days/2026-12-01');
+
+    // 1. Hydrate Device B (stale: zero drafts on 2026-12-01) and open Me
+    const { app: devB } = await mountHttpDevice('2026-12-01');
+    await devB.clickAct('tab', 'me');
+    assert.equal(vm.runInContext('S.days["2026-12-01"]', devB.ctx), undefined, `${op}: Device B starts without 2026-12-01`);
+
+    // 2. Device A enters 60 kg x 8 on rt_a and syncs to HTTP server
+    const { app: devA } = await mountHttpDevice('2026-12-01');
+    devA.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+    devA.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+    // Flush Device A's draft immediately to HTTP server (simulating syncDraft completing on Device A)
+    await vm.runInContext(`(async () => {
+      const d = S.drafts[draftKey("2026-12-01", "rt_a")];
+      await updateDay("2026-12-01", x => {
+        setSessionDraft(x, "rt_a", { ...clone(d), key: "rt_a", updatedAt: new Date().toISOString() });
+      }, { quiet: true });
+      clearSyncDraftTimers();
+    })()`, devA.ctx);
+
+    // 3. Stale Device B (WITHOUT reloading first!) deletes rt_a OR runs Replace All -> rt_c
+    if (op === 'delete') {
+      await devB.clickAct('me-rt-del', 'rt_a');
+      await devB.clickAct('me-rt-del', 'rt_a');
+    } else {
+      vm.runInContext(`
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+      `, devB.ctx);
+      await devB.clickAct('me-import-commit', 'replace');
+    }
+
+    // 4. Verify real HTTP server day doc has BOTH Device A's 60x8 workoutDraft AND rt_a snapshot!
+    const srvDay = await adminStore.get('days/2026-12-01');
+    assert.ok(srvDay?.sessions?.rt_a?.snapshot, `${op}: server day must contain rt_a snapshot`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', `${op}: Device A 60 kg must remain intact`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', `${op}: Device A 8 reps must remain intact`);
+    assert.equal(srvDay.override, 'rt_a', `${op}: server day pins rt_a active`);
+
+    // 5. Fresh client hydrated from HTTP server sees rt_a selectable on Today with 60 kg x 8 intact
+    const { app: reloaded } = await mountHttpDevice('2026-12-01');
+    const reloadedPlan = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', reloaded.ctx));
+    assert.equal(reloadedPlan.key, 'rt_a');
+    assert.equal(reloadedPlan.isSnapshot, true);
+    assert.match(reloaded.appEl.innerHTML, /data-v="rt_a"/);
+    if (op === 'replace') assert.match(reloaded.appEl.innerHTML, /data-v="rt_c"/);
+    const reloadedDraft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', reloaded.ctx));
+    assert.equal(reloadedDraft.exercises[0].sets[0].w, '60');
+    assert.equal(reloadedDraft.exercises[0].sets[0].r, '8');
+
+    vm.runInContext('clearSyncDraftTimers()', devA.ctx);
+    vm.runInContext('clearSyncDraftTimers()', devB.ctx);
+    vm.runInContext('clearSyncDraftTimers()', reloaded.ctx);
+  }
+
+  // 6. Fail-closed when pre-delete fresh server fetch (GET /api/list) returns HTTP 500
+  const adminStore = makeHttpStore(false);
+  await adminStore.set('app/profile', seedProfile);
+  const { app: failingDev } = await mountHttpDevice('2026-12-01', false);
+  failingDev.ctx.__failingStore = makeHttpStore(true);
+  vm.runInContext('S.store = __failingStore;', failingDev.ctx);
+  await failingDev.clickAct('tab', 'me');
+  await failingDev.clickAct('me-rt-del', 'rt_a');
+  await failingDev.clickAct('me-rt-del', 'rt_a');
+  assert.deepEqual(
+    (await adminStore.get('app/profile')).customRoutines.map(r => r.id),
+    ['rt_a', 'rt_b'],
+    'HTTP 500 on fresh days read must abort BEFORE mutating server profile'
+  );
+  assert.deepEqual(
+    JSON.parse(vm.runInContext('JSON.stringify(getCustomRoutines().map(r => r.id))', failingDev.ctx)),
+    ['rt_a', 'rt_b'],
+    'HTTP 500 on fresh days read must keep S.profile untouched'
+  );
+  vm.runInContext('clearSyncDraftTimers()', failingDev.ctx);
+});
+
+test('Codex Round 3 [P1 #2]: editing an exercise in an archived snapshot or free/custom session NEVER overwrites profile.exEdits shared with other routines', async () => {
+  const longEdit = { name: '上斜哑铃卧推', sets: 4, lo: 8, hi: 10, timed: false, inc: 2.5, rest: '2–3 分钟' };
+  const app = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: {
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      exEdits: { '平板杠铃卧推': longEdit },
+      customRoutines: [
+        {
+          id: 'rt_a',
+          name: '推日 A',
+          exercises: [
+            { exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }
+          ]
+        },
+        {
+          id: 'rt_b',
+          name: '胸肩 B',
+          exercises: [
+            { exId: 'ex_b1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }
+          ]
+        }
+      ]
+    }
+  });
+
+  // 1. Type 60 kg x 8 on Bench inside rt_a, then delete rt_a in Me so rt_a becomes an archived snapshot
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+  await app.clickAct('tab', 'me');
+  await app.clickAct('me-rt-del', 'rt_a');
+  await app.clickAct('me-rt-del', 'rt_a');
+  await app.clickAct('tab', 'today');
+
+  assert.equal(vm.runInContext('planFor("2026-12-01").key', app.ctx), 'rt_a');
+  assert.equal(vm.runInContext('planFor("2026-12-01").isSnapshot', app.ctx), true);
+
+  // 2. Open editor on Bench inside archived rt_a: scope MUST be "once" (NOT inherited "always"), scope toggle & ed-remove-always hidden
+  await app.clickAct('ed-open', '0');
+  assert.equal(vm.runInContext('S.ed.scope', app.ctx), 'once', 'archived snapshot must initialize scope to once even when profile.exEdits exists');
+  assert.doesNotMatch(app.appEl.innerHTML, /data-act="ed-scope"/, 'scope toggle must be hidden on archived snapshot');
+  assert.doesNotMatch(app.appEl.innerHTML, /data-act="ed-remove-always"/, 'permanent remove must be hidden on archived snapshot');
+
+  // 3. Edit name/sets and save (even if scope were somehow forced to "always", saveEdit clamps it to "once")
+  app.setVal('ed-name', '器械推胸');
+  app.setVal('ed-sets', '5');
+  app.setVal('ed-lo', '10');
+  app.setVal('ed-hi', '12');
+  vm.runInContext('S.ed.scope = "always";', app.ctx);
+  await app.clickAct('ed-save');
+
+  // Archived rt_a shows the new session-scoped change and preserves 60 kg x 8
+  const planA = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+  assert.equal(planA.ex[0].name, '器械推胸');
+  assert.equal(planA.ex[0].sets, 5);
+  const draftA = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', app.ctx));
+  assert.equal(draftA.exercises[0].sets[0].w, '60');
+  assert.equal(draftA.exercises[0].sets[0].r, '8');
+
+  // S.profile.exEdits['平板杠铃卧推'] and server profile MUST be 100% unchanged!
+  const memEdit = JSON.parse(vm.runInContext('JSON.stringify(S.profile.exEdits["平板杠铃卧推"])', app.ctx));
+  assert.equal(memEdit.name, '上斜哑铃卧推');
+  assert.equal(memEdit.sets, 4);
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].name, '上斜哑铃卧推');
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].sets, 4);
+
+  // Even clicking reset on archived rt_a must NOT delete profile.exEdits['平板杠铃卧推']!
+  await app.clickAct('ed-open', '0');
+  await app.clickAct('ed-reset');
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].name, '上斜哑铃卧推');
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].sets, 4);
+
+  // 4. Switching to rt_b still shows rt_b's original profile.exEdits override untouched!
+  await app.clickAct('override', 'rt_b');
+  await app.clickAct('override-confirm');
+  const planB = JSON.parse(vm.runInContext('JSON.stringify(planFor("2026-12-01"))', app.ctx));
+  assert.equal(planB.ex[0].name, '上斜哑铃卧推');
+  assert.equal(planB.ex[0].sets, 4);
+
+  // 5. Editing Bench inside free/custom workout also leaves profile.exEdits['平板杠铃卧推'] untouched!
+  await app.clickAct('override', 'custom');
+  await app.clickAct('addex-open');
+  app.setVal('addex-name', '平板杠铃卧推');
+  app.setVal('addex-sets', '3');
+  app.setVal('addex-lo', '8');
+  app.setVal('addex-hi', '12');
+  await app.clickAct('addex-save');
+  await app.clickAct('ed-open', '0');
+  assert.equal(vm.runInContext('S.ed.scope', app.ctx), 'once');
+  app.setVal('ed-name', '双杠臂屈伸');
+  await app.clickAct('ed-save');
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].name, '上斜哑铃卧推');
+  assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].sets, 4);
+  vm.runInContext('clearSyncDraftTimers()', app.ctx);
+});
