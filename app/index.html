@@ -8522,7 +8522,18 @@ document.addEventListener("click", async ev => {
         break;
       }
       S.ed = null; S.addEx = null; S.switchConfirm = null;
-      try { await updateDay(date, d => { d.override = nextVal; delete d.lockedKey; }); } catch {}
+      const prevKey = plan.key;
+      const prevDk = prevKey ? draftKey(date, prevKey) : null;
+      const capturedPrevSig = prevDk ? draftContentSignature(S.drafts[prevDk]) : "";
+      try {
+        await updateDay(date, d => { d.override = nextVal; delete d.lockedKey; });
+        if (prevDk && prevKey !== targetKey && !S.days[date]?.workout?.done) {
+          const latestPrevSig = draftContentSignature(S.drafts[prevDk]);
+          if (latestPrevSig !== capturedPrevSig && !syncDraft.timers?.[prevDk]) {
+            syncDraft(date, prevKey);
+          }
+        }
+      } catch {}
       break;
     }
     case "override-confirm": {
@@ -8530,7 +8541,7 @@ document.addEventListener("click", async ev => {
       if (!sc) break;
       S.ed = null; S.addEx = null; S.switchConfirm = null;
       const fromDk = sc.fromKey ? draftKey(sc.date, sc.fromKey) : null;
-      // Unconditionally cancel any pending autosave timer on the session we are leaving so it cannot fire later and overwrite server state!
+      // Unconditionally cancel any pending autosave timer on the session we are leaving BEFORE starting the async write!
       if (fromDk) clearSyncDraftTimers(fromDk);
       const fromDraft = fromDk ? S.drafts[fromDk] : null;
       const flushFrom = !!(sc.fromKey && fromDraft && hasDraftData(fromDraft));
@@ -8564,21 +8575,40 @@ document.addEventListener("click", async ev => {
           d.override = sc.toKey || null;
           delete d.lockedKey;
         });
-        if (!S.days[sc.date]?.workout?.done) {
-          if (fromDk) clearSyncDraftTimers(fromDk);
+        if (!S.days[sc.date]?.workout?.done && fromDk) {
+          const latestOutDraft = S.drafts[fromDk];
+          const latestOutSig = draftContentSignature(latestOutDraft);
+          const editedInFlight = latestOutSig !== localSig;
           if (switchOutcome.kind === "flushed") {
             recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
-          } else if (switchOutcome.kind === "keepServer" && switchOutcome.storedDraft) {
-            S.drafts[fromDk] = clone(switchOutcome.storedDraft);
-            recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
-            persistDrafts();
+            if (editedInFlight) {
+              if (!syncDraft.timers?.[fromDk]) syncDraft(sc.date, sc.fromKey);
+            } else {
+              clearSyncDraftTimers(fromDk);
+            }
+          } else if (switchOutcome.kind === "keepServer") {
+            if (editedInFlight) {
+              if (!syncDraft.timers?.[fromDk]) syncDraft(sc.date, sc.fromKey);
+            } else {
+              clearSyncDraftTimers(fromDk);
+              if (switchOutcome.storedDraft) {
+                S.drafts[fromDk] = clone(switchOutcome.storedDraft);
+                recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
+                persistDrafts();
+              }
+            }
           } else if (switchOutcome.kind === "conflictArchived") {
+            // Cancel any in-flight timer queued on fromDk; route post-capture edits onto the forked conflictKey!
+            clearSyncDraftTimers(fromDk);
             S.drafts[fromDk] = clone(switchOutcome.storedDraft);
             recordSyncedDraft(sc.date, sc.fromKey, switchOutcome.storedDraft);
             const cdk = draftKey(sc.date, switchOutcome.conflictKey);
-            S.drafts[cdk] = clone(switchOutcome.localConflictDraft);
+            S.drafts[cdk] = editedInFlight
+              ? { ...clone(latestOutDraft), key: switchOutcome.conflictKey }
+              : clone(switchOutcome.localConflictDraft);
             recordSyncedDraft(sc.date, switchOutcome.conflictKey, switchOutcome.localConflictDraft);
             persistDrafts();
+            if (editedInFlight) syncDraft(sc.date, switchOutcome.conflictKey);
           }
         }
       } catch {}
@@ -10607,9 +10637,14 @@ function syncDraft(date, key){
       .then(() => {
         if (syncOutcome.kind === "normal") {
           recordSyncedDraft(date, key, syncedCopy);
+          const latestNormal = S.drafts[timerKey];
+          if (latestNormal && draftContentSignature(latestNormal) !== localSig && !syncDraft.timers?.[timerKey]) {
+            syncDraft(date, key);
+          }
         } else if (syncOutcome.kind === "conflictForked") {
           const latestLocal = S.drafts[timerKey];
           const typedWhileInFlight = latestLocal && draftContentSignature(latestLocal) !== localSig;
+          clearSyncDraftTimers(timerKey);
           const cdk = draftKey(date, syncOutcome.conflictKey);
           S.drafts[timerKey] = clone(syncOutcome.storedDraft);
           recordSyncedDraft(date, key, syncOutcome.storedDraft);
@@ -10619,9 +10654,15 @@ function syncDraft(date, key){
           if (typedWhileInFlight) syncDraft(date, syncOutcome.conflictKey);
           if (syncOutcome.stillViewingKey && S.tab === "today" && S.date === date) render();
         } else if (syncOutcome.kind === "adoptServer") {
-          S.drafts[timerKey] = clone(syncOutcome.storedDraft);
-          recordSyncedDraft(date, key, syncOutcome.storedDraft);
-          persistDrafts();
+          const latestAdopt = S.drafts[timerKey];
+          const typedWhileInFlight = latestAdopt && draftContentSignature(latestAdopt) !== localSig;
+          if (typedWhileInFlight) {
+            if (!syncDraft.timers?.[timerKey]) syncDraft(date, key);
+          } else {
+            S.drafts[timerKey] = clone(syncOutcome.storedDraft);
+            recordSyncedDraft(date, key, syncOutcome.storedDraft);
+            persistDrafts();
+          }
         }
       })
       .catch(() => {});

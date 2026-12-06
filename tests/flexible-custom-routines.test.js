@@ -3789,3 +3789,287 @@ test('Codex Round 9 [P1]: Chromium HTTP pending autosave + switch to recovered L
 
   await ctxB.close();
 });
+
+test('Codex Round 10 [P1]: Chromium HTTP delayed switch commit + in-flight typing (57x10) on divergent outgoing session preserves 40x5, 45x6, and 57x10', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) {
+    t.skip('Playwright/Chromium not installed in this environment');
+    return;
+  }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r10inflight@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'r10-inflight-strong-pw-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R10 InFlight',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext(preLocalStorage = null) {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    if (preLocalStorage) {
+      await page.addInitScript(entries => {
+        if (!sessionStorage.getItem('__r10_seeded')) {
+          sessionStorage.setItem('__r10_seeded', '1');
+          for (const [k, v] of Object.entries(entries)) {
+            if (v === null) localStorage.removeItem(k);
+            else localStorage.setItem(k, v);
+          }
+        }
+      }, preLocalStorage);
+    }
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openSignedInContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+
+  const { bctx: ctx, page } = await openSignedInContext({
+    [`bj-user:${me.id}:bj-drafts`]: JSON.stringify({
+      [todayDate]: mkDraft('rt_a', '45', '6'),
+      [`${todayDate}|rt_a`]: mkDraft('rt_a', '55', '9')
+    }),
+    [`bj-user:${me.id}:bj-draft-baselines`]: null,
+    [`bj-user:${me.id}:bj-draft-recovery-sessions`]: null
+  });
+  await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '55');
+  const recoveryKey = await page.evaluate(() => Object.values(S.localRecoverySessions)[0]?.sessionKey);
+  assert.match(recoveryKey || '', /^rt_local_[a-z0-9]+$/);
+
+  // Intercept and pause the switch commit request to days/<todayDate>
+  let holdSwitchCommit = true;
+  let commitArrivedResolve;
+  const commitArrived = new Promise(r => { commitArrivedResolve = r; });
+  let releaseCommitResolve;
+  const releaseCommit = new Promise(r => { releaseCommitResolve = r; });
+
+  await page.route('**/api/doc*', async route => {
+    const req = route.request();
+    const m = req.method();
+    const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+      || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+    if (holdSwitchCommit && isDayWrite) {
+      holdSwitchCommit = false;
+      commitArrivedResolve();
+      await releaseCommit;
+    }
+    await route.continue();
+  });
+
+  // Click Local draft pill and confirm switch -> pauses while PUT/commit is in flight!
+  await page.locator(`button[data-act="override"][data-v="${recoveryKey}"]`).click();
+  await page.locator('button[data-act="override-confirm"]').click();
+  await commitArrived;
+
+  // While switch commit is STILL in flight, enter 57 kg x 10 into the still-rendered outgoing rt_a inputs!
+  await page.locator('input[data-set="0.0.w"]').fill('57');
+  await page.locator('input[data-set="0.0.r"]').fill('10');
+
+  // Release the delayed switch commit and wait for switch to settle + follow-up autosave of 57x10 to land!
+  releaseCommitResolve();
+  await page.waitForFunction(rk => planFor(todayStr()).key === rk, recoveryKey, { timeout: 10000 });
+
+  // Wait until follow-up autosave persists 57x10 onto the forked conflictKey on the server!
+  const deadline = Date.now() + 8000;
+  let srvAfter = null;
+  let forkedKey = null;
+  while (Date.now() < deadline) {
+    srvAfter = await apiGetDoc(`days/${todayDate}`);
+    forkedKey = Object.keys(srvAfter?.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k) && k !== recoveryKey);
+    const s0 = forkedKey ? srvAfter.sessions[forkedKey]?.workoutDraft?.exercises?.[0]?.sets?.[0] : null;
+    if (s0 && s0.w === '57' && s0.r === '10') break;
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  // Assert: active Today is Local draft (45x6), server rt_a is STILL 40x5, forked conflictKey has 57x10 (NOT 55x9!)
+  assert.equal(await page.evaluate(() => planFor(todayStr()).key), recoveryKey, 'active session is Local draft');
+  assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '45');
+  assert.equal(await page.locator('input[data-set="0.0.r"]').inputValue(), '6');
+  assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'server rt_a MUST stay 40 kg');
+  assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'server rt_a MUST stay 5 reps');
+  assert.ok(forkedKey, 'forked conflictKey exists on server');
+  assert.ok(srvAfter.sessions[forkedKey]?.snapshot, 'forked conflictKey has .snapshot');
+  assert.equal(srvAfter.sessions[forkedKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '57', 'server conflictKey MUST hold in-flight 57 kg (not 55)');
+  assert.equal(srvAfter.sessions[forkedKey].workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '10', 'server conflictKey MUST hold in-flight 10 reps (not 9)');
+  const localFork = await page.evaluate(fk => S.drafts[draftKey(todayStr(), fk)], forkedKey);
+  assert.equal(localFork.exercises[0].sets[0].w, '57', 'local state holds 57 kg on conflictKey');
+  assert.equal(localFork.exercises[0].sets[0].r, '10', 'local state holds 10 reps on conflictKey');
+
+  // Fresh Chromium context sees 40x5, 45x6, and 57x10 across all 3 switcher pills!
+  const { bctx: ctxFresh, page: pageFresh } = await openSignedInContext();
+  await pageFresh.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+  const seenFresh = [];
+  for (const tk of ['rt_a', recoveryKey, forkedKey]) {
+    const cur = await pageFresh.evaluate(() => planFor(todayStr()).key);
+    if (cur !== tk) {
+      await pageFresh.locator(`button[data-act="override"][data-v="${tk}"]`).click();
+      const hasConfirm = await pageFresh.locator('button[data-act="override-confirm"]').isVisible().catch(() => false);
+      if (hasConfirm) await pageFresh.locator('button[data-act="override-confirm"]').click();
+      await pageFresh.waitForFunction(k => planFor(todayStr()).key === k, tk, { timeout: 10000 });
+    }
+    const w = await pageFresh.locator('input[data-set="0.0.w"]').inputValue();
+    const r = await pageFresh.locator('input[data-set="0.0.r"]').inputValue();
+    seenFresh.push(`${w}x${r}`);
+  }
+  assert.deepEqual(seenFresh.sort(), ['40x5', '45x6', '57x10'], 'fresh browser recovers 40x5, 45x6, and 57x10');
+
+  await ctx.close();
+  await ctxFresh.close();
+});
+
+test('Codex Round 10 [P1]: delayed switch commit + in-flight typing (57x10) on non-divergent confirmed switch AND direct confirmless switch persists 57x10', async () => {
+  const profileOverrides = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+
+  for (const mode of ['non-divergent-confirmed', 'direct-confirmless']) {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = fn => { const id = ++tid; timers.set(id, fn); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+
+    if (mode === 'non-divergent-confirmed') {
+      // Type 55x9 on rt_a (non-divergent: server is empty)
+      app.fireInput({ dataset: { set: '0.0.w' }, value: '55' });
+      app.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+    }
+
+    // Delay the first store.commit for days/2026-12-01
+    const origCommit = app.store.commit;
+    let holdOnce = true;
+    let commitStartedResolve;
+    const commitStarted = new Promise(r => { commitStartedResolve = r; });
+    let releaseResolve;
+    const release = new Promise(r => { releaseResolve = r; });
+    app.store.commit = async changes => {
+      if (holdOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        holdOnce = false;
+        commitStartedResolve();
+        await release;
+      }
+      return origCommit(changes);
+    };
+
+    let switchPromise;
+    if (mode === 'non-divergent-confirmed') {
+      await app.clickAct('override', 'rt_b');
+      switchPromise = app.clickAct('override-confirm');
+    } else {
+      switchPromise = app.clickAct('override', 'rt_b');
+    }
+    await commitStarted;
+
+    // While switch commit is STILL in flight, user types 57x10 into the still-rendered rt_a inputs!
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '57' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '10' });
+
+    // Release delayed switch commit
+    releaseResolve();
+    await switchPromise;
+
+    // Local S.drafts[date|rt_a] MUST still hold 57x10 AND an autosave timer MUST remain armed!
+    const localRtA = JSON.parse(vm.runInContext('JSON.stringify(S.drafts["2026-12-01|rt_a"])', app.ctx));
+    assert.equal(localRtA.exercises[0].sets[0].w, '57', `${mode}: in-flight 57 kg preserved locally`);
+    assert.equal(localRtA.exercises[0].sets[0].r, '10', `${mode}: in-flight 10 reps preserved locally`);
+    assert.ok(timers.size > 0, `${mode}: follow-up autosave timer MUST remain armed for 57x10`);
+
+    // Execute the armed autosave timer and await the day lock!
+    for (const [id, fn] of [...timers.entries()]) { timers.delete(id); fn(); }
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+
+    const srvDay = app.docs.get('days/2026-12-01');
+    assert.equal(srvDay.override, 'rt_b', `${mode}: active override stays on rt_b`);
+    assert.equal(srvDay.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '57', `${mode}: server persisted in-flight 57 kg`);
+    assert.equal(srvDay.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '10', `${mode}: server persisted in-flight 10 reps`);
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+});
