@@ -4442,3 +4442,396 @@ test('Codex Round 11 [P2]: in-flight explicit clears during switch commit AND di
     vm.runInContext('clearSyncDraftTimers()', app.ctx);
   }
 });
+
+test('Codex Round 12 [P2] (Chromium HTTP): one-shot HTTP 503 during direct switch or override-confirm re-arms conflict-aware autosave', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('playwright/chromium unavailable'); return; }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r12retry@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'CodexRound12Pass!2026';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R12 Retry',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openSignedInContext() {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  async function installOneShot503(page, todayDate) {
+    let fired = false;
+    let resolveHit;
+    const hit = new Promise(r => { resolveHit = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (!fired && isDayWrite) {
+        fired = true;
+        resolveHit();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+    return () => Promise.race([
+      hit,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('one-shot 503 was not triggered within 8s')), 8000))
+    ]);
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openSignedInContext();
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  // Case A (Codex's exact repro): 40x5 synced in rt_a -> clear both inputs -> tap rt_b before 2s debounce -> one-shot HTTP 503 -> stays in rt_a -> re-armed autosave clears 40x5 on server!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '40');
+    const hit503 = await installOneShot503(page, todayDate);
+
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await hit503();
+
+    // Wait for failed switch promise to settle and assert app stayed in rt_a with re-armed timer
+    await page.waitForFunction(dt => Boolean(syncDraft.timers?.[`${dt}|rt_a`]), todayDate, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => planFor(todayStr()).key), 'rt_a', 'Case A: stays in rt_a after 503');
+
+    // Wait past the 2s debounce window for the re-armed autosave to flush the clear
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      if (!srvAfter?.sessions?.rt_a?.workoutDraft) break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, 'Case A: re-armed autosave MUST clear 40x5 on server');
+    assert.equal(srvAfter?.workoutDraft, undefined, 'Case A: legacy workoutDraft MUST remain empty');
+    await bctx.close();
+
+    // Fresh browser context verifies rt_a is cleared
+    const { bctx: freshCtx, page: freshPage } = await openSignedInContext();
+    await freshPage.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await freshPage.locator('input[data-set="0.0.w"]').inputValue(), '', 'Case A fresh: kg empty');
+    assert.equal(await freshPage.locator('input[data-set="0.0.r"]').inputValue(), '', 'Case A fresh: reps empty');
+    await freshCtx.close();
+  }
+
+  // Case B: one-shot HTTP 503 on override-confirm with pending clear -> stays in rt_a, confirm box dismissed, re-armed autosave clears 40x5!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:10:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    const hit503 = await installOneShot503(page, todayDate);
+
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('input[data-set="0.0.w"]').fill('');
+    await page.locator('input[data-set="0.0.r"]').fill('');
+    await page.locator('button[data-act="override-confirm"]').click();
+    await hit503();
+
+    await page.waitForFunction(dt => Boolean(syncDraft.timers?.[`${dt}|rt_a`]), todayDate, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => planFor(todayStr()).key), 'rt_a', 'Case B: stays in rt_a after 503');
+    assert.equal(await page.locator('button[data-act="override-confirm"]').count(), 0, 'Case B: stale confirm box dismissed cleanly');
+
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      if (!srvAfter?.sessions?.rt_a?.workoutDraft) break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft, undefined, 'Case B: re-armed autosave MUST clear 40x5 after confirm 503');
+    await bctx.close();
+  }
+
+  // Case C: one-shot HTTP 503 on override-confirm with pending 55x9 edit (normal AND diverged conflict preserving server 60x8!)
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:20:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    const hit503 = await installOneShot503(page, todayDate);
+
+    await page.locator('input[data-set="0.0.w"]').fill('55');
+    await page.locator('input[data-set="0.0.r"]').fill('9');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').click();
+    await hit503();
+
+    await page.waitForFunction(dt => Boolean(syncDraft.timers?.[`${dt}|rt_a`]), todayDate, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => planFor(todayStr()).key), 'rt_a', 'Case C1: stays in rt_a after 503');
+
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      const s0 = srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0];
+      if (s0?.w === '55' && s0?.r === '9') break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55', 'Case C1: re-armed autosave persists 55 kg');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9', 'Case C1: re-armed autosave persists 9 reps');
+    await bctx.close();
+  }
+
+  // Case C2 (Diverged conflict variant): Device 2 synced 60x8 on server, local edits 40x5 -> 55x9, confirm switch hits 503 -> re-armed autosave archives 55x9 without overwriting 60x8!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:30:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openSignedInContext();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await apiPutDoc(`days/${todayDate}`, {
+      date: todayDate,
+      meals: [],
+      sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '60', '8', `${todayDate}T10:35:00.000Z`) } }
+    });
+    const hit503 = await installOneShot503(page, todayDate);
+
+    await page.locator('input[data-set="0.0.w"]').fill('55');
+    await page.locator('input[data-set="0.0.r"]').fill('9');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').click();
+    await hit503();
+
+    await page.waitForFunction(dt => Boolean(syncDraft.timers?.[`${dt}|rt_a`]), todayDate, { timeout: 5000 });
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    let forkedKey = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      forkedKey = Object.keys(srvAfter?.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+      if (forkedKey) break;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', 'Case C2: server rt_a MUST preserve 60 kg');
+    assert.equal(srvAfter?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', 'Case C2: server rt_a MUST preserve 8 reps');
+    assert.ok(forkedKey, 'Case C2: re-armed conflict-aware autosave archived 55x9 onto rt_local_...');
+    assert.equal(srvAfter.sessions[forkedKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55', 'Case C2: archived pill has 55 kg');
+    assert.equal(srvAfter.sessions[forkedKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9', 'Case C2: archived pill has 9 reps');
+    await bctx.close();
+  }
+});
+
+test('Codex Round 12 [P2]: one-shot 503 during routine removal, aborted logout, and save-workout re-arms canceled syncDraft timers', async () => {
+  const profileOverrides = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const seededDay = {
+    date: '2026-12-01',
+    meals: [],
+    sessions: {
+      rt_a: {
+        workoutDraft: {
+          key: 'rt_a',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+          exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w: '40', r: '5' }, { w: '', r: '' }, { w: '', r: '' }] }],
+          feel: '', pain: 'none', painArea: '', note: ''
+        }
+      }
+    }
+  };
+
+  // Part 1: one-shot 503 during preserveRemovedRoutinesFailClosed (me-rt-del) after clearing 40x5 -> re-arms timer and clears server draft
+  {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides, days: { '2026-12-01': structuredClone(seededDay) } });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, ms }); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+
+    vm.runInContext('recordSyncedDraft("2026-12-01", "rt_a", S.days["2026-12-01"].sessions.rt_a.workoutDraft);', app.ctx);
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+    assert.ok(vm.runInContext('Boolean(syncDraft.timers?.["2026-12-01|rt_a"])', app.ctx), 'Part 1: clear armed syncDraft timer');
+
+    const origCommit = app.store.commit;
+    let failOnce = true;
+    app.store.commit = async changes => {
+      if (failOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        failOnce = false;
+        throw Object.assign(new Error('HTTP 503'), { status: 503 });
+      }
+      return origCommit(changes);
+    };
+
+    await app.clickAct('me-rt-del', 'rt_a');
+    await app.clickAct('me-rt-del', 'rt_a');
+    const armedId1 = vm.runInContext('syncDraft.timers?.["2026-12-01|rt_a"]', app.ctx);
+    assert.ok(armedId1 && timers.has(armedId1), 'Part 1: failed routine delete MUST re-arm canceled timer');
+    const fn1 = timers.get(armedId1).fn; timers.delete(armedId1); fn1();
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+    assert.equal(app.docs.get('days/2026-12-01')?.sessions?.rt_a?.workoutDraft, undefined, 'Part 1: re-armed timer cleared rt_a draft');
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+
+  // Part 2: one-shot 503 during logout (user cancels confirm and stays logged in) after clearing 40x5 -> re-arms timer and clears server draft
+  {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides, days: { '2026-12-01': structuredClone(seededDay) } });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, ms }); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+    app.ctx.confirm = () => false;
+
+    vm.runInContext('recordSyncedDraft("2026-12-01", "rt_a", S.days["2026-12-01"].sessions.rt_a.workoutDraft);', app.ctx);
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '' });
+    assert.ok(vm.runInContext('Boolean(syncDraft.timers?.["2026-12-01|rt_a"])', app.ctx), 'Part 2: clear armed syncDraft timer');
+
+    const origCommit = app.store.commit;
+    let failOnce = true;
+    app.store.commit = async changes => {
+      if (failOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        failOnce = false;
+        throw Object.assign(new Error('HTTP 503'), { status: 503 });
+      }
+      return origCommit(changes);
+    };
+
+    await app.clickAct('logout');
+    const armedId2 = vm.runInContext('syncDraft.timers?.["2026-12-01|rt_a"]', app.ctx);
+    assert.ok(armedId2 && timers.has(armedId2), 'Part 2: aborted logout MUST re-arm canceled syncDraft timer');
+    const fn2 = timers.get(armedId2).fn; timers.delete(armedId2); fn2();
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+    assert.equal(app.docs.get('days/2026-12-01')?.sessions?.rt_a?.workoutDraft, undefined, 'Part 2: re-armed timer cleared rt_a draft after aborted logout');
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+
+  // Part 3: one-shot 503 during save-workout after typing 55x9 -> re-arms timer and syncs 55x9 draft
+  {
+    const app = createFrontendApp({ today: '2026-12-01', profileOverrides, days: { '2026-12-01': structuredClone(seededDay) } });
+    const timers = new Map();
+    let tid = 0;
+    app.ctx.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { fn, ms }); return id; };
+    app.ctx.clearTimeout = id => { timers.delete(id); };
+
+    vm.runInContext('recordSyncedDraft("2026-12-01", "rt_a", S.days["2026-12-01"].sessions.rt_a.workoutDraft);', app.ctx);
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '55' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '9' });
+    assert.ok(vm.runInContext('Boolean(syncDraft.timers?.["2026-12-01|rt_a"])', app.ctx), 'Part 3: edit armed syncDraft timer');
+
+    const origCommit = app.store.commit;
+    let failOnce = true;
+    app.store.commit = async changes => {
+      if (failOnce && changes.some(c => c.path === 'days/2026-12-01')) {
+        failOnce = false;
+        throw Object.assign(new Error('HTTP 503'), { status: 503 });
+      }
+      return origCommit(changes);
+    };
+
+    await app.clickAct('save-workout');
+    const armedId3 = vm.runInContext('syncDraft.timers?.["2026-12-01|rt_a"]', app.ctx);
+    assert.ok(armedId3 && timers.has(armedId3), 'Part 3: failed save-workout MUST re-arm canceled timer');
+    const fn3 = timers.get(armedId3).fn; timers.delete(armedId3); fn3();
+    await vm.runInContext('(locks["days/2026-12-01"] || Promise.resolve())', app.ctx);
+    await new Promise(r => setImmediate(r));
+    assert.equal(app.docs.get('days/2026-12-01')?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55', 'Part 3: re-armed timer persisted 55 kg');
+    assert.equal(app.docs.get('days/2026-12-01')?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9', 'Part 3: re-armed timer persisted 9 reps');
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+});
