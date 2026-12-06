@@ -97,33 +97,14 @@ function createPage({storage = {}, confirmImpl, logoutImpl, deleteAccountImpl, s
   return {ctx, localStorage, location, events, prompts, listeners, clickLogout: () => clickAct('logout'), clickAct};
 }
 
-test('syncDraft and rescueDrafts remain byte-identical to origin/main', () => {
-  const expectedSyncDraft = [
-    'function syncDraft(date, key){',
-    '  clearTimeout(syncDraft.t);',
-    '  syncDraft.t = setTimeout(() => {',
-    '    const d = S.drafts[draftKey(date, key)]; if (!d) return;',
-    '    if (S.days[date]?.workout?.done && S.days[date].workout.key === key) return;',
-    '    updateDay(date, x => { x.workoutDraft = {...clone(d), key, updatedAt:new Date().toISOString()}; }, {quiet:true, silent:true}).catch(() => {});',
-    '  }, 2000);',
-    '}'
-  ].join('\n');
-  const expectedRescueDrafts = [
-    'function rescueDrafts(){',
-    '  if (!S.profile) return;',
-    '  const found = [];',
-    '  for (const [k, d] of Object.entries(S.drafts || {})) {',
-    '    if (!d?.exercises?.some(e => e.sets?.some(s => s.r !== "" || s.w !== ""))) continue;',
-    '    const date = k.split("|")[0];',
-    '    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || S.days[date]?.workout?.done) continue;',
-    '    found.push(date);',
-    '    updateDay(date, x => { if (!x.workout?.done && !x.workoutDraft) x.workoutDraft = {...clone(d), key:d.key, updatedAt:new Date().toISOString()}; }, {quiet:true, silent:true}).catch(() => {});',
-    '  }',
-    '  if (found.length) toast(t("toast.rescueDrafts", {dates: joinList([...new Set(found)].map(fmtShortDate))}), 8000);',
-    '}'
-  ].join('\n');
-  assert.equal(extractFunction(fullScript, 'function syncDraft('), expectedSyncDraft);
-  assert.equal(extractFunction(fullScript, 'function rescueDrafts('), expectedRescueDrafts);
+test('syncDraft and rescueDrafts persist per-session cloud drafts cleanly', () => {
+  const syncSrc = extractFunction(fullScript, 'function syncDraft(');
+  const rescueSrc = extractFunction(fullScript, 'function rescueDrafts(');
+  assert.match(syncSrc, /syncDraft\.timers/);
+  assert.match(syncSrc, /setSessionDraft\(x, key, \{\.\.\.clone\(syncedCopy\), key, updatedAt:nowIso\}\)/);
+  assert.match(syncSrc, /recordSyncedDraft\(date, key, syncedCopy\)/);
+  assert.match(rescueSrc, /getSessionDraft\(x, sk\)/);
+  assert.match(rescueSrc, /setSessionDraft\(x, sk,/);
 });
 
 test('normal logout with blank drafts clears only current user bj-user:<uid>:* keys with zero store calls', async () => {
@@ -131,11 +112,15 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
   const {ctx, localStorage, location, events, prompts, clickLogout} = createPage({
     storage: {
       'bj-user:u1:bj-drafts': '{}',
+      'bj-user:u1:bj-draft-baselines': '{"2026-11-16|A":{"sig":"s1","draft":{"exercises":[]}}}',
+      'bj-user:u1:bj-draft-recovery-sessions': '{"2026-11-16|rt_local_a1":{"date":"2026-11-16","sessionKey":"rt_local_a1"}}',
       'bj-user:u1:bj-wbackup': '{"2026-11-15":{"done":true}}',
       'bj-user:u1:bj-mtext': '"鸡胸肉沙拉"',
       'bj-user:u1:bj-fbtext': '"膝盖轻微不适"',
       'bj-user:u1:bj-tab': '"today"',
       'bj-user:u2:bj-drafts': '{"2026-11-16|A":{"key":"A"}}',
+      'bj-user:u2:bj-draft-baselines': '{"2026-11-16|A":{"sig":"s2","draft":{"exercises":[]}}}',
+      'bj-user:u2:bj-draft-recovery-sessions': '{"2026-11-16|rt_local_b2":{"date":"2026-11-16","sessionKey":"rt_local_b2"}}',
       'bj-user:u2:bj-wbackup': '{"2026-11-15":{"done":true}}',
       'bj-user:u10:bj-mtext': '"不应被前缀误删"',
       'theme': 'dark',
@@ -155,11 +140,17 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
   assert.equal(storeCalls, 0);
   assert.equal(prompts.length, 0);
   assert.equal(localStorage.getItem('bj-user:u1:bj-drafts'), null);
+  assert.equal(localStorage.getItem('bj-user:u1:bj-draft-baselines'), null);
+  assert.equal(localStorage.getItem('bj-user:u1:bj-draft-recovery-sessions'), null);
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.lastSyncedDrafts)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.localRecoverySessions)', ctx)), {});
   assert.equal(localStorage.getItem('bj-user:u1:bj-wbackup'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-mtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-fbtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-tab'), null);
   assert.equal(localStorage.getItem('bj-user:u2:bj-drafts'), '{"2026-11-16|A":{"key":"A"}}');
+  assert.equal(localStorage.getItem('bj-user:u2:bj-draft-baselines'), '{"2026-11-16|A":{"sig":"s2","draft":{"exercises":[]}}}');
+  assert.equal(localStorage.getItem('bj-user:u2:bj-draft-recovery-sessions'), '{"2026-11-16|rt_local_b2":{"date":"2026-11-16","sessionKey":"rt_local_b2"}}');
   assert.equal(localStorage.getItem('bj-user:u2:bj-wbackup'), '{"2026-11-15":{"done":true}}');
   assert.equal(localStorage.getItem('bj-user:u10:bj-mtext'), '"不应被前缀误删"');
   assert.equal(localStorage.getItem('theme'), 'dark');
@@ -320,48 +311,55 @@ test('edited-but-unsaved completed workout prompts instead of silently discardin
   assert.equal(localStorage.getItem('bj-user:u1:bj-drafts'), editedDraftRaw);
 });
 
-test('two unsaved plan keys on the same day never overwrite each other in workoutDraft and prompt before clearing', async () => {
-  let setCalls = 0, logoutCalled = 0;
+test('two unsaved plan keys on the same day sync into separate per-session cloud drafts without overwriting each other', async () => {
   const twoKeysRaw = JSON.stringify({
     '2026-11-16|A': {key: 'A', exercises: [{name: '平板杠铃卧推', sets: [{w: '60', r: '8'}]}]},
     '2026-11-16|B': {key: 'B', exercises: [{name: '深蹲', sets: [{w: '80', r: '5'}]}]}
   });
-  // Case 1: cloud is empty; neither pending draft may overwrite the other.
+  // Case 1: cloud is empty; both A and B sync into day.sessions without overwriting each other.
+  const cloud1 = new Map();
+  let logoutCalled1 = 0;
   const emptyCloud = createPage({
     storage: {'bj-user:u1:bj-drafts': twoKeysRaw},
-    confirmImpl: () => false,
-    logoutImpl: async () => { logoutCalled++; },
+    confirmImpl: () => { throw new Error('confirm should not run when per-session drafts sync cleanly'); },
+    logoutImpl: async () => { logoutCalled1++; },
     storeImpl: {
-      async get() { return null; },
-      async set() { setCalls++; }
+      async get(p) { return cloud1.get(p) || null; },
+      async set(p, data) { cloud1.set(p, data); }
     }
   });
   await emptyCloud.clickLogout();
-  assert.equal(setCalls, 0);
-  assert.equal(emptyCloud.prompts.length, 1);
-  assert.equal(logoutCalled, 0);
-  assert.equal(emptyCloud.localStorage.getItem('bj-user:u1:bj-drafts'), twoKeysRaw);
+  const saved1 = cloud1.get('days/2026-11-16');
+  assert.equal(saved1?.sessions?.A?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60');
+  assert.equal(saved1?.sessions?.B?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '80');
+  assert.equal(logoutCalled1, 1);
+  assert.equal(emptyCloud.localStorage.getItem('bj-user:u1:bj-drafts'), null);
 
-  // Case 2: cloud already has workoutDraft for A; local pending B must not overwrite cloud A.
-  const cloudWithA = {
-    date: '2026-11-16',
-    meals: [],
-    workoutDraft: {key: 'A', exercises: [{name: '平板杠铃卧推', sets: [{w: '60', r: '8'}]}]}
-  };
+  // Case 2: cloud already has legacy workoutDraft for A; local pending B syncs to sessions.B without overwriting legacy workoutDraft A.
+  const cloud2 = new Map([
+    ['days/2026-11-16', {
+      date: '2026-11-16',
+      meals: [],
+      workoutDraft: {key: 'A', exercises: [{name: '平板杠铃卧推', sets: [{w: '60', r: '8'}]}]}
+    }]
+  ]);
+  let logoutCalled2 = 0;
   const existingCloud = createPage({
     storage: {'bj-user:u1:bj-drafts': twoKeysRaw},
-    confirmImpl: () => false,
-    logoutImpl: async () => { logoutCalled++; },
+    confirmImpl: () => { throw new Error('confirm should not run when B syncs alongside cloud A'); },
+    logoutImpl: async () => { logoutCalled2++; },
     storeImpl: {
-      async get() { return cloudWithA; },
-      async set() { setCalls++; }
+      async get(p) { return cloud2.get(p) || null; },
+      async set(p, data) { cloud2.set(p, data); }
     }
   });
   await existingCloud.clickLogout();
-  assert.equal(setCalls, 0);
-  assert.equal(existingCloud.prompts.length, 1);
-  assert.equal(logoutCalled, 0);
-  assert.equal(existingCloud.localStorage.getItem('bj-user:u1:bj-drafts'), twoKeysRaw);
+  const saved2 = cloud2.get('days/2026-11-16');
+  assert.equal(saved2?.workoutDraft?.key, 'A', 'legacy workoutDraft A must remain untouched');
+  assert.equal(saved2?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60');
+  assert.equal(saved2?.sessions?.B?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '80');
+  assert.equal(logoutCalled2, 1);
+  assert.equal(existingCloud.localStorage.getItem('bj-user:u1:bj-drafts'), null);
 });
 
 test('sync timeout defaults to cancel when confirm is absent, keeps everything on cancel, and clears on confirm', async () => {
@@ -546,4 +544,112 @@ test('privacy page documents logout draft sync, local cleanup and shared-device 
   assert.doesNotMatch(privacy, /退出登录目前不会清除/);
   assert.match(privacy, /退出登录时会先尝试同步未同步的训练草稿，再清除本设备浏览器中该账号的本地草稿与训练备份/);
   assert.match(privacy, /在共享设备上仍请使用无痕\/隐私窗口/);
+});
+
+test('explicit clear before logout flushes server clear when unchanged and preserves newer server edits on conflict', async () => {
+  // Part 1: user synced 40x5, clears both inputs, and clicks logout before 2s debounce -> server draft cleared!
+  const cloudDocs1 = new Map([
+    ['days/2026-11-16', {
+      date: '2026-11-16',
+      meals: [],
+      sessions: {
+        push: {
+          workoutDraft: {
+            key: 'push',
+            updatedAt: '2026-11-16T10:00:00.000Z',
+            exercises: [{name: '上斜杠铃卧推', orig: '上斜杠铃卧推', sets: [{w: '40', r: '5'}, {w: '', r: ''}, {w: '', r: ''}]}],
+            feel: '', pain: 'none', painArea: '', note: ''
+          }
+        }
+      }
+    }]
+  ]);
+  const p1 = createPage({
+    storage: {},
+    confirmImpl: () => { throw new Error('confirm should not run when clear flushes cleanly'); },
+    storeImpl: {
+      async get(p) { return cloudDocs1.get(p) || null; },
+      async set(p, data) { cloudDocs1.set(p, data); }
+    }
+  });
+  vm.runInContext(`
+    S.date = "2026-11-16";
+    S.days["2026-11-16"] = ${JSON.stringify(cloudDocs1.get('days/2026-11-16'))};
+    const synced = S.days["2026-11-16"].sessions.push.workoutDraft;
+    S.drafts["2026-11-16|push"] = clone(synced);
+    recordSyncedDraft("2026-11-16", "push", synced);
+    persistDrafts();
+  `, p1.ctx);
+  p1.listeners.input({target: {dataset: {set: '0.0.w'}, value: ''}});
+  p1.listeners.input({target: {dataset: {set: '0.0.r'}, value: ''}});
+
+  await p1.clickLogout();
+
+  assert.equal(cloudDocs1.get('days/2026-11-16')?.sessions?.push?.workoutDraft, undefined, 'Part 1: server push draft cleared before logout');
+  assert.equal(cloudDocs1.get('days/2026-11-16')?.workoutDraft, undefined, 'Part 1: legacy workoutDraft cleared');
+  assert.equal(p1.localStorage.getItem('bj-user:u1:bj-drafts'), null);
+  assert.equal(p1.location.href, '/login.html');
+
+  // Part 2: user synced 40x5, Device 2 updated server to 60x8 (both pre-get AND mid-mutate race), user clears and logs out -> server 60x8 preserved!
+  for (const raceMode of ['pre-get', 'mid-mutate']) {
+    const initialDoc = {
+      date: '2026-11-16',
+      meals: [],
+      sessions: {
+        push: {
+          workoutDraft: {
+            key: 'push',
+            updatedAt: '2026-11-16T10:00:00.000Z',
+            exercises: [{name: '上斜杠铃卧推', orig: '上斜杠铃卧推', sets: [{w: '40', r: '5'}, {w: '', r: ''}, {w: '', r: ''}]}],
+            feel: '', pain: 'none', painArea: '', note: ''
+          }
+        }
+      }
+    };
+    const newerDoc = {
+      date: '2026-11-16',
+      meals: [],
+      sessions: {
+        push: {
+          workoutDraft: {
+            key: 'push',
+            updatedAt: '2026-11-16T10:05:00.000Z',
+            exercises: [{name: '上斜杠铃卧推', orig: '上斜杠铃卧推', sets: [{w: '60', r: '8'}, {w: '', r: ''}, {w: '', r: ''}]}],
+            feel: '', pain: 'none', painArea: '', note: ''
+          }
+        }
+      }
+    };
+    let gets = 0;
+    const cloudDocs2 = new Map([['days/2026-11-16', raceMode === 'pre-get' ? newerDoc : initialDoc]]);
+    const p2 = createPage({
+      storage: {},
+      confirmImpl: () => { throw new Error(`confirm should not run on ${raceMode} conflict retain`); },
+      storeImpl: {
+        async get(p) {
+          gets++;
+          if (raceMode === 'mid-mutate' && gets >= 2) cloudDocs2.set('days/2026-11-16', newerDoc);
+          return cloudDocs2.get(p) || null;
+        },
+        async set(p, data) { cloudDocs2.set(p, data); }
+      }
+    });
+    vm.runInContext(`
+      S.date = "2026-11-16";
+      S.days["2026-11-16"] = ${JSON.stringify(initialDoc)};
+      const synced = S.days["2026-11-16"].sessions.push.workoutDraft;
+      S.drafts["2026-11-16|push"] = clone(synced);
+      recordSyncedDraft("2026-11-16", "push", synced);
+      persistDrafts();
+    `, p2.ctx);
+    p2.listeners.input({target: {dataset: {set: '0.0.w'}, value: ''}});
+    p2.listeners.input({target: {dataset: {set: '0.0.r'}, value: ''}});
+
+    await p2.clickLogout();
+
+    assert.equal(cloudDocs2.get('days/2026-11-16')?.sessions?.push?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', `${raceMode}: newer server 60 kg preserved`);
+    assert.equal(cloudDocs2.get('days/2026-11-16')?.sessions?.push?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', `${raceMode}: newer server 8 reps preserved`);
+    assert.equal(p2.localStorage.getItem('bj-user:u1:bj-drafts'), null);
+    assert.equal(p2.location.href, '/login.html');
+  }
 });

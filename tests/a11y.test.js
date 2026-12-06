@@ -257,9 +257,14 @@ test('workout grid inputs have unique localized accessible names, decimal weight
     }
   }
 
-  // Dynamic inputs (#ex-new, #lib-*, #cu-0-name) also have explicit aria-labels in zh
-  const zhExNew = parseTagAttrs(zhApp.appEl.innerHTML.match(/<input\b[^>]*\bid="ex-new"[^>]*>/)[0]);
-  assert.equal(zhExNew['aria-label'], '其他动作名');
+  // Dynamic inputs (#addex-name combobox, #lib-*) have explicit accessible labels in zh
+  vm.runInContext('openAddEx(); render();', zhApp.ctx);
+  const zhAddEx = parseTagAttrs(zhApp.appEl.innerHTML.match(/<input\b[^>]*\bid="addex-name"[^>]*>/)[0]);
+  assert.equal(zhAddEx.role, 'combobox');
+  assert.equal(zhAddEx['aria-controls'], 'addex-listbox');
+  assert.equal(zhAddEx.autocomplete, 'off');
+  assert.match(zhApp.appEl.innerHTML, /<label[^>]*\bfor="addex-name"[^>]*>新动作（可从列表选，也可以自己写）<\/label>/);
+  vm.runInContext('S.addEx = null; render();', zhApp.ctx);
   const zhLib = parseTagAttrs(zhApp.appEl.innerHTML.match(/<input\b[^>]*\bdata-lib="[^"]+"[^>]*>/)[0]);
   assert.match(zhLib['aria-label'], /收藏教学视频链接（上斜杠铃卧推）/);
   assert.equal(zhLib.inputmode, 'url');
@@ -280,10 +285,12 @@ test('workout grid inputs have unique localized accessible names, decimal weight
   const enLabels = enSetInputs.map(a => a['aria-label']);
   assert.equal(new Set(enLabels).size, enLabels.length, 'every workout set input in en must have a unique accessible name');
 
-  // Custom workout exercise name input aria-label in English
-  vm.runInContext(`S.days[${JSON.stringify(td)}].custom = { ex: [{ name: "死虫", sets: 3, lo: 8, hi: 12 }] }; S.days[${JSON.stringify(td)}].override = "custom"; render();`, enApp.ctx);
-  const enCuName = parseTagAttrs(enApp.appEl.innerHTML.match(/<input\b[^>]*\bid="cu-0-name"[^>]*>/)[0]);
-  assert.equal(enCuName['aria-label'], 'Exercise 1 name');
+  // Custom workout + searchable "+ Add exercise" combobox in English
+  vm.runInContext(`S.days[${JSON.stringify(td)}].custom = { ex: [{ name: "死虫", sets: 3, lo: 8, hi: 12 }] }; S.days[${JSON.stringify(td)}].override = "custom"; openAddEx(); render();`, enApp.ctx);
+  const enAddEx = parseTagAttrs(enApp.appEl.innerHTML.match(/<input\b[^>]*\bid="addex-name"[^>]*>/)[0]);
+  assert.equal(enAddEx.role, 'combobox');
+  assert.equal(enAddEx['aria-controls'], 'addex-listbox');
+  assert.match(enApp.appEl.innerHTML, /<label[^>]*\bfor="addex-name"[^>]*>New exercise \(pick from list or type\)<\/label>/);
 });
 
 test('chooser, inline editors, landmarks, live regions, reduced-motion, contrast tokens, and release exclusion', async () => {

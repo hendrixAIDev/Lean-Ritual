@@ -1130,7 +1130,7 @@ test("systemd --env-file parser handles MAIL_FROM=<...>, literal backslashes, mu
 test("fulfillInviteRequests: auto-emails zh/en requests, rolls back on SMTP failure, enforces 50-spot cap, and keeps phone rows pending with zero PII", async () => {
   const bojinDb = openMemoryDb();
   const authDb = openMemoryDb();
-  let nowMs = Date.parse("2026-11-27T12:00:00.000Z");
+  let nowMs = Date.now();
 
   authDb.exec(`
     CREATE TABLE "user" (
@@ -1425,7 +1425,7 @@ test("CLI scripts/invite-requests-admin.js fulfill-pending & fulfill with --env-
 test("fulfillInviteRequests preserves existing active invites, handles post-SMTP DB failures & mid-flight uncertainty safely, surfaces revoke failures, and sanitizes errors", async () => {
   const bojinDb = openMemoryDb();
   const authDb = openMemoryDb();
-  let nowMs = Date.parse("2026-11-27T14:00:00.000Z");
+  let nowMs = Date.now();
 
   authDb.exec(`
     CREATE TABLE "user" (
@@ -1773,7 +1773,7 @@ test("in-flight SMTP interleaving: active-contact dedup and auth.sqlite in_fligh
   const bojinDb = openMemoryDb();
   const bojinDb2 = openMemoryDb();
   const authDb = openMemoryDb();
-  const nowMs = Date.parse("2026-11-27T15:00:00.000Z");
+  const nowMs = Date.now();
 
   const svc = createInviteRequests(bojinDb, { now: () => nowMs });
   const svc2 = createInviteRequests(bojinDb2, { now: () => nowMs });
@@ -1909,7 +1909,7 @@ test("in-flight SMTP interleaving: active-contact dedup and auth.sqlite in_fligh
 test("pre-SMTP crash orphan recovery via source_request_id/delivery_state vs mid-SMTP sending protection", async () => {
   const bojinDb = openMemoryDb();
   const authDb = openMemoryDb();
-  const nowMs = Date.parse("2026-11-27T16:00:00.000Z");
+  const nowMs = Date.now();
 
   const svc = createInviteRequests(bojinDb, { now: () => nowMs });
   const invitations = createInvitations(authDb);
@@ -2089,7 +2089,7 @@ test("legacy invite_requests_pending_contact migration reconciles duplicate acti
 
   const fileAuthDb = new DatabaseSync(path.join(dir, "auth.sqlite"));
   const invitations = createInvitations(fileAuthDb);
-  const nowMs = Date.parse("2026-11-27T11:00:00.000Z");
+  const nowMs = Date.now();
   const linkedRes = invitations.reserveEmailForFulfillment("tie.sending@example.com", {
     maxSpots: 50,
     requestId: "req_tie_linked",
@@ -2171,7 +2171,8 @@ test("legacy invite_requests_pending_contact migration reconciles duplicate acti
 test("fulfillInviteRequests passes sanitized {name} greeting and empty-name fallback through createMailer in zh and en", async () => {
   const bojinDb = openMemoryDb();
   const authDb = openMemoryDb();
-  const nowMs = Date.parse("2026-11-28T02:00:00.000Z");
+  const nowMs = Date.now();
+  const iso = offsetMs => new Date(nowMs + offsetMs).toISOString();
 
   createInviteRequests(bojinDb, { now: () => nowMs });
   const ins = bojinDb.prepare(`
@@ -2179,13 +2180,13 @@ test("fulfillInviteRequests passes sanitized {name} greeting and empty-name fall
     VALUES (?, ?, 'email', ?, 'goal', '', ?, 'pending', '', ?, ?)
   `);
   // Row 1: zh with HTML-special + newline + bidi chars in stored name
-  ins.run("req_nm_1", '<img src=x>\r\n小明\u202E', "name.zh@example.com", "zh", "2026-11-28T02:00:01.000Z", "2026-11-28T02:00:01.000Z");
+  ins.run("req_nm_1", '<img src=x>\r\n小明\u202E', "name.zh@example.com", "zh", iso(1000), iso(1000));
   // Row 2: zh with blank/whitespace name -> "你好，"
-  ins.run("req_nm_2", "   ", "empty.zh@example.com", "zh", "2026-11-28T02:00:02.000Z", "2026-11-28T02:00:02.000Z");
+  ins.run("req_nm_2", "   ", "empty.zh@example.com", "zh", iso(2000), iso(2000));
   // Row 3: en with HTML-special + newline chars in stored name
-  ins.run("req_nm_3", '<b>Sam</b>\n"O\'Neil"', "name.en@example.com", "en", "2026-11-28T02:00:03.000Z", "2026-11-28T02:00:03.000Z");
+  ins.run("req_nm_3", '<b>Sam</b>\n"O\'Neil"', "name.en@example.com", "en", iso(3000), iso(3000));
   // Row 4: en with empty name -> "Hi,"
-  ins.run("req_nm_4", "", "empty.en@example.com", "en", "2026-11-28T02:00:04.000Z", "2026-11-28T02:00:04.000Z");
+  ins.run("req_nm_4", "", "empty.en@example.com", "en", iso(4000), iso(4000));
 
   const sent = [];
   const mailer = createMailer({

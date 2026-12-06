@@ -168,5 +168,6 @@
     acceptConsent: payload => api("POST", "/api/account/consent", payload),
     logout: () => api("POST", "/api/auth/sign-out", {}),
     sendFeedback: payload => api("POST", "/api/feedback", payload),
+    importRoutine: (payload, opts = {}) => api("POST", "/api/ai/import-routine", payload, null, opts.signal),
   };
 })();
