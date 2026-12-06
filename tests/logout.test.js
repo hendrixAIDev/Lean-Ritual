@@ -101,7 +101,8 @@ test('syncDraft and rescueDrafts persist per-session cloud drafts cleanly', () =
   const syncSrc = extractFunction(fullScript, 'function syncDraft(');
   const rescueSrc = extractFunction(fullScript, 'function rescueDrafts(');
   assert.match(syncSrc, /syncDraft\.timers/);
-  assert.match(syncSrc, /setSessionDraft\(x, key, \{\.\.\.clone\(d\), key, updatedAt:nowIso\}\)/);
+  assert.match(syncSrc, /setSessionDraft\(x, key, \{\.\.\.clone\(syncedCopy\), key, updatedAt:nowIso\}\)/);
+  assert.match(syncSrc, /recordSyncedDraft\(date, key, syncedCopy\)/);
   assert.match(rescueSrc, /getSessionDraft\(x, sk\)/);
   assert.match(rescueSrc, /setSessionDraft\(x, sk,/);
 });

@@ -1855,3 +1855,324 @@ test('Codex Round 3 [P1 #2]: editing an exercise in an archived snapshot or free
   assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'].sets, 4);
   vm.runInContext('clearSyncDraftTimers()', app.ctx);
 });
+
+test('Codex Round 4 [P1]: stale synced local draft (40x5) on Device B NEVER overwrites Device A newer synced draft (60x8) during Delete, Replace All, or Setup over real HTTP', async t => {
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r4sync@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pw = 'r4-two-device-strong-pw-123';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pw, name: 'R4 Sync',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pw })
+  });
+  assert.equal(si.status, 200);
+  const cookie = si.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  function makeHttpStore() {
+    const apiReq = async (method, url, body) => {
+      const r = await fetch(`${srv.base}${url}`, {
+        method,
+        headers: { 'X-Bojin': '1', Cookie: cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw Object.assign(new Error(j?.message || `HTTP ${r.status}`), { status: r.status, code: j?.error || `http_${r.status}` });
+      return j;
+    };
+    return {
+      async get(p) {
+        const j = await apiReq('GET', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+        return j.exists ? j.data : null;
+      },
+      async set(p, d) {
+        await apiReq('PUT', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`, { data: d });
+      },
+      async del(p) {
+        await apiReq('DELETE', `/api/doc?path=${encodeURIComponent(`${prefix}/${p}`)}`);
+      },
+      async commit(changes) {
+        await apiReq('POST', '/api/doc-commit', {
+          changes: changes.map(c => ({ ...c, path: `${prefix}/${c.path}` }))
+        });
+      },
+      async list(col, opt = {}) {
+        const q = new URLSearchParams({ col: `${prefix}/${col}` });
+        if (opt.order) { q.set('order', opt.order); q.set('dir', 'desc'); }
+        if (opt.limit) q.set('limit', String(opt.limit));
+        const j = await apiReq('GET', `/api/list?${q}`);
+        return j.docs;
+      }
+    };
+  }
+
+  async function mountHttpDevice(today) {
+    const httpStore = makeHttpStore();
+    const prof = await httpStore.get('app/profile');
+    const dayRows = await httpStore.list('days', { order: 'date', limit: 1000 }).catch(() => []);
+    const daysMap = {};
+    for (const r of dayRows) if (r.data?.date) daysMap[r.data.date] = r.data;
+    const app = createFrontendApp({ today, profileOverrides: prof, days: daysMap });
+    app.ctx.__httpStore = httpStore;
+    vm.runInContext('S.store = __httpStore; seedSyncedDraftBaselinesFromDays(S.days);', app.ctx);
+    return { app, httpStore };
+  }
+
+  async function flushDraftNow(app, date, key, updatedAt) {
+    await vm.runInContext(`(async () => {
+      const dk = draftKey(${JSON.stringify(date)}, ${JSON.stringify(key)});
+      const d = S.drafts[dk];
+      const snap = { ...clone(d), key: ${JSON.stringify(key)}, updatedAt: ${JSON.stringify(updatedAt)} };
+      await updateDay(${JSON.stringify(date)}, x => { setSessionDraft(x, ${JSON.stringify(key)}, snap); }, { quiet: true });
+      recordSyncedDraft(${JSON.stringify(date)}, ${JSON.stringify(key)}, snap);
+      clearSyncDraftTimers(dk);
+    })()`, app.ctx);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+
+  for (const op of ['delete', 'replace', 'setup']) {
+    const adminStore = makeHttpStore();
+    await adminStore.set('app/profile', seedProfile);
+    await adminStore.del('days/2026-12-01');
+
+    // 1. Device B enters AND syncs 40 kg x 5 on rt_a, then opens Me
+    const { app: devB } = await mountHttpDevice('2026-12-01');
+    devB.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+    devB.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+    await flushDraftNow(devB, '2026-12-01', 'rt_a', '2026-12-01T10:00:00.000Z');
+    await devB.clickAct('tab', 'me');
+
+    // 2. Device A enters AND syncs 60 kg x 8 on rt_a to the HTTP server
+    const { app: devA } = await mountHttpDevice('2026-12-01');
+    devA.fireInput({ dataset: { set: '0.0.w' }, value: '60' });
+    devA.fireInput({ dataset: { set: '0.0.r' }, value: '8' });
+    const devATs = '2026-12-01T11:30:00.000Z';
+    await flushDraftNow(devA, '2026-12-01', 'rt_a', devATs);
+
+    // 3. Device B (without reloading first!) deletes rt_a / Replace All / Setup removing rt_a
+    if (op === 'delete') {
+      await devB.clickAct('me-rt-del', 'rt_a');
+      await devB.clickAct('me-rt-del', 'rt_a');
+    } else if (op === 'replace') {
+      vm.runInContext(`
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+      `, devB.ctx);
+      await devB.clickAct('me-import-commit', 'replace');
+    } else {
+      vm.runInContext(`
+        S.editing = true;
+        S.setupUi = {
+          planSource: 'custom',
+          scheduleMode: 'flexible',
+          daysPerWeek: 3,
+          importText: '',
+          routines: [{ id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }],
+          busy: false, err: null, msg: null, draft: null
+        };
+        render();
+      `, devB.ctx);
+      const fakeForm = {
+        _data: {
+          sex: 'm', age: '28', height: '175', weight: '70', bf: '', steps: '9500',
+          exp: 'mid', stage: 'cut', trainDays: ['1', '3', '5'], slot: 'eve', equipment: 'gym',
+          injuries: [], injNote: '', supps: [], planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: '3'
+        },
+        querySelector: () => ({ disabled: false })
+      };
+      devB.ctx.__fakeForm = Object.assign(fakeForm, { id: 'setup' });
+      await vm.runInContext('submitSetup(__fakeForm)', devB.ctx);
+    }
+
+    // 4. Server day doc MUST have rt_a snapshot AND Device A's 60 kg x 8 (NOT 40 kg x 5!) with original updatedAt preserved
+    const srvDay = await adminStore.get('days/2026-12-01');
+    assert.ok(srvDay?.sessions?.rt_a?.snapshot, `${op}: server day must have rt_a snapshot`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '60', `${op}: server must preserve Device A 60 kg`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', `${op}: server must preserve Device A 8 reps`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.updatedAt, devATs, `${op}: server must preserve Device A updatedAt untouched`);
+
+    // 5. Device B switching straight to Today (EVEN BEFORE RELOAD) immediately shows 60 kg x 8!
+    await devB.clickAct('tab', 'today');
+    assert.equal(vm.runInContext('planFor("2026-12-01").key', devB.ctx), 'rt_a');
+    const devBToday = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', devB.ctx));
+    assert.equal(devBToday.exercises[0].sets[0].w, '60', `${op}: Device B immediately shows 60 kg before reload`);
+    assert.equal(devBToday.exercises[0].sets[0].r, '8', `${op}: Device B immediately shows 8 reps before reload`);
+
+    // 6. Fresh client hydrated from HTTP server also shows 60 kg x 8 on rt_a!
+    const { app: fresh } = await mountHttpDevice('2026-12-01');
+    assert.equal(vm.runInContext('planFor("2026-12-01").key', fresh.ctx), 'rt_a');
+    const freshDraft = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+    assert.equal(freshDraft.exercises[0].sets[0].w, '60', `${op}: fresh reload shows 60 kg`);
+    assert.equal(freshDraft.exercises[0].sets[0].r, '8', `${op}: fresh reload shows 8 reps`);
+
+    vm.runInContext('clearSyncDraftTimers()', devA.ctx);
+    vm.runInContext('clearSyncDraftTimers()', devB.ctx);
+    vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+  }
+});
+
+test('Codex Round 4 [P1]: unsynced local draft (40x5) before debounce syncs is flushed on Delete/Replace All when server has not diverged', async () => {
+  for (const op of ['delete', 'replace']) {
+    const app = createFrontendApp({
+      today: '2026-12-01',
+      profileOverrides: {
+        scheduleMode: 'flexible',
+        planSource: 'custom',
+        customRoutines: [
+          {
+            id: 'rt_a',
+            name: '推日 A',
+            exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+          }
+        ]
+      }
+    });
+    // Type 40 kg x 5 WITHOUT waiting for debounce timer to flush to server
+    app.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+    app.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+    assert.equal(app.docs.get('days/2026-12-01'), undefined, `${op}: draft is not yet on server before debounce`);
+
+    await app.clickAct('tab', 'me');
+    if (op === 'delete') {
+      await app.clickAct('me-rt-del', 'rt_a');
+      await app.clickAct('me-rt-del', 'rt_a');
+    } else {
+      vm.runInContext(`
+        S.meImport = {
+          open: true,
+          importText: '腿日 C：深蹲 4x6',
+          routines: [{ id: 'rt_c', name: '腿日 C', exercises: [{ exId: 'ex_c1', name: '深蹲', sets: 4, lo: 6, hi: 8, timed: false, restSec: 180, bw: false, inc: 5 }] }],
+          busy: false, err: null, msg: null
+        };
+      `, app.ctx);
+      await app.clickAct('me-import-commit', 'replace');
+    }
+
+    const srvDay = app.docs.get('days/2026-12-01');
+    assert.ok(srvDay?.sessions?.rt_a?.snapshot, `${op}: snapshot persisted`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', `${op}: unsynced 40 kg flushed to server`);
+    assert.equal(srvDay.sessions.rt_a.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', `${op}: unsynced 5 reps flushed to server`);
+    vm.runInContext('clearSyncDraftTimers()', app.ctx);
+  }
+});
+
+test('Codex Round 4 [P1]: true concurrent diverged edits (Device A 60x8 synced vs Device B 45x6 unsynced) preserve BOTH drafts as archived pills on Today', async () => {
+  const sharedProfile = {
+    scheduleMode: 'flexible',
+    planSource: 'custom',
+    customRoutines: [
+      {
+        id: 'rt_a',
+        name: '推日 A',
+        exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }]
+      },
+      {
+        id: 'rt_b',
+        name: '拉日 B',
+        exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }]
+      }
+    ]
+  };
+  const appB = createFrontendApp({ today: '2026-12-01', profileOverrides: sharedProfile });
+
+  // 1. Device B syncs baseline 40 kg x 5
+  appB.fireInput({ dataset: { set: '0.0.w' }, value: '40' });
+  appB.fireInput({ dataset: { set: '0.0.r' }, value: '5' });
+  await vm.runInContext(`(async () => {
+    const d = S.drafts[draftKey("2026-12-01", "rt_a")];
+    const snap = { ...clone(d), key: "rt_a", updatedAt: "2026-12-01T10:00:00.000Z" };
+    await updateDay("2026-12-01", x => { setSessionDraft(x, "rt_a", snap); }, { quiet: true });
+    recordSyncedDraft("2026-12-01", "rt_a", snap);
+    clearSyncDraftTimers();
+  })()`, appB.ctx);
+
+  // 2. Device A concurrently syncs 60 kg x 8 directly to the shared server store
+  const srvDayBefore = JSON.parse(JSON.stringify(appB.docs.get('days/2026-12-01')));
+  srvDayBefore.sessions.rt_a.workoutDraft.exercises[0].sets[0] = { w: '60', r: '8' };
+  srvDayBefore.sessions.rt_a.workoutDraft.updatedAt = '2026-12-01T11:00:00.000Z';
+  srvDayBefore.workoutDraft = JSON.parse(JSON.stringify(srvDayBefore.sessions.rt_a.workoutDraft));
+  appB.docs.set('days/2026-12-01', srvDayBefore);
+
+  // 3. Device B edits locally to 45 kg x 6 (unsynced — debounce hasn't fired) and deletes rt_a in Me
+  appB.fireInput({ dataset: { set: '0.0.w' }, value: '45' });
+  appB.fireInput({ dataset: { set: '0.0.r' }, value: '6' });
+  await appB.clickAct('tab', 'me');
+  await appB.clickAct('me-rt-del', 'rt_a');
+  await appB.clickAct('me-rt-del', 'rt_a');
+
+  // 4. Verify BOTH 60 kg x 8 (under rt_a) AND 45 kg x 6 (under rt_local_...) are preserved in day.sessions!
+  const srvDayAfter = appB.docs.get('days/2026-12-01');
+  const sessionKeys = Object.keys(srvDayAfter.sessions || {});
+  const conflictKey = sessionKeys.find(k => /^rt_local_[a-z0-9]+$/.test(k));
+  assert.ok(conflictKey, `expected rt_local_... conflict session key, got: ${JSON.stringify(sessionKeys)}`);
+  assert.ok(srvDayAfter.sessions.rt_a?.snapshot, 'rt_a snapshot preserved');
+  assert.equal(srvDayAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].w, '60');
+  assert.equal(srvDayAfter.sessions.rt_a.workoutDraft.exercises[0].sets[0].r, '8');
+  assert.ok(srvDayAfter.sessions[conflictKey]?.snapshot, 'local conflict snapshot preserved');
+  assert.match(srvDayAfter.sessions[conflictKey].snapshot.name, /本机草稿|Local draft/);
+  assert.equal(srvDayAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].w, '45');
+  assert.equal(srvDayAfter.sessions[conflictKey].workoutDraft.exercises[0].sets[0].r, '6');
+
+  // 5. Fresh client hydrated from server shows BOTH pills on Today and lets user switch between 60x8 and 45x6!
+  const fresh = createFrontendApp({
+    today: '2026-12-01',
+    profileOverrides: JSON.parse(JSON.stringify(appB.docs.get('app/profile'))),
+    days: { '2026-12-01': JSON.parse(JSON.stringify(srvDayAfter)) }
+  });
+  assert.match(fresh.appEl.innerHTML, /data-v="rt_a"/);
+  assert.match(fresh.appEl.innerHTML, new RegExp(`data-v="${conflictKey}"`));
+  const dServer = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(dServer.exercises[0].sets[0].w, '60');
+  assert.equal(dServer.exercises[0].sets[0].r, '8');
+
+  await fresh.clickAct('override', conflictKey);
+  await fresh.clickAct('override-confirm');
+  const dLocal = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-12-01", planFor("2026-12-01")))', fresh.ctx));
+  assert.equal(dLocal.exercises[0].sets[0].w, '45');
+  assert.equal(dLocal.exercises[0].sets[0].r, '6');
+  assert.equal(vm.runInContext('canLongTermEditSession(planFor("2026-12-01"))', fresh.ctx), false, 'conflict archived pill is strictly day-scoped');
+
+  vm.runInContext('clearSyncDraftTimers()', appB.ctx);
+  vm.runInContext('clearSyncDraftTimers()', fresh.ctx);
+});

@@ -2604,7 +2604,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:{}, cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -3217,6 +3217,8 @@ async function loadAll(){
     applyDocLang();
     const days = await S.store.list("days", {order:"date", limit:1000});
     S.days = {}; days.forEach(d => { if (d.data?.date) S.days[d.data.date] = migrateDay(d.data); });
+    S.lastSyncedDrafts = {};
+    seedSyncedDraftBaselinesFromDays(S.days);
     const ph = await S.store.list("profileHistory", {order:"savedAt", limit:200}).catch(() => []);
     S.profileHistory = ph.map(d => d.data).sort((a,b) => (b.savedAt||"").localeCompare(a.savedAt||""));
     S.library = (await S.store.get("app/library").catch(() => null)) || {links:{}};
@@ -4080,8 +4082,10 @@ function getDraft(date, plan){
   if (!d && S.drafts[date]?.key === plan.key) { d = S.drafts[date]; S.drafts[k] = d; delete S.drafts[date]; persistDrafts(); }
   if (!d) {
     const srv = getSessionDraft(S.days[date], plan.key);
-    d = saved && saved.key === plan.key ? clone(saved) : srv && String(srv.key || plan.key) === plan.key ? clone(srv) : {key:plan.key, exercises:plan.ex.map(e => ({...(e.exId ? {exId:e.exId} : {}), name:e.name, orig:e.orig, sets:Array.from({length:e.sets}, () => ({w:"", r:""}))})), feel:"", pain:"none", painArea:"", note:""};
+    const hydratedFromSrv = !(saved && saved.key === plan.key) && !!(srv && String(srv.key || plan.key) === plan.key);
+    d = saved && saved.key === plan.key ? clone(saved) : hydratedFromSrv ? clone(srv) : {key:plan.key, exercises:plan.ex.map(e => ({...(e.exId ? {exId:e.exId} : {}), name:e.name, orig:e.orig, sets:Array.from({length:e.sets}, () => ({w:"", r:""}))})), feel:"", pain:"none", painArea:"", note:""};
     S.drafts[k] = d;
+    if (hydratedFromSrv && !S.lastSyncedDrafts[k]) recordSyncedDraft(date, plan.key, srv);
   }
   // 训练动作变化（增删或替换）时严格按稳定动作身份（exId -> orig -> name）匹配，绝不按相同索引把数据套给无关动作
   const hasData = x => x?.sets?.some(s => s.w !== "" || s.r !== "");
@@ -8451,16 +8455,18 @@ document.addEventListener("click", async ev => {
       S.ed = null; S.addEx = null; S.switchConfirm = null;
       const fromDraft = sc.fromKey ? S.drafts[draftKey(sc.date, sc.fromKey)] : null;
       const flushFrom = !!(sc.fromKey && fromDraft && hasDraftData(fromDraft));
+      const flushedCopy = flushFrom ? clone(fromDraft) : null;
       if (flushFrom) clearSyncDraftTimers(draftKey(sc.date, sc.fromKey));
       const nowIso = new Date().toISOString();
       try {
         await updateDay(sc.date, d => {
           if (flushFrom && !d.workout?.done) {
-            setSessionDraft(d, sc.fromKey, { ...clone(fromDraft), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false });
+            setSessionDraft(d, sc.fromKey, { ...clone(flushedCopy), key: sc.fromKey, updatedAt: nowIso }, { mirrorLegacy: false });
           }
           d.override = sc.toKey || null;
           delete d.lockedKey;
         });
+        if (flushFrom && !S.days[sc.date]?.workout?.done) recordSyncedDraft(sc.date, sc.fromKey, flushedCopy);
       } catch {}
       break;
     }
@@ -8509,7 +8515,9 @@ document.addEventListener("click", async ev => {
         }, {quiet:true});
         backupWorkout(date, w);
         if (S.restTimer && (!S.restTimer.date || S.restTimer.date === date)) resetRestTimerState();
-        delete S.drafts[draftKey(date, plan.key)]; persistDrafts();
+        delete S.drafts[draftKey(date, plan.key)];
+        delete S.lastSyncedDrafts[draftKey(date, plan.key)];
+        persistDrafts();
         S.ed = null; S.addEx = null; S.switchConfirm = null;
         const cleanPlanEx = w.plan.map(x => sanitizeCustomExercise(x, { generateId: true })).filter(Boolean);
         if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
@@ -9162,6 +9170,60 @@ function activeKeyForRemovalDate(date, day, p){
   const isTrainDay = flex ? true : (p?.trainDays || []).includes(parseD(date).getDay());
   return isTrainDay ? nextKey(date, p) : null;
 }
+function cloneDraftContent(d){
+  if (!d || typeof d !== "object") return null;
+  return {
+    exercises: (Array.isArray(d.exercises) ? d.exercises : []).map(e => ({
+      ...(e?.exId ? { exId: String(e.exId) } : {}),
+      name: String(e?.name || ""),
+      orig: String(e?.orig || e?.name || ""),
+      sets: (Array.isArray(e?.sets) ? e.sets : []).map(s => ({
+        w: String(s?.w ?? ""),
+        r: String(s?.r ?? "")
+      }))
+    })),
+    feel: d.feel === "" || d.feel == null ? "" : String(d.feel),
+    pain: d.pain || "none",
+    painArea: String(d.painArea || ""),
+    note: String(d.note || "")
+  };
+}
+function draftContentSignature(d){
+  if (!d || !hasDraftData(d)) return "";
+  return JSON.stringify(cloneDraftContent(d));
+}
+function recordSyncedDraft(date, key, draft){
+  if (!date || !key) return;
+  if (!S.lastSyncedDrafts || typeof S.lastSyncedDrafts !== "object") S.lastSyncedDrafts = {};
+  const dk = draftKey(date, key);
+  if (draft && hasDraftData(draft)) S.lastSyncedDrafts[dk] = cloneDraftContent(draft);
+  else delete S.lastSyncedDrafts[dk];
+}
+function seedSyncedDraftBaselinesFromDays(daysMap){
+  if (!daysMap || typeof daysMap !== "object") return;
+  for (const [date, day] of Object.entries(daysMap)) {
+    if (!day || day.workout?.done) continue;
+    if (day.workoutDraft && hasDraftData(day.workoutDraft) && day.workoutDraft.key) {
+      const wk = normOverrideKey(day.workoutDraft.key);
+      if (wk) recordSyncedDraft(date, wk, day.workoutDraft);
+    }
+    if (day.sessions && typeof day.sessions === "object") {
+      for (const [sk, b] of Object.entries(day.sessions)) {
+        if (b?.workoutDraft && hasDraftData(b.workoutDraft)) {
+          const wk = normOverrideKey(b.workoutDraft.key || sk);
+          if (wk) recordSyncedDraft(date, wk, b.workoutDraft);
+        }
+      }
+    }
+  }
+}
+function makeLocalConflictKey(seen = new Set()){
+  let id;
+  do { id = "rt_local_" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6); }
+  while (seen.has(id) || RESERVED_SESSION_KEYS.has(id));
+  seen.add(id);
+  return id;
+}
 function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, freshDays = null } = {}){
   if (!removedIds || !removedIds.size || (!S.profile && !serverProfile)) return [];
   const daysMap = freshDays || S.days || {};
@@ -9179,21 +9241,27 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
     if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) dates.add(dt);
   }
   const dayUpdates = [];
+  const conflictSeen = new Set([...routineById.keys()]);
   for (const date of dates) {
     const day = daysMap[date] || {};
     if (day.workout?.done) continue;
+    for (const k of Object.keys(day.sessions || {})) conflictSeen.add(k);
     const activeKey = activeKeyForRemovalDate(date, day, effectiveProfile);
     const entries = [];
     for (const rtId of removedIds) {
       const rt = routineById.get(rtId);
       if (!rt) continue;
-      const localDraft = S.drafts[draftKey(date, rtId)];
+      const dk = draftKey(date, rtId);
+      const localDraft = hasOwn(S.drafts || {}, dk) ? S.drafts[dk] : null;
+      const baseline = hasOwn(S.lastSyncedDrafts || {}, dk) ? S.lastSyncedDrafts[dk] : null;
+      const storedDraft = getSessionDraft(day, rtId);
+      const hasPendingLocalChanges = localDraft !== null && draftContentSignature(localDraft) !== draftContentSignature(baseline);
       const hasLocalDraft = hasDraftData(localDraft);
-      const hasServerDraft = hasDraftData(getSessionDraft(day, rtId));
+      const hasServerDraft = hasDraftData(storedDraft);
       const b = sessionBucket(day, rtId);
       const hasDayCustom = !!(b && ((b.exEdits && Object.keys(b.exEdits).length) || (b.removedEx?.length) || (b.extra?.ex?.length)));
       const isExplicitOverride = normOverrideKey(day.override) === rtId || normOverrideKey(day.lockedKey) === rtId;
-      if (!hasLocalDraft && !hasServerDraft && !hasDayCustom && !isExplicitOverride) continue;
+      if (!(hasPendingLocalChanges && hasLocalDraft) && !hasServerDraft && !hasDayCustom && !isExplicitOverride) continue;
       const seenExIds = new Set();
       const snapshotExercises = rt.exercises.map(e => {
         const exId = e.exId && !seenExIds.has(e.exId) ? e.exId : makeExId(seenExIds);
@@ -9203,7 +9271,11 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
       entries.push({
         rtId,
         snapshot: { id: rt.id, name: rt.name, exercises: snapshotExercises },
-        draftToFlush: hasLocalDraft ? clone(localDraft) : null,
+        localDraft: localDraft ? clone(localDraft) : null,
+        baseline: baseline ? clone(baseline) : null,
+        hasDayCustom,
+        isExplicitOverride,
+        conflictKey: makeLocalConflictKey(conflictSeen),
         pinActive: activeKey === rtId
       });
     }
@@ -9212,30 +9284,127 @@ function collectSnapshotsForRemovedRoutines(removedIds, { serverProfile = null, 
   return dayUpdates;
 }
 async function persistSnapshotsForRemovedRoutines(dayUpdates){
-  if (!Array.isArray(dayUpdates) || !dayUpdates.length) return;
+  if (!Array.isArray(dayUpdates) || !dayUpdates.length) return new Set();
   const nowIso = new Date().toISOString();
+  const allSnapshottedIds = new Set();
   for (const { date, entries } of dayUpdates) {
+    let postActions = [];
     // Fail-closed: let any updateDay error propagate so callers abort BEFORE updateProfile!
     await updateDay(date, d => {
+      postActions = [];
       if (d.workout?.done) return;
       for (const item of entries) {
-        const b = ensureSessionBucket(d, item.rtId);
-        b.snapshot = clone(item.snapshot);
-        if (item.draftToFlush) {
-          setSessionDraft(d, item.rtId, { ...clone(item.draftToFlush), key: item.rtId, updatedAt: nowIso }, { mirrorLegacy: item.pinActive });
-        } else if (!b.workoutDraft && d.workoutDraft && String(d.workoutDraft.key || "") === item.rtId && hasDraftData(d.workoutDraft)) {
-          b.workoutDraft = clone(d.workoutDraft);
-        }
-        if (item.pinActive) {
-          d.override = item.rtId;
-          delete d.lockedKey;
+        const storedDraft = getSessionDraft(d, item.rtId);
+        const localSig = draftContentSignature(item.localDraft);
+        const baseSig = draftContentSignature(item.baseline);
+        const storedSig = draftContentSignature(storedDraft);
+        const hasPendingLocalChanges = item.localDraft !== null && localSig !== baseSig;
+        const serverChangedSinceBaseline = storedSig !== baseSig;
+        const hasStored = hasDraftData(storedDraft);
+        const hasLocal = hasDraftData(item.localDraft);
+        const bPrev = sessionBucket(d, item.rtId);
+        const hasDayCustomLive = item.hasDayCustom || !!(bPrev && ((bPrev.exEdits && Object.keys(bPrev.exEdits).length) || (bPrev.removedEx?.length) || (bPrev.extra?.ex?.length)));
+        const isOverrideLive = item.isExplicitOverride || normOverrideKey(d.override) === item.rtId || normOverrideKey(d.lockedKey) === item.rtId;
+
+        const promoteLegacyDraft = b => {
+          if (!b.workoutDraft && d.workoutDraft && String(d.workoutDraft.key || "") === item.rtId && hasDraftData(d.workoutDraft)) {
+            b.workoutDraft = clone(d.workoutDraft);
+          }
+        };
+
+        if (!hasPendingLocalChanges) {
+          // Case 1: No unsaved local changes — preserve server's draft untouched!
+          if (hasStored || hasDayCustomLive || isOverrideLive) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            promoteLegacyDraft(b);
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "adoptServer", rtId: item.rtId, syncedDraft: hasStored ? clone(storedDraft) : null, snapId: item.rtId });
+          } else {
+            postActions.push({ kind: "adoptServer", rtId: item.rtId, syncedDraft: null });
+          }
+        } else if (!serverChangedSinceBaseline || localSig === storedSig) {
+          // Case 2: Pending local changes and server has NOT diverged — flush local draft!
+          if (hasLocal) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            setSessionDraft(d, item.rtId, { ...clone(item.localDraft), key: item.rtId, updatedAt: nowIso }, { mirrorLegacy: item.pinActive });
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "flushedLocal", rtId: item.rtId, syncedDraft: clone(item.localDraft), snapId: item.rtId });
+          } else if (hasDayCustomLive || isOverrideLive) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "flushedLocal", rtId: item.rtId, syncedDraft: null, snapId: item.rtId });
+          }
+        } else {
+          // Case 3: True concurrent diverged edits on BOTH devices — never lose either set!
+          if (hasStored && hasLocal) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            promoteLegacyDraft(b);
+            const conflictKey = item.conflictKey;
+            const suffix = getLang() === "en" ? " (Local draft)" : " (本机草稿)";
+            const maxBase = Math.max(1, CUSTOM_ROUTINE_NAME_MAX - Array.from(suffix).length);
+            const conflictName = clipText(item.snapshot.name, maxBase) + suffix;
+            const cb = ensureSessionBucket(d, conflictKey);
+            cb.snapshot = { ...clone(item.snapshot), id: conflictKey, name: conflictName };
+            const localConflictDraft = { ...clone(item.localDraft), key: conflictKey, updatedAt: nowIso };
+            setSessionDraft(d, conflictKey, localConflictDraft, { mirrorLegacy: false });
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({
+              kind: "conflictBoth",
+              rtId: item.rtId,
+              syncedDraft: clone(storedDraft),
+              conflictKey,
+              localDraft: localConflictDraft,
+              snapIds: [item.rtId, conflictKey]
+            });
+          } else if (hasStored) {
+            // Do not let a stale local clear wipe another device's newer logged sets.
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            promoteLegacyDraft(b);
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "adoptServer", rtId: item.rtId, syncedDraft: clone(storedDraft), snapId: item.rtId });
+          } else if (hasLocal) {
+            const b = ensureSessionBucket(d, item.rtId);
+            b.snapshot = clone(item.snapshot);
+            setSessionDraft(d, item.rtId, { ...clone(item.localDraft), key: item.rtId, updatedAt: nowIso }, { mirrorLegacy: item.pinActive });
+            if (item.pinActive) { d.override = item.rtId; delete d.lockedKey; }
+            postActions.push({ kind: "flushedLocal", rtId: item.rtId, syncedDraft: clone(item.localDraft), snapId: item.rtId });
+          }
         }
       }
     }, { quiet: true });
-    for (const item of entries) {
-      if (item.draftToFlush) clearSyncDraftTimers(draftKey(date, item.rtId));
+
+    // Apply local draft + baseline updates ONLY AFTER updateDay succeeds!
+    for (const act of postActions) {
+      const dk = draftKey(date, act.rtId);
+      clearSyncDraftTimers(dk);
+      if (act.snapId) allSnapshottedIds.add(act.snapId);
+      if (Array.isArray(act.snapIds)) act.snapIds.forEach(id => allSnapshottedIds.add(id));
+      if (act.kind === "adoptServer") {
+        if (act.syncedDraft) {
+          S.drafts[dk] = clone(act.syncedDraft);
+          recordSyncedDraft(date, act.rtId, act.syncedDraft);
+        } else {
+          delete S.drafts[dk];
+          delete S.lastSyncedDrafts[dk];
+        }
+      } else if (act.kind === "flushedLocal") {
+        recordSyncedDraft(date, act.rtId, act.syncedDraft);
+      } else if (act.kind === "conflictBoth") {
+        S.drafts[dk] = clone(act.syncedDraft);
+        recordSyncedDraft(date, act.rtId, act.syncedDraft);
+        const cdk = draftKey(date, act.conflictKey);
+        S.drafts[cdk] = clone(act.localDraft);
+        recordSyncedDraft(date, act.conflictKey, act.localDraft);
+      }
     }
+    persistDrafts();
   }
+  return allSnapshottedIds;
 }
 async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll = false, keepIds = null } = {}){
   const { serverProfile, freshDays } = await fetchFreshPersistedStateForRemoval();
@@ -9254,9 +9423,14 @@ async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll
     effectiveRemoved = new Set(removedIds || []);
   }
   if (!effectiveRemoved.size) return new Set();
+  // Cancel pending debounce timers for affected routine keys before committing snapshots so a stale timer cannot race in.
+  for (const k of Object.keys(syncDraft.timers || {})) {
+    const sk = k.split("|")[1];
+    if (sk && effectiveRemoved.has(sk)) clearSyncDraftTimers(k);
+  }
   const dayUpdates = collectSnapshotsForRemovedRoutines(effectiveRemoved, { serverProfile, freshDays });
-  if (dayUpdates.length) await persistSnapshotsForRemovedRoutines(dayUpdates);
-  return new Set(dayUpdates.flatMap(u => u.entries.map(e => e.rtId)));
+  if (!dayUpdates.length) return new Set();
+  return await persistSnapshotsForRemovedRoutines(dayUpdates);
 }
 function clearSyncDraftTimers(targetKey = null){
   if (!syncDraft.timers) syncDraft.timers = {};
@@ -9274,6 +9448,7 @@ function persistDrafts(){ lsSet("bj-drafts", S.drafts); }
 let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
+  S.lastSyncedDrafts = {};
   S.cardioDraft = {};
   S.addEx = null;
   S.switchConfirm = null;
@@ -9387,7 +9562,10 @@ async function verifyAndSyncDrafts(entries){
         stampTargets(x);
         return x;
       });
-      if (doc) S.days[date] = migrateDay(doc);
+      if (doc) {
+        S.days[date] = migrateDay(doc);
+        for (const p of syncable) recordSyncedDraft(date, p.key, p.draft);
+      }
     }
     if (!list.every(e => isVerifiedInDay(e, doc))) allOk = false;
   }));
@@ -9441,6 +9619,7 @@ async function logout(btn){
     clearSyncDraftTimers();
     storageUser = null;
     S.drafts = {};
+    S.lastSyncedDrafts = {};
     S.cardioDraft = {};
     S.cfill = {};
     S.pages = {};
@@ -9470,7 +9649,10 @@ function syncDraft(date, key){
     const d = S.drafts[timerKey]; if (!d) return;
     if (S.days[date]?.workout?.done && S.days[date].workout.key === key) return;
     const nowIso = new Date().toISOString();
-    updateDay(date, x => { setSessionDraft(x, key, {...clone(d), key, updatedAt:nowIso}); }, {quiet:true, silent:true}).catch(() => {});
+    const syncedCopy = clone(d);
+    updateDay(date, x => { setSessionDraft(x, key, {...clone(syncedCopy), key, updatedAt:nowIso}); }, {quiet:true, silent:true})
+      .then(() => { recordSyncedDraft(date, key, syncedCopy); })
+      .catch(() => {});
   }, 2000);
 }
 document.addEventListener("input", ev => {
@@ -9680,6 +9862,7 @@ async function finishBootAfterConsent(){
   storageUser = me.id;
   S.tab = lsGet("bj-tab", "today");
   S.drafts = lsGet("bj-drafts", {});
+  S.lastSyncedDrafts = {};
   S.hostUser = me;
   S.uid = me?.id || null; S.owner = !!(me?.isOwner || me?.canEdit); // 主人或编辑者（admin）才能读旧的共享根路径
   hydrateRestTimer(S.uid);
@@ -9708,7 +9891,15 @@ function rescueDrafts(){
     found.push(date);
     const sk = String(d.key || k.split("|")[1] || "");
     if (!sk) continue;
-    updateDay(date, x => { if (!x.workout?.done && !getSessionDraft(x, sk)) setSessionDraft(x, sk, {...clone(d), key:sk, updatedAt:new Date().toISOString()}, { mirrorLegacy: !x.workoutDraft }); }, {quiet:true, silent:true}).catch(() => {});
+    const rescuedCopy = clone(d);
+    let wrote = false;
+    updateDay(date, x => {
+      wrote = false;
+      if (!x.workout?.done && !getSessionDraft(x, sk)) {
+        setSessionDraft(x, sk, {...clone(rescuedCopy), key:sk, updatedAt:new Date().toISOString()}, { mirrorLegacy: !x.workoutDraft });
+        wrote = true;
+      }
+    }, {quiet:true, silent:true}).then(() => { if (wrote) recordSyncedDraft(date, sk, rescuedCopy); }).catch(() => {});
   }
   if (found.length) toast(t("toast.rescueDrafts", {dates: joinList([...new Set(found)].map(fmtShortDate))}), 8000);
 }
