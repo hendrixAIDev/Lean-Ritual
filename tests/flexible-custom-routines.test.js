@@ -5488,3 +5488,274 @@ test('Codex Round 14 [P2] (Chromium HTTP): reload during outage flushes retained
     await bctx.close();
   }
 });
+
+test('Codex Round 15 [P2] (Chromium HTTP): persisted bj-draft-sync-pending recovers baseline.unknown legacy drafts across reload (after 503, continued 503 + profile read/online, or mid-debounce reload) without auto-forking unmarked legacy drafts', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('playwright/chromium unavailable'); return; }
+
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r15unknown@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+  const pwStr = 'CodexRound15Pass!2026';
+  const su = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: pwStr, name: 'R15 Unknown',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(su.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Origin': srv.base },
+    body: JSON.stringify({ email: invite.email, password: pwStr })
+  });
+  assert.equal(si.status, 200);
+  const rawSetCookies = si.headers.getSetCookie();
+  const cookie = rawSetCookies.map(c => c.split(';')[0]).join('; ');
+  const srvUrl = new URL(srv.base);
+  const pwCookies = rawSetCookies.map(c => {
+    const [pair] = c.split(';');
+    const eq = pair.indexOf('=');
+    return { name: pair.slice(0, eq), value: pair.slice(eq + 1), url: srvUrl.origin };
+  });
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+  const prefix = `data/users/${me.id}/app`;
+
+  async function apiGetDoc(docPath) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, { headers: { Cookie: cookie } });
+    const j = await r.json();
+    return j.exists ? j.data : null;
+  }
+  async function apiPutDoc(docPath, data) {
+    const r = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`${prefix}/${docPath}`)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ data })
+    });
+    assert.equal(r.status, 200);
+  }
+
+  const seedProfile = {
+    sex: 'm', age: 28, height: 175, weight: 70, steps: 9500, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', scheduleMode: 'flexible', planSource: 'custom', daysPerWeek: 3,
+    guideDismissed: true,
+    customRoutines: [
+      { id: 'rt_a', name: '推日 A', exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, timed: false, restSec: 150, bw: false, inc: 2.5 }] },
+      { id: 'rt_b', name: '拉日 B', exercises: [{ exId: 'ex_b1', name: '杠铃划船', sets: 3, lo: 8, hi: 10, timed: false, restSec: 120, bw: false, inc: 2.5 }] }
+    ]
+  };
+  const mkDraft = (key, w, r, updatedAt = undefined) => ({
+    key,
+    ...(updatedAt ? { updatedAt } : {}),
+    exercises: [{ exId: 'ex_a1', name: '平板杠铃卧推', orig: '平板杠铃卧推', sets: [{ w, r }, { w: '', r: '' }, { w: '', r: '' }] }],
+    feel: '', pain: 'none', painArea: '', note: ''
+  });
+
+  const browser = await pw.chromium.launch({
+    executablePath: pw.executablePath,
+    headless: true,
+    args: ['--no-sandbox']
+  });
+  t.after(async () => { await browser.close(); });
+
+  async function openLegacySignedInContext(todayDate) {
+    const bctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+    await bctx.addCookies(pwCookies);
+    const page = await bctx.newPage();
+    await page.addInitScript(({ uid, dt, draft }) => {
+      if (!sessionStorage.getItem('__r15_seeded')) {
+        sessionStorage.setItem('__r15_seeded', '1');
+        localStorage.setItem(`bj-user:${uid}:bj-drafts`, JSON.stringify({ [`${dt}|rt_a`]: draft }));
+        localStorage.removeItem(`bj-user:${uid}:bj-draft-baselines`);
+        localStorage.removeItem(`bj-user:${uid}:bj-draft-sync-pending`);
+        localStorage.removeItem(`bj-user:${uid}:bj-draft-recovery-sessions`);
+      }
+    }, { uid: me.id, dt: todayDate, draft: mkDraft('rt_a', '45', '6') });
+    await page.goto(`${srv.base}/`);
+    await page.locator('nav#tabs').waitFor({ state: 'visible', timeout: 15000 });
+    return { bctx, page };
+  }
+
+  await apiPutDoc('app/profile', seedProfile);
+  const { bctx: probeCtx, page: probePage } = await openLegacySignedInContext('2026-11-01');
+  const todayDate = await probePage.evaluate(() => todayStr());
+  await probeCtx.close();
+
+  // Subcase A (Codex's exact repro): unmarked baseline.unknown stays un-forked on idle boot -> user enters 55x9 -> switch hits 503 -> reload before retry -> archives 55x9 + snapshot & preserves 40x5 & clears marker!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:00:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openLegacySignedInContext(todayDate);
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.evaluate(dt => Boolean(S.lastSyncedDrafts[`${dt}|rt_a`]?.unknown), todayDate), true, 'Subcase A: baseline.unknown is true');
+    assert.equal(await page.locator('input[data-set="0.0.w"]').inputValue(), '45', 'Subcase A: unmarked pre-upgrade legacy draft stays intact on cold boot');
+    // Wait briefly and confirm idle cold boot did NOT auto-fork or overwrite 40x5
+    await new Promise(r => setTimeout(r, 350));
+    const srvIdle = await apiGetDoc(`days/${todayDate}`);
+    assert.equal(srvIdle?.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'Subcase A idle: server rt_a untouched');
+    assert.deepEqual(Object.keys(srvIdle?.sessions || {}).filter(k => /^rt_local_/.test(k)), [], 'Subcase A idle: zero auto-forked pills');
+
+    let failOne = true;
+    let resolveHit;
+    const hit503 = new Promise(r => { resolveHit = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (failOne && isDayWrite) {
+        failOne = false;
+        resolveHit();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('55');
+    await page.locator('input[data-set="0.0.r"]').fill('9');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').click();
+    await Promise.race([hit503, new Promise((_, rej) => setTimeout(() => rej(new Error('Subcase A 503 timeout')), 8000))]);
+
+    // Confirm bj-draft-sync-pending was persisted before reload
+    const pendingBeforeReload = await page.evaluate(uid => localStorage.getItem(`bj-user:${uid}:bj-draft-sync-pending`), me.id);
+    assert.ok(pendingBeforeReload && pendingBeforeReload.includes(`${todayDate}|rt_a`), 'Subcase A: bj-draft-sync-pending persisted');
+
+    // Reload BEFORE the re-armed retry fires; requests now succeed!
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    let conflictKey = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      conflictKey = Object.keys(srvAfter?.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+      if (conflictKey) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(conflictKey, 'Subcase A: reloaded page MUST recover baseline.unknown 55x9 into conflict pill');
+    assert.ok(srvAfter.sessions[conflictKey]?.snapshot, 'Subcase A: conflict pill has full .snapshot');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55', 'Subcase A: conflict pill holds 55 kg');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9', 'Subcase A: conflict pill holds 9 reps');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40', 'Subcase A: server rt_a preserves 40 kg');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5', 'Subcase A: server rt_a preserves 5 reps');
+    await page.waitForFunction(uid => localStorage.getItem(`bj-user:${uid}:bj-draft-sync-pending`) === null, me.id, { timeout: 5000 });
+    await bctx.close();
+  }
+
+  // Subcase B: Reload while 503 STILL persists for baseline.unknown draft -> exhaust retries -> profile read / online recovers 55x9 & preserves 40x5!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:10:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openLegacySignedInContext(todayDate);
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    let blockDayWrites = true;
+    let hitCount = 0;
+    let resolveFirst;
+    const firstHit = new Promise(r => { resolveFirst = r; });
+    await page.route('**/api/doc*', async route => {
+      const req = route.request();
+      const m = req.method();
+      const isDayWrite = (m === 'POST' && req.url().includes('/api/doc-commit') && (req.postData() || '').includes(`days/${todayDate}`))
+        || (m === 'PUT' && req.url().includes(`days%2F${todayDate}`));
+      if (blockDayWrites && isDayWrite) {
+        hitCount++;
+        if (hitCount === 1) resolveFirst();
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'transient_unavailable' }) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator('input[data-set="0.0.w"]').fill('55');
+    await page.locator('input[data-set="0.0.r"]').fill('9');
+    await page.locator('button[data-act="override"][data-v="rt_b"]').click();
+    await page.locator('button[data-act="override-confirm"]').click();
+    await Promise.race([firstHit, new Promise((_, rej) => setTimeout(() => rej(new Error('Subcase B 503 timeout')), 8000))]);
+
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForFunction(() => S.hasUnsyncedDraftFailure === true, null, { timeout: 5000 });
+    // Simulate exhausted backoff timers on reloaded page
+    await page.evaluate(dt => {
+      const dk = `${dt}|rt_a`;
+      clearSyncDraftTimers(dk);
+      S.draftRetryCounts[dk] = 4;
+    }, todayDate);
+
+    // Server recovers -> subsequent profile read triggers recovery!
+    blockDayWrites = false;
+    await page.evaluate(() => S.store.get('app/profile'));
+
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    let conflictKey = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      conflictKey = Object.keys(srvAfter?.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+      if (conflictKey) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(conflictKey, 'Subcase B: post-reload profile read MUST recover baseline.unknown 55x9');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5');
+    await page.waitForFunction(uid => localStorage.getItem(`bj-user:${uid}:bj-draft-sync-pending`) === null, me.id, { timeout: 5000 });
+    await bctx.close();
+  }
+
+  // Subcase C: Edit baseline.unknown draft to 55x9 and reload mid-debounce BEFORE 2s timer fires (no 503) -> still recovers into conflict archive!
+  await apiPutDoc(`days/${todayDate}`, {
+    date: todayDate,
+    meals: [],
+    sessions: { rt_a: { workoutDraft: mkDraft('rt_a', '40', '5', `${todayDate}T10:20:00.000Z`) } }
+  });
+  {
+    const { bctx, page } = await openLegacySignedInContext(todayDate);
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    await page.locator('input[data-set="0.0.w"]').fill('55');
+    await page.locator('input[data-set="0.0.r"]').fill('9');
+    await page.reload();
+    await page.locator('#today-switcher').waitFor({ state: 'visible', timeout: 15000 });
+
+    const deadline = Date.now() + 6000;
+    let srvAfter = null;
+    let conflictKey = null;
+    while (Date.now() < deadline) {
+      srvAfter = await apiGetDoc(`days/${todayDate}`);
+      conflictKey = Object.keys(srvAfter?.sessions || {}).find(k => /^rt_local_[a-z0-9]+$/.test(k));
+      if (conflictKey) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    assert.ok(conflictKey, 'Subcase C: mid-debounce reload after editing baseline.unknown draft recovers 55x9');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '55');
+    assert.equal(srvAfter.sessions[conflictKey]?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '9');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.w, '40');
+    assert.equal(srvAfter.sessions?.rt_a?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '5');
+    await page.waitForFunction(uid => localStorage.getItem(`bj-user:${uid}:bj-draft-sync-pending`) === null, me.id, { timeout: 5000 });
+    await bctx.close();
+  }
+});

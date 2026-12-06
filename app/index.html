@@ -9443,6 +9443,7 @@ async function commitSwitchWithOutgoingDraft(date, fromKey, toVal){
   const hasPendingLocalChanges = !!(hasFromDraft && (isRecoveryFrom || (hasLocal && !baseline) || Boolean(baseline?.unknown) || localSig !== baseSig));
   const nowIso = new Date().toISOString();
   let switchOutcome = { kind: "none" };
+  S.suspendAutoDraftRecovery = (S.suspendAutoDraftRecovery || 0) + 1;
 
   try {
     await updateDay(date, d => {
@@ -9509,6 +9510,7 @@ async function commitSwitchWithOutgoingDraft(date, fromKey, toVal){
           if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
         } else {
           clearSyncDraftTimers(fromDk);
+          clearDraftSyncPending(fromDk);
           if (switchOutcome.storedDraft) {
             S.drafts[fromDk] = clone(switchOutcome.storedDraft);
             recordSyncedDraft(date, fromKey, switchOutcome.storedDraft);
@@ -9525,7 +9527,10 @@ async function commitSwitchWithOutgoingDraft(date, fromKey, toVal){
           : clone(switchOutcome.localConflictDraft);
         recordSyncedDraft(date, switchOutcome.conflictKey, switchOutcome.localConflictDraft);
         persistDrafts();
-        if (editedInFlight) syncDraft(date, switchOutcome.conflictKey);
+        if (editedInFlight) {
+          markDraftSyncPending(cdk);
+          syncDraft(date, switchOutcome.conflictKey);
+        }
       } else if (editedInFlight) {
         if (!syncDraft.timers?.[fromDk]) syncDraft(date, fromKey);
       }
@@ -9533,6 +9538,8 @@ async function commitSwitchWithOutgoingDraft(date, fromKey, toVal){
   } catch (err) {
     if (fromDk) rearmSyncDraftIfPending(date, fromKey);
     throw err;
+  } finally {
+    S.suspendAutoDraftRecovery = Math.max(0, (S.suspendAutoDraftRecovery || 0) - 1);
   }
 }
 function archiveDivergedDraftConflict(day, date, sessionKey, localDraft, nowIso, { profile = S.profile, localDays = S.days } = {}){
@@ -10305,6 +10312,7 @@ async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll
       rearmSyncDraftIfPending(dt, sk);
     }
   };
+  S.suspendAutoDraftRecovery = (S.suspendAutoDraftRecovery || 0) + 1;
   try {
     const dayUpdates = collectSnapshotsForRemovedRoutines(effectiveRemoved, { serverProfile, freshDays, localDays: prevLocalDays });
     if (!dayUpdates.length) {
@@ -10315,6 +10323,8 @@ async function preserveRemovedRoutinesFailClosed({ removedIds = null, replaceAll
   } catch (err) {
     rearmCanceledTimers();
     throw err;
+  } finally {
+    S.suspendAutoDraftRecovery = Math.max(0, (S.suspendAutoDraftRecovery || 0) - 1);
   }
 }
 const DRAFT_RETRY_DELAYS = [1200, 2400, 4800, 9600];
@@ -10372,12 +10382,12 @@ function clearDraftSyncPending(dk){
 }
 function isRecoverablePendingDraftKey(dk){
   if (!hasPendingDraftChange(dk)) return false;
+  if (S.draftSyncPending && hasOwn(S.draftSyncPending, dk)) return true;
   const bl = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
   if (bl?.unknown) return false;
   if (S.localRecoverySessions && hasOwn(S.localRecoverySessions, dk)) return false;
   const draft = S.drafts[dk];
   if (!hasDraftData(draft)) return true;
-  if (S.draftSyncPending && hasOwn(S.draftSyncPending, dk)) return true;
   const [date, key] = dk.split("|");
   const srv = date && key ? getSessionDraft(S.days[date], key, date, S.profile) : null;
   const baseSig = bl ? baselineSigOf(bl) : "";
@@ -10395,7 +10405,7 @@ function refreshUnsyncedDraftFailureFlag(){
   if (!pendingDraftKeys().length) S.hasUnsyncedDraftFailure = false;
 }
 function recoverPendingDrafts({ immediate = false, force = false, onlyRecoverable = false } = {}){
-  if (S.rescuingDrafts || !S.store || !S.uid || !S.profile || S.busy?.logout || S.consentRequired) return;
+  if (S.rescuingDrafts || !S.store || !S.uid || !S.profile || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || (S.suspendAutoDraftRecovery || 0) > 0) return;
   const pending = onlyRecoverable ? recoverablePendingDraftKeys() : pendingDraftKeys();
   if (!pending.length) {
     if (!onlyRecoverable || !pendingDraftKeys().length) S.hasUnsyncedDraftFailure = false;
@@ -10418,7 +10428,8 @@ function recoverPendingDrafts({ immediate = false, force = false, onlyRecoverabl
   }
 }
 function maybeRecoverAfterCloudSuccess(){
-  if (S.rescuingDrafts || S.busy?.logout || S.consentRequired || !S.ready) return;
+  if (S.rescuingDrafts || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || !S.ready) return;
+  if ((S.suspendAutoDraftRecovery || 0) > 0) return;
   if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.size > 0) return;
   const useAll = !!S.hasUnsyncedDraftFailure;
   const candidates = useAll ? pendingDraftKeys() : recoverablePendingDraftKeys();
@@ -10837,7 +10848,13 @@ function syncDraft(date, key, opts){
   const timerKey = draftKey(date, key);
   const delayMs = Number.isFinite(opts?.delayMs) ? Math.max(0, opts.delayMs) : 2000;
   const isRetry = !!opts?.isRetry;
-  if (!isRetry && S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+  if (!isRetry) {
+    if (S.draftRetryCounts) delete S.draftRetryCounts[timerKey];
+    const curBl = hasOwn(S.lastSyncedDrafts || {}, timerKey) ? normalizeDraftBaseline(S.lastSyncedDrafts[timerKey]) : null;
+    if (curBl?.unknown || (S.localRecoverySessions && hasOwn(S.localRecoverySessions, timerKey))) {
+      markDraftSyncPending(timerKey);
+    }
+  }
   syncDraft.timers = syncDraft.timers || {};
   clearTimeout(syncDraft.timers[timerKey]);
   const timer = setTimeout(() => {
@@ -10922,8 +10939,11 @@ function syncDraft(date, key, opts){
             : clone(syncOutcome.localConflictDraft);
           recordSyncedDraft(date, syncOutcome.conflictKey, syncOutcome.localConflictDraft);
           persistDrafts();
-          if (typedWhileInFlight) syncDraft(date, syncOutcome.conflictKey);
-          if (syncOutcome.stillViewingKey && S.tab === "today" && S.date === date) render();
+          if (typedWhileInFlight) {
+            markDraftSyncPending(cdk);
+            syncDraft(date, syncOutcome.conflictKey);
+          }
+          if (S.tab === "today" && S.date === date) render();
         } else if (syncOutcome.kind === "adoptServer") {
           const latestAdopt = hasOwn(S.drafts || {}, timerKey) ? S.drafts[timerKey] : null;
           const typedWhileInFlight = draftContentSignature(latestAdopt) !== localSig;
