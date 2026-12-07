@@ -655,3 +655,70 @@ test('explicit clear before logout flushes server clear when unchanged and prese
     assert.equal(p2.location.href, '/login.html');
   }
 });
+
+test('late Today AI response arriving while sign-out request is pending neither recreates todayAiByDate nor writes day doc', async () => {
+  const date = '2026-11-16';
+  let resolveAi;
+  let capturedSignal = null;
+  let resolveSignOut;
+  let signOutStarted = false;
+  let dayWrites = 0;
+
+  const {ctx, location, clickLogout} = createPage({
+    storage: {},
+    confirmImpl: () => { throw new Error('confirm should not run when no unsynced drafts'); },
+    logoutImpl: () => {
+      signOutStarted = true;
+      return new Promise(resolve => { resolveSignOut = resolve; });
+    },
+    storeImpl: {
+      async get() { return null; },
+      async set(docPath) {
+        if (String(docPath).startsWith('days/')) dayWrites++;
+      }
+    }
+  });
+  ctx.AbortController = AbortController;
+  ctx.window.ritual.importRoutine = (_payload, opts) => {
+    capturedSignal = opts?.signal || null;
+    return new Promise(resolve => { resolveAi = resolve; });
+  };
+  vm.runInContext(`
+    S.sample = { json: async () => ({}) };
+    S.date = ${JSON.stringify(date)};
+    S.days[${JSON.stringify(date)}] = { date: ${JSON.stringify(date)}, override: "custom", custom: { ex: [] }, meals: [] };
+    const st = ensureTodayAiState(${JSON.stringify(date)});
+    st.open = true;
+    st.text = "练背 高位下拉";
+  `, ctx);
+
+  // 1. Start Today AI Generate (in flight)
+  const aiPromise = vm.runInContext('runTodayAiGenerate("replace")', ctx);
+  assert.ok(resolveAi, 'AI request should be in flight');
+  assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date)}].busy`, ctx), true);
+
+  // 2. Start logout() and pause while /api/auth/sign-out is pending (after todayAiByDate was cleared!)
+  const logoutPromise = clickLogout();
+  for (let i = 0; i < 20 && !signOutStarted; i++) await new Promise(r => setImmediate(r));
+  assert.equal(signOutStarted, true, 'sign-out request should be in flight');
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(capturedSignal?.aborted, true, 'in-flight Today AI AbortController should be aborted on logout');
+
+  // 3. Resolve late AI response while sign-out is STILL pending!
+  resolveAi({
+    title: '背部训练',
+    exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+  });
+  await aiPromise;
+
+  // Must NOT recreate S.todayAiByDate and must NOT write to days/!
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(dayWrites, 0, 'late AI response during logout must trigger ZERO day-document writes');
+
+  // 4. Finish sign-out
+  resolveSignOut();
+  await logoutPromise;
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(dayWrites, 0);
+  assert.equal(location.href, '/login.html');
+});

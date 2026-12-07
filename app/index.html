@@ -2688,7 +2688,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -3680,7 +3680,37 @@ function isProgramAddedNameUnambiguous(key, exName, p = S.profile){
   }
   return count === 1;
 }
-function resolveCustomRoutineEx(ex, p, { applyProfileEdits = true, allowLegacyNameEdits = applyProfileEdits } = {}){
+function scopedProfileExEditKey(sessionKey, exId){
+  return sessionKey && exId ? `id:${sessionKey}:${exId}` : null;
+}
+function hasScopedResetTombstone(p, sessionKey, exId){
+  const sk = scopedProfileExEditKey(sessionKey, exId);
+  return !!(sk && p?.exEdits && hasOwn(p.exEdits, sk) && p.exEdits[sk]?.__reset === true);
+}
+function anyOtherRoutineOrSlotUsesLegacyExEdit(p, currentSessionKey, currentExId, origName){
+  if (!origName) return false;
+  if (ORDER.some(pk => PROGRAM[pk].ex.some(bx => bx.name === origName))) return true;
+  for (const pk of ORDER) {
+    const added = Array.isArray(p?.programAdded?.[pk]) ? p.programAdded[pk] : [];
+    for (const item of added) {
+      if (!item || item.name !== origName) continue;
+      if (pk === currentSessionKey && currentExId && item.exId === currentExId) continue;
+      if (!isProgramAddedNameUnambiguous(pk, origName, p)) continue;
+      if (hasScopedResetTombstone(p, pk, item.exId)) continue;
+      return true;
+    }
+  }
+  for (const r of getCustomRoutines(p)) {
+    for (const rx of r.exercises || []) {
+      if (!rx || rx.name !== origName) continue;
+      if (r.id === currentSessionKey && currentExId && rx.exId === currentExId) continue;
+      if (hasScopedResetTombstone(p, r.id, rx.exId)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+function resolveCustomRoutineEx(ex, p, { sessionKey = null, applyProfileEdits = true, allowLegacyNameEdits = applyProfileEdits } = {}){
   const restSec = clampIntVal(ex.restSec, 30, 300, ex.timed ? 60 : (ex.hi <= 8 ? 150 : 90));
   let o = {
     ...(ex.exId ? { exId: ex.exId } : {}),
@@ -3694,11 +3724,13 @@ function resolveCustomRoutineEx(ex, p, { applyProfileEdits = true, allowLegacyNa
     why: null
   };
   if (applyProfileEdits) {
-    const idKey = ex.exId ? "id:" + ex.exId : null;
-    const hasIdEdit = !!(idKey && p?.exEdits && hasOwn(p.exEdits, idKey));
-    if (hasIdEdit) {
-      const peById = p.exEdits[idKey];
-      if (peById) Object.assign(o, peById, {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
+    const scopedIdKey = scopedProfileExEditKey(sessionKey, ex.exId);
+    const hasScopedIdEdit = !!(scopedIdKey && p?.exEdits && hasOwn(p.exEdits, scopedIdKey));
+    if (hasScopedIdEdit) {
+      const peById = p.exEdits[scopedIdKey];
+      if (peById && peById.__reset !== true) {
+        Object.assign(o, peById, {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
+      }
     } else if (allowLegacyNameEdits) {
       const sw = (p?.swaps || {})[ex.name];
       if (sw) {
@@ -3706,7 +3738,7 @@ function resolveCustomRoutineEx(ex, p, { applyProfileEdits = true, allowLegacyNa
         Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, {why:"根据反馈调整"});
       }
       const pe = (p?.exEdits || {})[ex.name];
-      if (pe) Object.assign(o, pe, {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
+      if (pe && pe.__reset !== true) Object.assign(o, pe, {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
     }
   }
   return o;
@@ -3736,18 +3768,21 @@ function fullBaselineSetsForSlot(orig, p = S.profile, key = null, exId = null){
     const addedById = p.programAdded[key].find(x => x?.exId === exId);
     if (addedById) {
       return resolveCustomRoutineEx(addedById, p, {
+        sessionKey: key,
         applyProfileEdits: true,
         allowLegacyNameEdits: isProgramAddedNameUnambiguous(key, addedById.name, p)
       }).sets;
     }
   }
-  const pe = (p?.exEdits || {})[orig];
-  if (pe && pe.sets != null) return pe.sets;
   const rt = key ? findCustomRoutine(key, p) : null;
   if (rt) {
     const re = (exId && rt.exercises.find(x => x.exId === exId)) || rt.exercises.find(x => x.name === orig);
-    if (re) return re.sets;
+    if (re) {
+      return resolveCustomRoutineEx(re, p, { sessionKey: rt.id, applyProfileEdits: true, allowLegacyNameEdits: true }).sets;
+    }
   }
+  const pe = (p?.exEdits || {})[orig];
+  if (pe && pe.__reset !== true && pe.sets != null) return pe.sets;
   const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
   const progEx = list.find(x => x.name === orig);
   if (progEx) return resolveExForProfile(progEx, p).sets;
@@ -3755,7 +3790,7 @@ function fullBaselineSetsForSlot(orig, p = S.profile, key = null, exId = null){
   if (added) return added.sets;
   for (const r of getCustomRoutines(p)) {
     const re = r.exercises.find(x => x.name === orig);
-    if (re) return re.sets;
+    if (re) return resolveCustomRoutineEx(re, p, { sessionKey: r.id, applyProfileEdits: true, allowLegacyNameEdits: true }).sets;
   }
   return null;
 }
@@ -3797,7 +3832,11 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
     const idKey = exEditKeyFor(orig, exId);
     const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : ((day?.exEdits || {})[idKey] || null);
     if (byId) return checkLong(byId);
-    if (isProgramAdded || hasDuplicateOrigInSession(day, sessionKey, orig, p)) return null;
+    if (isProgramAdded) {
+      if (!isProgramAddedNameUnambiguous(sessionKey, orig, p)) return null;
+    } else if (hasDuplicateOrigInSession(day, sessionKey, orig, p)) {
+      return null;
+    }
   }
   const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : ((day?.exEdits || {})[orig] || null);
   return checkLong(de);
@@ -3860,7 +3899,11 @@ function planFor(date){
   }
   const removedToday = sessionRemovedSet(day, key);
   const isRemovedToday = e => {
-    if (e.programAdded) return !!(e.exId && (removedToday.has("id:" + e.exId) || removedToday.has(e.exId)));
+    if (e.programAdded) {
+      if (e.exId && (removedToday.has("id:" + e.exId) || removedToday.has(e.exId))) return true;
+      const nm = e.orig || e.name;
+      return isProgramAddedNameUnambiguous(key, nm, p) && removedToday.has(nm);
+    }
     if (e.exId && (removedToday.has("id:" + e.exId) || removedToday.has(e.exId))) return true;
     const nm = e.orig || e.name;
     return (!e.exId || !hasDuplicateOrigInSession(day, key, nm, p)) && removedToday.has(nm);
@@ -3871,7 +3914,7 @@ function planFor(date){
   if (resolvedRt) {
     const ex = resolvedRt.exercises
       .filter(e => !isRemovedToday(e))
-      .map(e => resolveCustomRoutineEx(e, p))
+      .map(e => resolveCustomRoutineEx(e, p, { sessionKey: resolvedRt.id }))
       .map(e => applyDayEditAndDeload(e, day, p, deload, key))
       .concat(extraEx(day, key));
     return {
@@ -3896,7 +3939,7 @@ function planFor(date){
     .filter(e => !isRemovedToday({ ...e, programAdded: true }))
     .map(e => {
       const isUnambiguous = !builtInNames.has(e.name) && (addedNameCounts.get(e.name) || 0) === 1;
-      return { ...resolveCustomRoutineEx(e, p, { applyProfileEdits: true, allowLegacyNameEdits: isUnambiguous }), builtInSlot: false, programAdded: true };
+      return { ...resolveCustomRoutineEx(e, p, { sessionKey: key, applyProfileEdits: true, allowLegacyNameEdits: isUnambiguous }), builtInSlot: false, programAdded: true };
     });
   const ex = [...baseEx, ...longAddedEx]
     .map(e => applyDayEditAndDeload(e, day, p, deload, key))
@@ -4491,6 +4534,22 @@ function overrideRow(plan, day){
 const CORE = [["平板支撑（秒）",3,30,60],["死虫",3,8,12],["鸟狗式",3,8,12],["侧桥（秒）",3,20,40],["反向卷腹",3,10,15],["臀桥",3,10,15]];
 const TODAY_AI_MAX_TEXT = 600;
 const TODAY_AI_CHIP_KEYS = ["today.aiChip1", "today.aiChip2", "today.aiChip3", "today.aiChip4", "today.aiChip5"];
+const todayAiAbortCtrls = new Set();
+function abortTodayAiRequests(){
+  for (const ctrl of todayAiAbortCtrls) {
+    try { ctrl.abort(); } catch {}
+  }
+  todayAiAbortCtrls.clear();
+}
+function isTodayAiRequestStale(requestDate, reqState, reqEpoch, reqUid){
+  return Boolean(
+    S.signingOut
+    || (S.todayAiEpoch || 0) !== reqEpoch
+    || !S.todayAiByDate
+    || S.todayAiByDate[requestDate] !== reqState
+    || (S.uid || null) !== reqUid
+  );
+}
 function isTodayAiLocked(date){
   if (!date) return false;
   return Boolean((S.todayAiCommitLocks?.[date] || 0) > 0 || S.todayAiByDate?.[date]?.committing);
@@ -5865,12 +5924,16 @@ function openAddEx(){
 function openEditor(i){
   const plan = planFor(S.date), e = plan.ex[i];
   const allowLong = canLongTermEditSession(plan) && !e.extra;
+  const scopedIdKey = scopedProfileExEditKey(plan.key, e.exId);
+  const hasScopedIdEntry = !!(scopedIdKey && S.profile.exEdits && hasOwn(S.profile.exEdits, scopedIdKey));
+  const hasActiveScopedEdit = hasScopedIdEntry && !!(S.profile.exEdits[scopedIdKey] && S.profile.exEdits[scopedIdKey].__reset !== true);
+  const hasLegacyNameEdit = !!(S.profile.exEdits?.[e.orig] && S.profile.exEdits[e.orig].__reset !== true);
   const hasProgAddedExEdit = e.programAdded && (
-    (e.exId && S.profile.exEdits && hasOwn(S.profile.exEdits, "id:" + e.exId))
-      ? !!S.profile.exEdits["id:" + e.exId]
-      : (isProgramAddedNameUnambiguous(plan.key, e.orig, S.profile) && !!(S.profile.exEdits || {})[e.orig])
+    hasScopedIdEntry
+      ? hasActiveScopedEdit
+      : (isProgramAddedNameUnambiguous(plan.key, e.orig, S.profile) && hasLegacyNameEdit)
   );
-  const longTerm = allowLong && (e.programAdded ? hasProgAddedExEdit : !!(S.profile.exEdits || {})[e.orig]);
+  const longTerm = allowLong && (e.programAdded ? hasProgAddedExEdit : (hasScopedIdEntry ? hasActiveScopedEdit : hasLegacyNameEdit));
   S.addEx = null;
   S.exComboComposingEl = null;
   S.ed = {
@@ -5931,10 +5994,15 @@ async function saveEdit(reset){
   const meta = exMeta(name);
   const val = {name, sets, lo, hi, timed: isTimed(name), inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
   const today = todayStr();
-  const idEditKey = ed.exId ? "id:" + ed.exId : null;
-  const hasProgAddedIdLong = !!(ed.programAdded && idEditKey && S.profile.exEdits && hasOwn(S.profile.exEdits, idEditKey));
-  const hasProgAddedLegacyLong = !!(ed.programAdded && !hasProgAddedIdLong && isProgramAddedNameUnambiguous(ed.planKey, ed.orig, S.profile) && !!(S.profile.exEdits || {})[ed.orig]);
-  const hadLong = ed.programAdded ? (hasProgAddedIdLong || hasProgAddedLegacyLong) : !!(S.profile.exEdits || {})[ed.orig];
+  const scopedIdEditKey = scopedProfileExEditKey(ed.planKey, ed.exId);
+  const legacyUnscopedIdKey = ed.exId ? "id:" + ed.exId : null;
+  const hasScopedIdEntry = !!(scopedIdEditKey && S.profile.exEdits && hasOwn(S.profile.exEdits, scopedIdEditKey));
+  const hasActiveScopedIdEdit = hasScopedIdEntry && !!(S.profile.exEdits[scopedIdEditKey] && S.profile.exEdits[scopedIdEditKey].__reset !== true);
+  const hasLegacyOrigEdit = !!((S.profile.exEdits?.[ed.orig] && S.profile.exEdits[ed.orig].__reset !== true) || (S.profile.swaps && hasOwn(S.profile.swaps, ed.orig)));
+  const hasProgAddedLegacyLong = !!(ed.programAdded && !hasScopedIdEntry && isProgramAddedNameUnambiguous(ed.planKey, ed.orig, S.profile) && hasLegacyOrigEdit);
+  const hadLong = ed.programAdded
+    ? (hasActiveScopedIdEdit || hasProgAddedLegacyLong)
+    : (hasScopedIdEntry ? hasActiveScopedIdEdit : !!(S.profile.exEdits?.[ed.orig] && S.profile.exEdits[ed.orig].__reset !== true));
   const deloadOnDate = !!isDeload(ed.date);
   const exactToday = deloadOnDate || ed.setsTouched;
   const isCustomWorkout = ed.planKey === "custom" && ed.customIdx != null;
@@ -5993,15 +6061,36 @@ async function saveEdit(reset){
           if (rt) {
             const idx = ed.exId ? rt.exercises.findIndex(x => x.exId === ed.exId) : rt.exercises.findIndex(x => x.name === ed.orig);
             const resolvedIdx = idx >= 0 ? idx : rt.exercises.findIndex(x => x.name === ed.orig);
-            const longSets = !ed.setsTouched ? (rt.exercises[resolvedIdx]?.sets ?? sets) : sets;
-            updatedRtExId = rt.exercises[resolvedIdx]?.exId || updatedRtExId || makeExId();
+            const existing = rt.exercises[resolvedIdx];
+            const resolvedExisting = existing ? resolveCustomRoutineEx(existing, p, { sessionKey: ed.planKey }) : null;
+            const longSets = !ed.setsTouched ? (resolvedExisting?.sets ?? existing?.sets ?? sets) : sets;
+            updatedRtExId = existing?.exId || updatedRtExId || makeExId();
             const cleanEx = sanitizeCustomExercise({...val, exId: updatedRtExId, sets: longSets});
             if (resolvedIdx >= 0 && cleanEx) rt.exercises[resolvedIdx] = cleanEx;
             p.customRoutines = rts;
             savedLong = {...val, sets: longSets};
-            if (!hasDuplicateOrigInSession(S.days[ed.date], ed.planKey, ed.orig, p)) {
-              if (p.exEdits && p.exEdits[ed.orig]) { p.exEdits = {...p.exEdits}; delete p.exEdits[ed.orig]; }
-              if (p.swaps && p.swaps[ed.orig]) { p.swaps = {...p.swaps}; delete p.swaps[ed.orig]; }
+
+            const origName = existing?.name || ed.orig;
+            const rtScopedKey = scopedProfileExEditKey(ed.planKey, updatedRtExId);
+            const rtUnscopedKey = updatedRtExId ? "id:" + updatedRtExId : null;
+            if (p.exEdits && rtUnscopedKey && hasOwn(p.exEdits, rtUnscopedKey)) {
+              p.exEdits = { ...p.exEdits };
+              delete p.exEdits[rtUnscopedKey];
+            }
+            if ((p.exEdits && hasOwn(p.exEdits, origName)) || (p.swaps && hasOwn(p.swaps, origName))) {
+              if (!anyOtherRoutineOrSlotUsesLegacyExEdit(p, ed.planKey, updatedRtExId, origName)) {
+                if (p.exEdits && hasOwn(p.exEdits, origName)) { p.exEdits = { ...p.exEdits }; delete p.exEdits[origName]; }
+                if (p.swaps && hasOwn(p.swaps, origName)) { p.swaps = { ...p.swaps }; delete p.swaps[origName]; }
+              }
+            }
+            if (rtScopedKey) {
+              const targetHasLegacy = !!(cleanEx && ((p.exEdits && hasOwn(p.exEdits, cleanEx.name)) || (p.swaps && hasOwn(p.swaps, cleanEx.name))));
+              if (targetHasLegacy) {
+                p.exEdits = { ...(p.exEdits || {}), [rtScopedKey]: { __reset: true } };
+              } else if (p.exEdits && hasOwn(p.exEdits, rtScopedKey)) {
+                p.exEdits = { ...p.exEdits };
+                delete p.exEdits[rtScopedKey];
+              }
             }
             (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
           }
@@ -6015,7 +6104,7 @@ async function saveEdit(reset){
           if (resolvedIdx >= 0) {
             const existing = cur[resolvedIdx];
             const wasUnambiguous = isProgramAddedNameUnambiguous(ed.planKey, existing.name, p);
-            const resolvedExisting = resolveCustomRoutineEx(existing, p, { applyProfileEdits: true, allowLegacyNameEdits: wasUnambiguous });
+            const resolvedExisting = resolveCustomRoutineEx(existing, p, { sessionKey: ed.planKey, applyProfileEdits: true, allowLegacyNameEdits: wasUnambiguous });
             const longSets = !ed.setsTouched ? (resolvedExisting?.sets ?? existing?.sets ?? sets) : sets;
             updatedRtExId = existing?.exId || updatedRtExId || makeExId();
             const cleanEx = sanitizeCustomExercise({...val, exId: updatedRtExId, sets: longSets});
@@ -6024,33 +6113,26 @@ async function saveEdit(reset){
             savedLong = {...val, sets: longSets};
 
             const origName = existing.name;
-            const progIdKey = "id:" + updatedRtExId;
-            if (p.exEdits && hasOwn(p.exEdits, progIdKey)) {
+            const progScopedKey = scopedProfileExEditKey(ed.planKey, updatedRtExId);
+            const progUnscopedKey = updatedRtExId ? "id:" + updatedRtExId : null;
+            if (p.exEdits && progUnscopedKey && hasOwn(p.exEdits, progUnscopedKey)) {
               p.exEdits = { ...p.exEdits };
-              delete p.exEdits[progIdKey];
+              delete p.exEdits[progUnscopedKey];
             }
             if (wasUnambiguous && ((p.exEdits && hasOwn(p.exEdits, origName)) || (p.swaps && hasOwn(p.swaps, origName)))) {
-              const usedByBuiltIn = ORDER.some(pk => PROGRAM[pk].ex.some(bx => bx.name === origName));
-              const usedByCustomRt = getCustomRoutines(p).some(r => (r.exercises || []).some(rx => rx.name === origName));
-              if (!usedByBuiltIn && !usedByCustomRt) {
-                const nextAdded = { ...(p.programAdded || {}) };
-                for (const pk of ORDER) {
-                  if (pk === ed.planKey || !Array.isArray(nextAdded[pk])) continue;
-                  if (isProgramAddedNameUnambiguous(pk, origName, p)) {
-                    nextAdded[pk] = nextAdded[pk].map(item => {
-                      if (item?.name !== origName) return item;
-                      const resOther = resolveCustomRoutineEx(item, p, { applyProfileEdits: true, allowLegacyNameEdits: true });
-                      return sanitizeCustomExercise({ ...resOther, exId: item.exId || makeExId() }) || item;
-                    });
-                  }
-                }
-                p.programAdded = nextAdded;
+              if (!anyOtherRoutineOrSlotUsesLegacyExEdit(p, ed.planKey, updatedRtExId, origName)) {
                 if (p.exEdits && hasOwn(p.exEdits, origName)) { p.exEdits = { ...p.exEdits }; delete p.exEdits[origName]; }
                 if (p.swaps && hasOwn(p.swaps, origName)) { p.swaps = { ...p.swaps }; delete p.swaps[origName]; }
               }
             }
-            if (cleanEx && isProgramAddedNameUnambiguous(ed.planKey, cleanEx.name, p) && ((p.exEdits && hasOwn(p.exEdits, cleanEx.name)) || (p.swaps && hasOwn(p.swaps, cleanEx.name)))) {
-              p.exEdits = { ...(p.exEdits || {}), [progIdKey]: clone(savedLong) };
+            if (progScopedKey) {
+              const targetHasLegacy = !!(cleanEx && isProgramAddedNameUnambiguous(ed.planKey, cleanEx.name, p) && ((p.exEdits && hasOwn(p.exEdits, cleanEx.name)) || (p.swaps && hasOwn(p.swaps, cleanEx.name))));
+              if (targetHasLegacy) {
+                p.exEdits = { ...(p.exEdits || {}), [progScopedKey]: { __reset: true } };
+              } else if (p.exEdits && hasOwn(p.exEdits, progScopedKey)) {
+                p.exEdits = { ...p.exEdits };
+                delete p.exEdits[progScopedKey];
+              }
             }
             (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
           }
@@ -6073,7 +6155,9 @@ async function saveEdit(reset){
       || (!ed.setsTouched && prevActiveDay && (prevActiveDay.exactSets || prevActiveDay.sets !== savedLong?.sets))
     );
     await updateDay(ed.date, day => {
-      const clearLegacyOrig = !isProgAdded && !!(ed.exId && !hasDuplicateOrigInSession(day, ed.planKey, ed.orig, S.profile));
+      const clearLegacyOrig = !!(ed.exId && (isProgAdded
+        ? isProgramAddedNameUnambiguous(ed.planKey, ed.orig, S.profile)
+        : !hasDuplicateOrigInSession(day, ed.planKey, ed.orig, S.profile)));
       if (reset || (scope === "always" && !keepDayOverride)) {
         setSessionExEdit(day, ed.planKey, editKey, null);
         if (clearLegacyOrig) setSessionExEdit(day, ed.planKey, ed.orig, null);
@@ -6096,40 +6180,29 @@ async function saveEdit(reset){
         if (getScheduleMode() === "flexible" && !day.override) day.lockedKey = ed.planKey;
       }
     });
-    if (reset && allowLong && hadLong) await updateProfile(p => {
-      if (isProgAdded) {
+    const shouldResetProfileLong = reset && allowLong && (hadLong || ((isProgAdded || isCustomRt) && hasScopedIdEntry));
+    if (shouldResetProfileLong) await updateProfile(p => {
+      if (isProgAdded || isCustomRt) {
         p.exEdits = {...(p.exEdits || {})};
-        if (idEditKey && hasOwn(p.exEdits, idEditKey)) delete p.exEdits[idEditKey];
-        if (hasProgAddedLegacyLong && isProgramAddedNameUnambiguous(ed.planKey, ed.orig, p)) {
-          const usedByBuiltIn = ORDER.some(pk => PROGRAM[pk].ex.some(bx => bx.name === ed.orig));
-          const usedByCustomRt = getCustomRoutines(p).some(r => (r.exercises || []).some(rx => rx.name === ed.orig));
-          if (!usedByBuiltIn && !usedByCustomRt) {
-            const nextAdded = { ...(p.programAdded || {}) };
-            for (const pk of ORDER) {
-              if (pk === ed.planKey || !Array.isArray(nextAdded[pk])) continue;
-              if (isProgramAddedNameUnambiguous(pk, ed.orig, p)) {
-                nextAdded[pk] = nextAdded[pk].map(item => {
-                  if (item?.name !== ed.orig) return item;
-                  const resOther = resolveCustomRoutineEx(item, p, { applyProfileEdits: true, allowLegacyNameEdits: true });
-                  return sanitizeCustomExercise({ ...resOther, exId: item.exId || makeExId() }) || item;
-                });
-              }
-            }
-            p.programAdded = nextAdded;
+        if (legacyUnscopedIdKey && hasOwn(p.exEdits, legacyUnscopedIdKey)) delete p.exEdits[legacyUnscopedIdKey];
+        const canTouchLegacyOrig = isCustomRt || isProgramAddedNameUnambiguous(ed.planKey, ed.orig, p);
+        const hasLegacyOnOrig = canTouchLegacyOrig && (hasOwn(p.exEdits, ed.orig) || !!(p.swaps && hasOwn(p.swaps, ed.orig)));
+        if (hasLegacyOnOrig) {
+          if (anyOtherRoutineOrSlotUsesLegacyExEdit(p, ed.planKey, ed.exId, ed.orig)) {
+            if (scopedIdEditKey) p.exEdits[scopedIdEditKey] = { __reset: true };
+          } else {
             delete p.exEdits[ed.orig];
-          } else if (idEditKey) {
-            const baseItem = (p.programAdded?.[ed.planKey] || []).find(x => x?.exId === ed.exId);
-            if (baseItem) {
-              const baseRes = resolveCustomRoutineEx(baseItem, p, { applyProfileEdits: false });
-              p.exEdits[idEditKey] = { name: baseRes.name, sets: baseRes.sets, lo: baseRes.lo, hi: baseRes.hi, timed: baseRes.timed, inc: baseRes.inc, rest: baseRes.rest };
-            }
+            if (p.swaps && hasOwn(p.swaps, ed.orig)) { p.swaps = { ...p.swaps }; delete p.swaps[ed.orig]; }
+            if (scopedIdEditKey && hasOwn(p.exEdits, scopedIdEditKey)) delete p.exEdits[scopedIdEditKey];
           }
+        } else if (scopedIdEditKey && hasOwn(p.exEdits, scopedIdEditKey)) {
+          delete p.exEdits[scopedIdEditKey];
         }
       } else {
         p.exEdits = {...(p.exEdits || {})};
         delete p.exEdits[ed.orig];
       }
-      (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`});
+      if (hadLong) (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`});
     });
     toast(reset ? t("toast.resetDefault") : scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
   } catch {}
@@ -6187,7 +6260,10 @@ async function adjustExerciseSets(i, delta){
       baseEdit.exactSets = true;
       if (!baseEdit.why) baseEdit.why = e.why || "只今天调整";
       setSessionExEdit(day, sessionKey, editKey, baseEdit);
-      if (!e.programAdded && e.exId && !hasDuplicateOrigInSession(day, sessionKey, e.orig, S.profile)) {
+      const clearLegacyOrig = !!(e.exId && (e.programAdded
+        ? isProgramAddedNameUnambiguous(sessionKey, e.orig, S.profile)
+        : !hasDuplicateOrigInSession(day, sessionKey, e.orig, S.profile)));
+      if (clearLegacyOrig) {
         setSessionExEdit(day, sessionKey, e.orig, null);
       }
       if (getScheduleMode() === "flexible" && !day.override && sessionKey) day.lockedKey = sessionKey;
@@ -6227,8 +6303,12 @@ async function adjustExerciseSets(i, delta){
   } catch {}
   finally { S.busy.setAdj = false; }
 }
-async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig = "" } = {}){
-  const st = ensureTodayAiState(requestDate);
+async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig = "", reqEpoch = null, reqState = null, reqUid = undefined } = {}){
+  const effEpoch = reqEpoch != null ? reqEpoch : (S.todayAiEpoch || 0);
+  const effUid = reqUid !== undefined ? reqUid : (S.uid || null);
+  if (S.signingOut || (S.todayAiEpoch || 0) !== effEpoch || (S.uid || null) !== effUid) return false;
+  const st = reqState || S.todayAiByDate?.[requestDate] || ensureTodayAiState(requestDate);
+  if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
   const dk = draftKey(requestDate, "custom");
   if (S.days[requestDate]?.workout?.done) {
     st.err = t("today.aiErrAlreadySaved");
@@ -6253,7 +6333,10 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
     render();
     try {
       let alreadySavedOnServer = false;
+      let abortedStale = false;
+      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
       await updateDay(requestDate, d => {
+        if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; return; }
         if (d.workout?.done) { alreadySavedOnServer = true; return; }
         d.custom = d.custom || { ex: [] };
         const curList = Array.isArray(d.custom.ex) ? d.custom.ex : [];
@@ -6267,6 +6350,7 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
         if (!d.custom.title && cleanTitle) d.custom.title = cleanTitle;
         if (!d.override) d.override = "custom";
       }, { quiet: true });
+      if (abortedStale || isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
       if (alreadySavedOnServer) {
         st.err = t("today.aiErrAlreadySaved");
         st.pending = null;
@@ -6286,12 +6370,15 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       toast(t("today.aiToastAppended", { n: addSlice.length }));
       return true;
     } catch (err) {
+      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
       st.err = apiErrMsg(err, sampleErr(err, "analyze"));
       return false;
     } finally {
-      st.committing = false;
-      st.busy = false;
-      render();
+      if (!isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) {
+        st.committing = false;
+        st.busy = false;
+        render();
+      }
     }
   }
 
@@ -6315,9 +6402,11 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
         S.store.get("days/" + requestDate),
         S.store.get("app/profile")
       ]);
+      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
       if (rawDay) freshDay = migrateDay(rawDay);
       if (rawProf) freshProfile = migrateProfile(rawProf);
     }
+    if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
     if (freshDay?.workout?.done) {
       st.err = t("today.aiErrAlreadySaved");
       st.pending = null;
@@ -6339,10 +6428,14 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
     const nowIso = new Date().toISOString();
     let alreadySavedOnServer = false;
     let archivedServer = null;
+    let abortedStale = false;
 
+    if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
     await updateDay(requestDate, d => {
       alreadySavedOnServer = false;
       archivedServer = null;
+      abortedStale = false;
+      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; return; }
       if (d.workout?.done) { alreadySavedOnServer = true; return; }
       const storedDraft = getSessionDraft(d, "custom", requestDate, effProfile);
       const storedSig = draftContentSignature(storedDraft);
@@ -6393,6 +6486,7 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       if (!d.override) d.override = "custom";
     }, { quiet: true });
 
+    if (abortedStale || isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
     if (alreadySavedOnServer) {
       st.err = t("today.aiErrAlreadySaved");
       st.pending = null;
@@ -6450,6 +6544,7 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
     toast(t("today.aiToastGenerated", { n: toApply.length }));
     return true;
   } catch (err) {
+    if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
     rearmSyncDraftIfPending(requestDate, "custom");
     if (hasPendingDraftChange(dk) && !syncDraft.timers?.[dk]) syncDraft(requestDate, "custom");
     st.err = apiErrMsg(err, sampleErr(err, "analyze"));
@@ -6460,23 +6555,29 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       if (S.todayAiCommitLocks[requestDate] <= 0) delete S.todayAiCommitLocks[requestDate];
     }
     S.suspendAutoDraftRecovery = Math.max(0, (S.suspendAutoDraftRecovery || 0) - 1);
-    st.committing = false;
-    st.busy = false;
-    render();
+    if (!isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) {
+      st.committing = false;
+      st.busy = false;
+      render();
+    }
   }
 }
 async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
+  if (S.signingOut) return;
   const requestDate = S.date;
   const plan = planFor(requestDate);
   if (!plan?.custom || S.days[requestDate]?.workout?.done) return;
   const st = ensureTodayAiState(requestDate);
   if (st.busy) return;
+  const reqEpoch = S.todayAiEpoch || 0;
+  const reqState = st;
+  const reqUid = S.uid || null;
   const dk = draftKey(requestDate, "custom");
   if (confirmed && st.pending && st.pending.date === requestDate && Array.isArray(st.pending.exercises) && st.pending.exercises.length) {
     const liveSig = draftContentSignature(S.drafts[dk] || getSessionDraft(S.days[requestDate], "custom", requestDate, S.profile));
     const pendingEx = clone(st.pending.exercises);
     const pendingTitle = st.pending.title || "";
-    await commitTodayAiExercises(requestDate, mode === "append" ? "append" : "replace", pendingEx, pendingTitle, { confirmedDraftSig: liveSig });
+    await commitTodayAiExercises(requestDate, mode === "append" ? "append" : "replace", pendingEx, pendingTitle, { confirmedDraftSig: liveSig, reqEpoch, reqState, reqUid });
     return;
   }
   const txtEl = $("#today-ai-text");
@@ -6523,9 +6624,15 @@ async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
   render();
   let toApply = null;
   let cleanTitle = "";
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  if (ctrl) todayAiAbortCtrls.add(ctrl);
   try {
     if (!window.ritual?.importRoutine) throw { code: "sampling_disabled" };
-    const res = await window.ritual.importRoutine({ text: trimmed, lang: getLang(), mode: "today" });
+    const res = await window.ritual.importRoutine({ text: trimmed, lang: getLang(), mode: "today" }, ctrl ? { signal: ctrl.signal } : undefined);
+    if (isTodayAiRequestStale(requestDate, reqState, reqEpoch, reqUid)) {
+      toApply = null;
+      return;
+    }
     if (S.days[requestDate]?.workout?.done) {
       st.err = t("today.aiErrAlreadySaved");
       return;
@@ -6567,17 +6674,24 @@ async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
       }
     }
   } catch (err) {
+    if (isTodayAiRequestStale(requestDate, reqState, reqEpoch, reqUid)) {
+      toApply = null;
+      return;
+    }
     st.err = apiErrMsg(err, sampleErr(err, "analyze"));
     toApply = null;
   } finally {
-    st.busy = false;
-    if (!toApply) {
-      render();
-      if (st.pending && S.date === requestDate) focusEl($("#today-ai-replace-confirm-ok"));
+    if (ctrl) todayAiAbortCtrls.delete(ctrl);
+    if (!isTodayAiRequestStale(requestDate, reqState, reqEpoch, reqUid)) {
+      st.busy = false;
+      if (!toApply) {
+        render();
+        if (st.pending && S.date === requestDate) focusEl($("#today-ai-replace-confirm-ok"));
+      }
     }
   }
-  if (toApply) {
-    await commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig });
+  if (toApply && !isTodayAiRequestStale(requestDate, reqState, reqEpoch, reqUid)) {
+    await commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig, reqEpoch, reqState, reqUid });
   }
 }
 async function saveAddEx(){
@@ -6734,7 +6848,12 @@ async function saveRoutineFromPrompt(){
   }
   const name = cleanRoutineText(rawName, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", { n: existing.length + 1 });
   const seenExIds = new Set();
-  const exercises = srp.exercises.map(x => sanitizeCustomExercise(x, { generateId: true, seenExIds })).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
+  for (const r of existing) for (const rx of r.exercises || []) if (rx?.exId) seenExIds.add(rx.exId);
+  for (const list of Object.values(S.profile?.programAdded || {})) for (const ax of list || []) if (ax?.exId) seenExIds.add(ax.exId);
+  const exercises = srp.exercises.map(x => {
+    const { exId: _dropExId, ...rest } = x || {};
+    return sanitizeCustomExercise(rest, { generateId: true, seenExIds });
+  }).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
   if (!exercises.length) return;
   const seen = new Set(existing.map(r => r.id));
   const newRt = { id: makeRoutineId(seen), name, exercises };
@@ -7894,12 +8013,12 @@ function adoptPreview(a){
     return {preview:_tr("fb.prevStage", {cur:curSt, next:nextSt}), hint:_tr("fb.hintStage")};
   }
   const progEx = typeof PROGRAM !== "undefined" && typeof ORDER !== "undefined" ? ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from) : null;
-  const customEx = !progEx && S.profile && typeof getCustomRoutines === "function"
-    ? getCustomRoutines(S.profile).flatMap(r => r.exercises).find(e => e.name === a.from)
+  const customHit = !progEx && S.profile && typeof getCustomRoutines === "function"
+    ? getCustomRoutines(S.profile).flatMap(r => (r.exercises || []).map(ex => ({ r, ex }))).find(x => x.ex.name === a.from)
     : null;
   const cur = progEx && S.profile && typeof resolveEx === "function"
     ? resolveEx(progEx)
-    : (customEx && typeof resolveCustomRoutineEx === "function" ? resolveCustomRoutineEx(customEx, S.profile) : null);
+    : (customHit && typeof resolveCustomRoutineEx === "function" ? resolveCustomRoutineEx(customHit.ex, S.profile, { sessionKey: customHit.r.id }) : null);
   const leftName = cur && cur.name !== a.from ? _tr("fb.curEx", {from:_ex(a.from), cur:_ex(cur.name)}) : _ex(a.from);
   const leftSpec = cur ? ` ${_presc(num(cur.sets), num(cur.lo), num(cur.hi), cur.name || a.from)}` : "";
   const toName = _ex(a.to || cur?.name || a.from);
@@ -7952,7 +8071,7 @@ function dataDigest(lang = getLang()){
     const canonPairs = activeNames.map(z => `"${z}" (${exDisp(z)})`).join(", ");
     const schedDesc = isFlex ? `Flexible (~${getDaysPerWeek(p)} sessions/wk)` : (p.trainDays||[]).map(d=>EN_WEEKDAYS[d]).join(", ");
     const execLines = useCustom
-      ? customRts.map(r => r.name + ": " + r.exercises.map(e => resolveCustomRoutineEx(e, p)).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n")
+      ? customRts.map(r => r.name + ": " + r.exercises.map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id })).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n")
       : ORDER.map(k => I18N.en[`prog.${k}.title`] + ": " + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n");
     return `Profile: ${p.sex==="f"?"Female":"Male"} ${p.age}yo ${p.height}cm current 7-day avg weight ${t.w?.toFixed?.(1)}kg BF ${t.bf??"unknown"}%${t.bfAvg?" (14-day scale avg)":""} experience:${{new:"<1 yr",mid:"1–3 yrs",adv:"3+ yrs"}[p.exp]} phase:${I18N.en["stage."+t.st]||t.st} equipment:${p.equipment==="home"?"Home":"Gym"} training days:${schedDesc} slot:${I18N.en["slot."+p.slot]||p.slot} injuries:${(p.injuries||[]).map(k=>I18N.en["inj."+k]||k).join(", ")||"None"} ${p.injNote?"("+p.injNote+")":""} supplements:${(p.supps||[]).join(", ")||"None"}
 Current targets: ${t.kcal} kcal (incl. adopted adjustment ${p.kcalAdjust||0}), protein ${t.protein}g carbs ${t.carbs}g fat ${t.fat}g; est. TDEE ~${t.tdee}. Plan week ${weekIndex(today)+1}.
@@ -7985,7 +8104,7 @@ ${lines.join("\n") || "(no logs yet)"}`;
     : [...new Set(ORDER.flatMap(k => PROGRAM[k].ex.map(e => e.name)))];
   const schedDesc = isFlex ? `弹性排期（每周约${getDaysPerWeek(p)}次）` : p.trainDays.map(d=>"周"+WEEKDAYS[d]).join("");
   const execLines = useCustom
-    ? customRts.map(r => r.name + "：" + r.exercises.map(e => resolveCustomRoutineEx(e, p)).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n")
+    ? customRts.map(r => r.name + "：" + r.exercises.map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id })).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n")
     : ORDER.map(k => PROGRAM[k].title + "：" + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n");
   return `个人资料：${p.sex==="f"?"女":"男"} ${p.age}岁 ${p.height}cm 当前7日均重${t.w?.toFixed?.(1)}kg 体脂${t.bf??"未知"}%${t.bfAvg?"(体脂秤14日均)":""} 训练经验:${{new:"不到1年",mid:"1–3年",adv:"3年以上"}[p.exp]} 阶段:${STAGE[t.st]} 地点:${p.equipment==="home"?"在家":"健身房"} 训练日:${schedDesc} 时段:${SLOT[p.slot]} 伤病:${(p.injuries||[]).map(k=>INJ[k]).join("、")||"无"} ${p.injNote?"("+p.injNote+")":""} 补剂:${(p.supps||[]).join(",")||"无"}
 当前目标：${t.kcal} kcal（含已采纳调整 ${p.kcalAdjust||0}），蛋白${t.protein}g 碳水${t.carbs}g 脂肪${t.fat}g；TDEE约${t.tdee}。计划第${weekIndex(today)+1}周。
@@ -8187,8 +8306,8 @@ async function applyAction(payload){
         } else {
           const targetPlanKey = planFor(dayDate).key;
           const progEx = ORDER.flatMap(k => PROGRAM[k].ex).find(e => e.name === a.from);
-          const customEx = !progEx ? getCustomRoutines(p).flatMap(r => r.exercises).find(e => e.name === a.from) : null;
-          const base = progEx ? resolveExForProfile(progEx, p) : (customEx ? resolveCustomRoutineEx(customEx, p) : null);
+          const customHit = !progEx ? getCustomRoutines(p).flatMap(r => (r.exercises || []).map(ex => ({ r, ex }))).find(x => x.ex.name === a.from) : null;
+          const base = progEx ? resolveExForProfile(progEx, p) : (customHit ? resolveCustomRoutineEx(customHit.ex, p, { sessionKey: customHit.r.id }) : null);
           const prevRaw = targetPlanKey ? getSessionExEditRaw(day, targetPlanKey, a.from) : ((day.exEdits || {})[a.from] || null);
           const prevDayEdit = prevRaw ? clone(prevRaw) : null;
           const effDayEdit = resolveDayExEdit(day, a.from, p, targetPlanKey);
@@ -8842,7 +8961,7 @@ function viewMe(){
       <span class="muted">${esc(t("me.startDate"))}</span><span>${esc(t("me.startVal", {date: p.startDate, wk: weekIndex(td) + 1}))}</span>
       <span class="muted">${esc(t("me.deload"))}</span><span>${esc(isDeload(td) ? t("me.deloadActive") : t("me.deloadEvery", {n: p.deloadEvery || 9}))}</span>
     </div>
-    ${(() => { const visibleExEdits = Object.entries(p.exEdits || {}).filter(([a, b]) => !a.startsWith("id:") && b && typeof b === "object"); return visibleExEdits.length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${visibleExEdits.map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(fmtPresc(b.sets, b.lo, b.hi, isTimed(b.name)))} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""; })()}
+    ${(() => { const visibleExEdits = Object.entries(p.exEdits || {}).filter(([a, b]) => !a.startsWith("id:") && b && typeof b === "object" && !b.__reset); return visibleExEdits.length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${visibleExEdits.map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(fmtPresc(b.sets, b.lo, b.hi, isTimed(b.name)))} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""; })()}
     ${Object.keys(p.swaps||{}).length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.swaps"))}</span><button class="link small" data-act="clear-swaps">${esc(t("fb.clearSwaps"))}</button></div><ul class="clean small">${Object.entries(p.swaps).map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b))} <button class="link" data-act="del-swap" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""}
     <div class="row">${isDeload(td)==="manual" ? `<button class="btn" data-act="stop-deload">${esc(t("fb.stopDeload"))}</button>` : `<button class="btn" data-act="start-deload">${esc(t("me.startDeload"))}</button>`}
     ${p.kcalAdjust ? `<button class="btn" data-act="reset-kcal">${esc(t("fb.resetKcal"))}</button>` : ""}</div>
@@ -9301,6 +9420,7 @@ document.addEventListener("click", async ev => {
       b.disabled = true;
       try {
         await window.ritual.deleteAccount(password);
+        S.signingOut = true;
         clearUserLocal(S.uid);
         location.replace("/login.html?deleted=1");
       } catch (e) { b.disabled=false; toast(apiErrMsg(e, t("account.deleteFail")),6000); }
@@ -9464,7 +9584,8 @@ document.addEventListener("click", async ev => {
         persistDrafts();
         persistDraftBaselines();
         S.ed = null; S.addEx = null; resetTodayAiForDate(date); S.switchConfirm = null;
-        const cleanPlanEx = w.plan.map(x => sanitizeCustomExercise(x, { generateId: true })).filter(Boolean);
+        const srpSeenIds = new Set();
+        const cleanPlanEx = w.plan.map(x => { const { exId: _dropExId, ...rest } = x || {}; return sanitizeCustomExercise(rest, { generateId: true, seenExIds: srpSeenIds }); }).filter(Boolean);
         if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
           const defName = (plan.key === "custom" || plan.isSnapshot)
             ? (cleanRoutineText(routineName, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", { n: getCustomRoutines().length + 1 }))
@@ -10824,7 +10945,7 @@ function ensureDraftExercisesResolvableInBucket(day, key, bucket, draft, { profi
   const snapRt = findSessionSnapshot(day, key);
   const planEx = (snapRt?.exercises || [])
     .filter(e => !isRemovedToday(e))
-    .map(e => resolveCustomRoutineEx(e, profile))
+    .map(e => resolveCustomRoutineEx(e, profile, { sessionKey: snapRt?.id || key }))
     .map(e => applyDayEditAndDeload(e, day, profile, false, key))
     .concat(extraEx(day, key));
 
@@ -11385,6 +11506,8 @@ function persistDrafts(){
 let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
+  S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+  abortTodayAiRequests();
   S.lastSyncedDrafts = {};
   S.localRecoverySessions = {};
   S.draftSyncPending = {};
@@ -11722,6 +11845,9 @@ async function logout(btn){
       }
     }
     loggedOut = true;
+    S.signingOut = true;
+    S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+    abortTodayAiRequests();
     clearSyncDraftTimers();
     storageUser = null;
     S.drafts = {};

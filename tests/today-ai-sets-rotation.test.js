@@ -1749,6 +1749,133 @@ test('Codex R3 #2: overlapping Today AI requests across Date 1 & Date 2 keep dur
   }
 });
 
+test('Codex R4 #1: pre-upgrade Today-only day.exEdits & sessions[k].exEdits on unique programAdded exercise render and Reset cleanly', async () => {
+  const date = '2026-12-07'; // Mon = push
+  for (const mode of ['legacyFlat', 'scopedSession']) {
+    const dayDoc = mode === 'legacyFlat'
+      ? {
+          date, override: 'push', meals: [],
+          exEdits: { 'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' } }
+        }
+      : {
+          date, override: 'push', meals: [],
+          sessions: {
+            push: {
+              exEdits: { 'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' } }
+            }
+          }
+        };
+    const app = createFrontendApp({
+      lang: 'en',
+      today: date,
+      profileOverrides: {
+        lang: 'en',
+        scheduleMode: 'fixed',
+        trainDays: [1, 3, 5],
+        programAdded: {
+          push: [{ exId: 'ex_cable', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }]
+        }
+      },
+      days: { [date]: dayDoc }
+    });
+
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const addedIdx = pl.findIndex(x => x.exId === 'ex_cable');
+    assert.ok(addedIdx >= 0, `${mode}: programAdded Cable Curl must exist`);
+    assert.equal(pl[addedIdx].programAdded, true);
+    assert.equal(pl[addedIdx].name, 'Bicep Curl', `${mode}: upgraded Today-only edit must display Bicep Curl`);
+    assert.equal(pl[addedIdx].sets, 5, `${mode}: upgraded Today-only edit must display 5 sets`);
+    assert.equal(pl[addedIdx].lo, 6);
+    assert.equal(pl[addedIdx].hi, 8);
+
+    // Today-only Reset cleanly restores Cable Curl (3 x 10-12)!
+    await app.clickAct('ed-open', String(addedIdx));
+    await app.clickAct('ed-reset');
+
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[addedIdx].name, 'Cable Curl', `${mode}: Reset must restore Cable Curl`);
+    assert.equal(pl[addedIdx].sets, 3, `${mode}: Reset must restore 3 sets`);
+    assert.equal(pl[addedIdx].lo, 10);
+    assert.equal(pl[addedIdx].hi, 12);
+  }
+});
+
+test('Codex R4 #2: Reset on programAdded sharing exId & legacy exEdits with saved custom routine is isolated, idempotent across repeated Resets, and Save as Routine mints fresh exIds', async () => {
+  const datePush = '2026-12-07';
+  const dateRt = '2026-12-08';
+  const app = createFrontendApp({
+    lang: 'en',
+    today: datePush,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'fixed',
+      trainDays: [1, 3, 5],
+      programAdded: {
+        push: [{ exId: 'ex_shared', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }]
+      },
+      customRoutines: [
+        { id: 'rt_copy', name: 'Copied Push', exercises: [{ exId: 'ex_shared', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }] }
+      ],
+      exEdits: {
+        'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' }
+      }
+    },
+    days: {
+      [datePush]: { date: datePush, override: 'push', meals: [] },
+      [dateRt]: { date: dateRt, override: 'rt_copy', meals: [] }
+    }
+  });
+
+  // Initially BOTH Push's programAdded card and rt_copy display Bicep Curl 5 x 6-8
+  let pushEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(datePush)}).ex`, app.ctx)));
+  let rtEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateRt)}).ex`, app.ctx)));
+  const addedIdx = pushEx.findIndex(x => x.exId === 'ex_shared');
+  assert.ok(addedIdx >= 0);
+  assert.equal(pushEx[addedIdx].name, 'Bicep Curl');
+  assert.equal(pushEx[addedIdx].sets, 5);
+  assert.equal(rtEx[0].name, 'Bicep Curl');
+  assert.equal(rtEx[0].sets, 5);
+
+  // 1st Reset on Push's programAdded card -> Push resets to Cable Curl 3 x 10-12, rt_copy STAYS Bicep Curl 5 x 6-8!
+  await app.clickAct('ed-open', String(addedIdx));
+  await app.clickAct('ed-reset');
+
+  pushEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(datePush)}).ex`, app.ctx)));
+  rtEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateRt)}).ex`, app.ctx)));
+  assert.equal(pushEx[addedIdx].name, 'Cable Curl');
+  assert.equal(pushEx[addedIdx].sets, 3);
+  assert.equal(pushEx[addedIdx].lo, 10);
+  assert.equal(pushEx[addedIdx].hi, 12);
+  assert.equal(rtEx[0].name, 'Bicep Curl', 'rt_copy must NOT be mutated by Push programAdded Reset');
+  assert.equal(rtEx[0].sets, 5, 'rt_copy must keep 5 sets');
+
+  // 2nd Reset on Push's programAdded card -> MUST remain idempotent (Cable Curl 3 x 10-12, NEVER resurrecting 5 sets!)
+  await app.clickAct('ed-open', String(addedIdx));
+  await app.clickAct('ed-reset');
+
+  pushEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(datePush)}).ex`, app.ctx)));
+  rtEx = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateRt)}).ex`, app.ctx)));
+  assert.equal(pushEx[addedIdx].name, 'Cable Curl', '2nd Reset must keep Cable Curl');
+  assert.equal(pushEx[addedIdx].sets, 3, '2nd Reset must keep 3 sets (idempotent tombstone)');
+  assert.equal(rtEx[0].name, 'Bicep Curl', 'rt_copy still untouched after 2nd Reset');
+  assert.equal(rtEx[0].sets, 5);
+
+  // Verify Save as Routine mints brand-new exIds (never reusing source ex_shared)
+  vm.runInContext(`
+    S.saveRoutinePrompt = {
+      date: ${JSON.stringify(datePush)},
+      name: "Fresh Routine",
+      exercises: [{ exId: "ex_shared", name: "Cable Curl", sets: 3, lo: 10, hi: 12 }],
+      baseKey: "push"
+    };
+  `, app.ctx);
+  await vm.runInContext('saveRoutineFromPrompt()', app.ctx);
+  const savedRts = app.docs.get('app/profile').customRoutines;
+  const freshRt = savedRts.find(r => r.name === 'Fresh Routine');
+  assert.ok(freshRt, 'Save as Routine should create Fresh Routine');
+  assert.ok(freshRt.exercises[0].exId && freshRt.exercises[0].exId !== 'ex_shared', 'Save as Routine must mint a brand-new exId');
+});
+
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
   const pw = resolvePlaywright();
   if (!pw) {
