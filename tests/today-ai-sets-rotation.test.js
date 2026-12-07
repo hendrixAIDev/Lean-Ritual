@@ -1876,6 +1876,72 @@ test('Codex R4 #2: Reset on programAdded sharing exId & legacy exEdits with save
   assert.ok(freshRt.exercises[0].exId && freshRt.exercises[0].exId !== 'ex_shared', 'Save as Routine must mint a brand-new exId');
 });
 
+test('Codex R5 #1: Save as Routine after Reset + inline +1 set preserves exact 4x10-12 Cable Curl without inheriting retained legacy profile.exEdits', async () => {
+  const dateWork = '2026-12-07';
+  const dateLaterNew = '2026-12-09';
+  const dateLaterOld = '2026-12-10';
+  const app = createFrontendApp({
+    lang: 'en',
+    today: dateWork,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'fixed',
+      trainDays: [1, 3, 5],
+      programAdded: {
+        push: [{ exId: 'ex_shared', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }]
+      },
+      customRoutines: [
+        { id: 'rt_copy', name: 'Existing Copy', exercises: [{ exId: 'ex_shared', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }] }
+      ],
+      exEdits: {
+        'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' }
+      }
+    },
+    days: {
+      [dateWork]: { date: dateWork, override: 'push', meals: [] },
+      [dateLaterOld]: { date: dateLaterOld, override: 'rt_copy', meals: [] }
+    }
+  });
+
+  // 1. Reset permanently added Cable Curl on Push (retains legacy profile.exEdits['Cable Curl'] for rt_copy)
+  let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateWork)}).ex`, app.ctx)));
+  const cableIdx = pl.findIndex(x => x.exId === 'ex_shared');
+  assert.ok(cableIdx >= 0);
+  await app.clickAct('ed-open', String(cableIdx));
+  await app.clickAct('ed-reset');
+
+  // 2. Click inline +1 set on Push's Cable Curl (3 -> 4 x 10-12), log a set, save workout, and click Save as Routine
+  await app.clickAct('ex-set-add', String(cableIdx));
+  pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateWork)}).ex`, app.ctx)));
+  assert.equal(pl[cableIdx].name, 'Cable Curl');
+  assert.equal(pl[cableIdx].sets, 4);
+
+  const wInp = app.setVal(`w-${cableIdx}-0-w`, '25', { set: `${cableIdx}.0.w` }); app.fireInput(wInp);
+  const rInp = app.setVal(`w-${cableIdx}-0-r`, '10', { set: `${cableIdx}.0.r` }); app.fireInput(rInp);
+  await app.clickAct('save-workout');
+  assert.ok(vm.runInContext('Boolean(S.saveRoutinePrompt)', app.ctx), 'Save as Routine prompt should appear');
+  app.setVal('srp-name', 'Push 4-Set Cable');
+  await app.clickAct('srp-save');
+
+  const newRt = app.docs.get('app/profile').customRoutines.find(r => r.name === 'Push 4-Set Cable');
+  assert.ok(newRt, 'new routine must be saved');
+
+  // 3. Open the newly saved routine on a later date -> MUST render Cable Curl at 4 x 10-12 (NOT Bicep Curl 5 x 6-8!)
+  vm.runInContext(`S.days[${JSON.stringify(dateLaterNew)}] = { date: ${JSON.stringify(dateLaterNew)}, override: ${JSON.stringify(newRt.id)}, meals: [] };`, app.ctx);
+  const newRtPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateLaterNew)}).ex`, app.ctx)));
+  const newCable = newRtPlan.find(x => x.orig === 'Cable Curl');
+  assert.ok(newCable, 'new routine must contain Cable Curl');
+  assert.equal(newCable.name, 'Cable Curl', 'newly saved routine must NOT inherit retained legacy Bicep Curl edit');
+  assert.equal(newCable.sets, 4, 'newly saved routine must preserve 4 sets');
+  assert.equal(newCable.lo, 10);
+  assert.equal(newCable.hi, 12);
+
+  // 4. Existing pre-upgrade routine rt_copy STILL displays Bicep Curl at 5 x 6-8!
+  const oldRtPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateLaterOld)}).ex`, app.ctx)));
+  assert.equal(oldRtPlan[0].name, 'Bicep Curl', 'existing rt_copy must still display Bicep Curl');
+  assert.equal(oldRtPlan[0].sets, 5, 'existing rt_copy must still display 5 sets');
+});
+
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
   const pw = resolvePlaywright();
   if (!pw) {

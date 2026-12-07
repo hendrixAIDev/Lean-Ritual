@@ -3213,6 +3213,11 @@ function mutate(path, fn){
   });
 }
 const saveErr = e => { reportFlowErr("SaveError", e); toast(formatSaveErr(e)); };
+function abortDayMutation(){
+  const e = new Error("aborted_day_mutation");
+  e.silentAbort = true;
+  throw e;
+}
 const daySeq = {};
 async function updateDay(date, fn, opt = {}){
   const seq = (daySeq[date] = (daySeq[date] || 0) + 1);
@@ -3266,7 +3271,7 @@ async function updateDay(date, fn, opt = {}){
     }
     if (!opt.fromDraftSync) maybeRecoverAfterCloudSuccess();
     return next;
-  } catch (e) { console.warn("day write failed", e); if (!opt.silent) saveErr(e); throw e; }
+  } catch (e) { if (e?.silentAbort) return null; console.warn("day write failed", e); if (!opt.silent) saveErr(e); throw e; }
 }
 let profileSeq = 0;
 async function updateProfile(fn, opt = {}){
@@ -3682,6 +3687,18 @@ function isProgramAddedNameUnambiguous(key, exName, p = S.profile){
 }
 function scopedProfileExEditKey(sessionKey, exId){
   return sessionKey && exId ? `id:${sessionKey}:${exId}` : null;
+}
+function pinLegacyExEditTombstonesForExercises(p, sessionKey, exercises){
+  if (!p || !sessionKey || !Array.isArray(exercises) || !exercises.length) return;
+  for (const ex of exercises) {
+    if (!ex?.exId || !ex?.name) continue;
+    const hasLegacy = !!((p.exEdits && hasOwn(p.exEdits, ex.name)) || (p.swaps && hasOwn(p.swaps, ex.name)));
+    if (!hasLegacy) continue;
+    const sk = scopedProfileExEditKey(sessionKey, ex.exId);
+    if (sk && !(p.exEdits && hasOwn(p.exEdits, sk))) {
+      p.exEdits = { ...(p.exEdits || {}), [sk]: { __reset: true } };
+    }
+  }
 }
 function hasScopedResetTombstone(p, sessionKey, exId){
   const sk = scopedProfileExEditKey(sessionKey, exId);
@@ -4373,8 +4390,12 @@ async function submitSetup(form){
   const today = todayStr();
   const chosenLang = validLang(S.explicitLang) || readPendingLang();
   const pendingGuide = prev.startDate ? readGuidePending() : null;
+  const prevRoutineIds = new Set((prev.customRoutines || []).map(r => r?.id).filter(Boolean));
   const apply = p => {
     Object.assign(p, fields);
+    for (const rt of cleanedRoutines) {
+      if (!prevRoutineIds.has(rt.id)) pinLegacyExEditTombstonesForExercises(p, rt.id, rt.exercises);
+    }
     if (chosenLang) p.lang = chosenLang;
     if (!prev.startDate && typeof p.guideDismissed !== "boolean") p.guideDismissed = false;
     else if (pendingGuide && readGuidePending()?.id === pendingGuide.id) p.guideDismissed = pendingGuide.state === "dismissed";
@@ -6336,8 +6357,8 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       let abortedStale = false;
       if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
       await updateDay(requestDate, d => {
-        if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; return; }
-        if (d.workout?.done) { alreadySavedOnServer = true; return; }
+        if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; abortDayMutation(); }
+        if (d.workout?.done) { alreadySavedOnServer = true; abortDayMutation(); }
         d.custom = d.custom || { ex: [] };
         const curList = Array.isArray(d.custom.ex) ? d.custom.ex : [];
         const curIds = new Set(curList.map(x => x?.exId).filter(Boolean));
@@ -6435,8 +6456,8 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       alreadySavedOnServer = false;
       archivedServer = null;
       abortedStale = false;
-      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; return; }
-      if (d.workout?.done) { alreadySavedOnServer = true; return; }
+      if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) { abortedStale = true; abortDayMutation(); }
+      if (d.workout?.done) { alreadySavedOnServer = true; abortDayMutation(); }
       const storedDraft = getSessionDraft(d, "custom", requestDate, effProfile);
       const storedSig = draftContentSignature(storedDraft);
       const hasStored = hasDraftData(storedDraft);
@@ -6726,6 +6747,7 @@ async function saveAddEx(){
           if (target && target.exercises.length < CUSTOM_ROUTINE_EX_MAX) {
             target.exercises.push(cleanEx);
             p.customRoutines = rts;
+            pinLegacyExEditTombstonesForExercises(p, rt.id, [cleanEx]);
           }
         });
         toast(t("toast.exAddedAlways", { name: rt.name, ex: exName(cleanEx.name) }));
@@ -6734,6 +6756,7 @@ async function saveAddEx(){
           const cur = Array.isArray(p.programAdded?.[plan.key]) ? p.programAdded[plan.key] : [];
           if (cur.length < CUSTOM_ROUTINE_EX_MAX) {
             p.programAdded = { ...(p.programAdded || {}), [plan.key]: [...cur, cleanEx] };
+            pinLegacyExEditTombstonesForExercises(p, plan.key, [cleanEx]);
           }
           if (Array.isArray(p.programRemoved?.[plan.key]) && p.programRemoved[plan.key].includes(cleanEx.name)) {
             p.programRemoved = { ...p.programRemoved, [plan.key]: p.programRemoved[plan.key].filter(x => x !== cleanEx.name) };
@@ -6863,6 +6886,7 @@ async function saveRoutineFromPrompt(){
       if (rts.length >= CUSTOM_ROUTINES_MAX) return;
       rts.push(newRt);
       p.customRoutines = rts;
+      pinLegacyExEditTombstonesForExercises(p, newRt.id, newRt.exercises);
     }, { quiet: true });
     if (S.days[srp.date]?.workout?.done && S.days[srp.date].workout.key === "custom" && getPlanSource() === "custom") {
       await updateDay(srp.date, day => {
@@ -10148,7 +10172,9 @@ document.addEventListener("click", async ev => {
             if (merged.length >= CUSTOM_ROUTINES_MAX) break;
             const id = seen.has(rt.id) ? makeRoutineId(seen) : rt.id;
             seen.add(id);
-            merged.push({ ...rt, id });
+            const addedRt = { ...rt, id };
+            merged.push(addedRt);
+            pinLegacyExEditTombstonesForExercises(p, addedRt.id, addedRt.exercises);
           }
           p.customRoutines = merged;
           p.planSource = "custom";
