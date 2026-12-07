@@ -2070,6 +2070,62 @@ test('Codex R6 #2: newly added exercise with { __reset: true } respects a later 
   assert.equal(oldPlan[0].sets, 5, 'Undo MUST restore older routine back to 5 sets');
 });
 
+test('Codex R7: Save as Routine compares normalized restSec (offers prompt for 180s vs 60s, stores 180s, suppresses duplicate 180s log)', async () => {
+  const date1 = '2026-12-07';
+  const date2 = '2026-12-08';
+  const dateCheck = '2026-12-09';
+  const app = createFrontendApp({
+    lang: 'en',
+    today: date1,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        { id: 'rt_60', name: 'Arms 60s', exercises: [{ exId: 'ex_60', name: 'Cable Curl', sets: 4, lo: 10, hi: 12, restSec: 60, inc: 1, bw: false }] }
+      ]
+    },
+    days: {
+      [date1]: {
+        date: date1, override: 'custom', meals: [],
+        custom: { title: 'Heavy Arms', ex: [{ exId: 'ex_180_a', name: 'Cable Curl', sets: 4, lo: 10, hi: 12, restSec: 180, inc: 1, bw: false }] }
+      },
+      [date2]: {
+        date: date2, override: 'custom', meals: [],
+        custom: { title: 'Heavy Arms 2', ex: [{ exId: 'ex_180_b', name: 'Cable Curl', sets: 4, lo: 10, hi: 12, restSec: 180, inc: 1, bw: false }] }
+      }
+    }
+  });
+
+  // 1. Log Cable Curl 4 x 10-12 with 180s rest -> differs from existing 60s routine, so Save as Routine IS offered!
+  const w1 = app.setVal('w-0-0-w', '25', { set: '0.0.w' }); app.fireInput(w1);
+  const r1 = app.setVal('w-0-0-r', '10', { set: '0.0.r' }); app.fireInput(r1);
+  await app.clickAct('save-workout');
+  assert.ok(vm.runInContext('Boolean(S.saveRoutinePrompt)', app.ctx), 'Save as Routine MUST be offered when restSec differs (180s vs 60s)');
+
+  // Save it as "Arms 180s" -> persists restSec: 180 while rt_60 keeps restSec: 60
+  app.setVal('srp-name', 'Arms 180s');
+  await app.clickAct('srp-save');
+  const rts = app.docs.get('app/profile').customRoutines;
+  const rt60 = rts.find(r => r.id === 'rt_60');
+  const rt180 = rts.find(r => r.name === 'Arms 180s');
+  assert.ok(rt180, 'Arms 180s routine must be saved');
+  assert.equal(rt60.exercises[0].restSec, 60, 'original routine keeps 60s rest');
+  assert.equal(rt180.exercises[0].restSec, 180, 'new routine persists 180s rest');
+
+  // Reopening Arms 180s on a later date renders 180s rest timer
+  vm.runInContext(`S.days[${JSON.stringify(dateCheck)}] = { date: ${JSON.stringify(dateCheck)}, override: ${JSON.stringify(rt180.id)}, meals: [] }; S.date = ${JSON.stringify(dateCheck)}; render();`, app.ctx);
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(dateCheck)}).ex[0].restSec`, app.ctx), 180);
+  assert.match(app.appEl.innerHTML, /data-sec="180"/);
+
+  // 2. Logging another identical 180s Cable Curl 4 x 10-12 workout on date2 suppresses duplicate Save as Routine prompt!
+  vm.runInContext(`S.date = ${JSON.stringify(date2)}; render();`, app.ctx);
+  const w2 = app.setVal('w-0-0-w', '25', { set: '0.0.w' }); app.fireInput(w2);
+  const r2 = app.setVal('w-0-0-r', '10', { set: '0.0.r' }); app.fireInput(r2);
+  await app.clickAct('save-workout');
+  assert.equal(vm.runInContext('Boolean(S.saveRoutinePrompt)', app.ctx), false, 'second identical 180s workout must suppress duplicate prompt');
+});
+
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
   const pw = resolvePlaywright();
   if (!pw) {

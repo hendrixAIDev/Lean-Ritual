@@ -3778,21 +3778,32 @@ function resolveCustomRoutineEx(ex, p, { sessionKey = null, applyProfileEdits = 
     why: null
   };
   if (applyProfileEdits) {
+    const applyRestOverride = patch => {
+      if (!patch) return {};
+      if (patch.restSec != null) {
+        const nextRestSec = clampIntVal(patch.restSec, 30, 300, o.restSec);
+        return { restSec: nextRestSec, rest: patch.rest || fmtRestDuration(nextRestSec, "zh") };
+      }
+      if (typeof patch.rest === "string" && patch.rest.trim() && patch.rest !== o.rest) {
+        return { restSec: clampIntVal(parseRestSeconds(patch.rest), 30, 300, o.restSec) };
+      }
+      return {};
+    };
     const scopedIdKey = scopedProfileExEditKey(sessionKey, ex.exId);
     const hasScopedIdEdit = !!(scopedIdKey && p?.exEdits && hasOwn(p.exEdits, scopedIdKey));
     if (hasScopedIdEdit) {
       const peById = p.exEdits[scopedIdKey];
       if (peById && peById.__reset !== true) {
-        Object.assign(o, peById, {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
+        Object.assign(o, peById, applyRestOverride(peById), {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
       }
     } else if (allowLegacyNameEdits) {
       const sw = (p?.swaps || {})[ex.name];
       if (sw) {
         const sm = exMeta(sw);
-        Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, {why:"根据反馈调整"});
+        Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, applyRestOverride(sm), {why:"根据反馈调整"});
       }
       const pe = (p?.exEdits || {})[ex.name];
-      if (pe && pe.__reset !== true) Object.assign(o, pe, {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
+      if (pe && pe.__reset !== true) Object.assign(o, pe, applyRestOverride(pe), {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
     }
   }
   return o;
@@ -4734,14 +4745,16 @@ function saveRoutinePromptCard(date){
   </section>`;
 }
 function routineMatchesExisting(exercises, p = S.profile){
-  const sig = list => JSON.stringify((list || []).map(e => [
-    canonExName(e.name),
-    +e.sets || 3,
-    +e.lo || 0,
-    +e.hi || 0,
-    !!(e.timed || isTimed(e.name)),
-    !!e.bw
-  ]));
+  const normEx = e => {
+    const clean = sanitizeCustomExercise(e);
+    if (clean) return [clean.name, clean.sets, clean.lo, clean.hi, !!clean.timed, !!clean.bw, clean.restSec, clean.inc];
+    const nm = canonExName(e?.name || "");
+    const tm = !!(e?.timed || isTimed(nm));
+    const hi = +e?.hi || 0;
+    const restSec = clampIntVal(e?.restSec ?? (e?.rest ? parseRestSeconds(e.rest) : null), 30, 300, tm ? 60 : (hi <= 8 ? 150 : 90));
+    return [nm, +e?.sets || 3, +e?.lo || 0, hi, tm, !!e?.bw, restSec, e?.bw ? 0 : (e?.inc ?? (hi <= 8 ? 2.5 : 1))];
+  };
+  const sig = list => JSON.stringify((list || []).map(normEx));
   const target = sig(exercises);
   return getCustomRoutines(p).some(r => {
     const resolved = (r.exercises || []).map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id }));
