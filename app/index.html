@@ -1415,7 +1415,10 @@ const I18N = {
     "today.aiAppendBtn":"追加动作",
     "today.aiReplaceBtn":"替换今日课表",
     "today.aiReplaceConfirmMsg":"当前自选课表已填写未保存的数据，确认用 AI 新生成的动作替换今天全部动作吗？（已填重量和次数会被清空）",
+    "today.aiPendingReplaceMsg":"AI 已生成 {n} 个动作，但检测到你刚刚输入了训练数据。确认替换今日课表（清空已填数据），还是改为追加到末尾？",
     "today.aiReplaceConfirmOk":"确认替换",
+    "today.aiPendingAppendBtn":"改为追加动作",
+    "today.aiErrAlreadySaved":"今日训练已保存，无法覆盖替换",
     "today.aiErrEmpty":"请先输入一句话或几个动作/部位关键词",
     "today.aiErrTooLong":"描述最多 600 字，请精简后再试",
     "today.aiErrMaxEx":"今日自选课表最多包含 {max} 个动作",
@@ -2068,7 +2071,10 @@ const I18N = {
     "today.aiAppendBtn":"Add to today",
     "today.aiReplaceBtn":"Replace today's workout",
     "today.aiReplaceConfirmMsg":"You have unsaved entries in today's custom workout. Replace all current exercises with AI-generated ones? (Your typed weights and reps will be cleared.)",
+    "today.aiPendingReplaceMsg":"AI generated {n} exercises while you entered set data. Replace today's workout (clearing typed sets) or add them instead?",
     "today.aiReplaceConfirmOk":"Confirm replace",
+    "today.aiPendingAppendBtn":"Add instead",
+    "today.aiErrAlreadySaved":"Today's workout is already saved and cannot be replaced.",
     "today.aiErrEmpty":"Please enter a short sentence or a few exercise keywords first.",
     "today.aiErrTooLong":"Description can be at most 600 characters.",
     "today.aiErrMaxEx":"Today's custom workout can have at most {max} exercises.",
@@ -3487,7 +3493,7 @@ function setSessionExEdit(day, key, orig, val){
     if (!Object.keys(day.exEdits).length) delete day.exEdits;
   }
 }
-function resolveLegacyCloudDraftKey(date, day, profile = S.profile){
+function resolveLegacyCloudDraftKey(date, day, profile = S.profile, { allowNextKey = true } = {}){
   if (!day || !day.workoutDraft) return null;
   if (typeof day.workoutDraft.key === "string" && day.workoutDraft.key) {
     const nk = normOverrideKey(day.workoutDraft.key);
@@ -3497,6 +3503,7 @@ function resolveLegacyCloudDraftKey(date, day, profile = S.profile){
   if (locked && locked !== "rest") return locked;
   const ov = normOverrideKey(day.override);
   if (ov && ov !== "rest") return ov;
+  if (!allowNextKey) return null;
   const dt = date || day.date;
   if (!dt || !profile) return null;
   const flex = getScheduleMode(profile) === "flexible";
@@ -3524,9 +3531,9 @@ function sessionRemovedSet(day, key){
   if (Array.isArray(day?.removedEx) && !anySessionHasField(day, "removedEx")) return new Set(day.removedEx);
   return new Set();
 }
-function activeDraftKeyForDate(date, p = S.profile){
+function activeDraftKeyForDate(date, p = S.profile, { allowNextKey = true } = {}){
   const day = S.days[date] || {};
-  const legacyWk = day.workoutDraft && hasDraftData(day.workoutDraft) ? resolveLegacyCloudDraftKey(date, day, p) : null;
+  const legacyWk = day.workoutDraft && hasDraftData(day.workoutDraft) ? resolveLegacyCloudDraftKey(date, day, p, { allowNextKey }) : null;
   if (legacyWk && isValidSessionKey(legacyWk, p, day)) {
     return legacyWk;
   }
@@ -3585,14 +3592,24 @@ function nextKey(date, p = S.profile){
   if (date <= t) return pickLeastRecent(recordDoneBefore(date));
   const lastDateByKey = recordDoneBefore(t);
   if (getScheduleMode(p) === "flexible") {
-    const futureDays = Object.entries(S.days || {})
-      .map(([dk, d]) => ({ dt: (typeof d?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : dk, day: d }))
-      .filter(x => x.dt && x.dt >= t && x.dt < date)
-      .sort((a, b) => a.dt.localeCompare(b.dt));
-    for (const { dt, day } of futureDays) {
+    const futureDateSet = new Set();
+    for (const [dk, d] of Object.entries(S.days || {})) {
+      const dt = (typeof d?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : dk;
+      if (dt && dt >= t && dt < date) futureDateSet.add(dt);
+    }
+    for (const dk of Object.keys(S.drafts || {})) {
+      const dt = dk.split("|")[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && dt >= t && dt < date) futureDateSet.add(dt);
+    }
+    const sortedDates = [...futureDateSet].sort((a, b) => a.localeCompare(b));
+    for (const dt of sortedDates) {
+      const day = S.days[dt] || {};
+      const rawOv = normOverrideKey(day.override);
       let k = null;
-      if (day?.workout?.done) k = normOverrideKey(day.workout.key);
-      else if (day?.override && day.override !== "rest") k = normOverrideKey(day.override);
+      if (day.workout?.done) k = normOverrideKey(day.workout.key);
+      else if (rawOv === "rest") k = null;
+      else if (rawOv && isValidSessionKey(rawOv, p, day)) k = rawOv;
+      else k = activeDraftKeyForDate(dt, p, { allowNextKey: false });
       if (k && rotSet.has(k) && (!lastDateByKey[k] || dt > lastDateByKey[k])) {
         lastDateByKey[k] = dt;
       }
@@ -3601,11 +3618,16 @@ function nextKey(date, p = S.profile){
   }
   for (let d = t; d < date; d = addDays(d, 1)) {
     const day = S.days[d] || {};
+    const rawOv = normOverrideKey(day.override);
     let k = null;
     if (day.workout?.done) k = normOverrideKey(day.workout.key);
-    else if (day.override === "rest") k = null;
-    else if (day.override) k = normOverrideKey(day.override);
-    else if ((p?.trainDays || []).includes(parseD(d).getDay())) k = pickLeastRecent(lastDateByKey);
+    else if (rawOv === "rest") k = null;
+    else if (rawOv && isValidSessionKey(rawOv, p, day)) k = rawOv;
+    else {
+      const draftLocked = activeDraftKeyForDate(d, p, { allowNextKey: false });
+      if (draftLocked) k = draftLocked;
+      else if ((p?.trainDays || []).includes(parseD(d).getDay())) k = pickLeastRecent(lastDateByKey);
+    }
     if (k && rotSet.has(k)) lastDateByKey[k] = d;
   }
   return pickLeastRecent(lastDateByKey);
@@ -3692,21 +3714,54 @@ function fullBaselineSetsForSlot(orig, p = S.profile, key = null){
   }
   return null;
 }
-function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null){
-  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : ((day?.exEdits || {})[orig] || null);
-  if (!de) return null;
-  if (de.fromLong) {
-    const pe = (p?.exEdits || {})[orig];
-    const ref = typeof de.fromLong === "object" ? de.fromLong : de;
-    if (!pe || pe.name !== ref.name || pe.sets !== ref.sets || pe.lo !== ref.lo || pe.hi !== ref.hi) return null;
+function exEditKeyFor(orig, exId = null){
+  return exId ? "id:" + exId : orig;
+}
+function hasDuplicateOrigInSession(day, sessionKey, orig, p = S.profile){
+  if (!sessionKey || !orig) return false;
+  let count = 0;
+  const rt = findCustomRoutine(sessionKey, p) || findSessionSnapshot(day, sessionKey);
+  if (rt) {
+    for (const ex of rt.exercises || []) {
+      if (ex?.name === orig && ++count > 1) return true;
+    }
+    return false;
   }
-  return de;
+  if (PROGRAM[sessionKey]) {
+    for (const ex of PROGRAM[sessionKey].ex || []) {
+      if (ex?.name === orig && ++count > 1) return true;
+    }
+    const added = Array.isArray(p?.programAdded?.[sessionKey]) ? p.programAdded[sessionKey] : [];
+    for (const ex of added) {
+      if (ex?.name === orig && ++count > 1) return true;
+    }
+  }
+  return false;
+}
+function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = null){
+  const checkLong = de => {
+    if (!de) return null;
+    if (de.fromLong) {
+      const pe = (p?.exEdits || {})[orig];
+      const ref = typeof de.fromLong === "object" ? de.fromLong : de;
+      if (!pe || pe.name !== ref.name || pe.sets !== ref.sets || pe.lo !== ref.lo || pe.hi !== ref.hi) return null;
+    }
+    return de;
+  };
+  if (exId) {
+    const idKey = exEditKeyFor(orig, exId);
+    const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : ((day?.exEdits || {})[idKey] || null);
+    if (byId) return checkLong(byId);
+    if (hasDuplicateOrigInSession(day, sessionKey, orig, p)) return null;
+  }
+  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : ((day?.exEdits || {})[orig] || null);
+  return checkLong(de);
 }
 function applyDayEditAndDeload(e, day, p, deload, sessionKey = null){
-  const de = resolveDayExEdit(day, e.orig, p, sessionKey);
+  const de = resolveDayExEdit(day, e.orig, p, sessionKey, e.exId || null);
   if (de) {
     const {fromLong: _fl, exactSets: _es, ...rest} = de;
-    const next = {...e, ...rest, timed: rest.timed !== undefined ? !!rest.timed : isTimed(rest.name || e.name), why:rest.why || "只今天替换"};
+    const next = {...e, ...rest, ...(e.exId ? { exId: e.exId } : {}), timed: rest.timed !== undefined ? !!rest.timed : isTimed(rest.name || e.name), why:rest.why || "只今天替换"};
     return deload && !de.exactSets ? {...next, sets:Math.max(1, Math.ceil(next.sets/2))} : next;
   }
   return deload ? {...e, sets:Math.max(1, Math.ceil(e.sets/2))} : e;
@@ -3759,7 +3814,8 @@ function planFor(date){
     return {key, isTrainDay, deload:false, slot, ex:cex, title:customTitle, ...(day.custom?.title ? { routineName: customTitle } : {}), custom:true};
   }
   const removedToday = sessionRemovedSet(day, key);
-  const isRemovedToday = e => removedToday.has(e.name) || (e.exId && removedToday.has(e.exId));
+  const isRemovedToday = e => (e.exId && (removedToday.has("id:" + e.exId) || removedToday.has(e.exId)))
+    || ((!e.exId || !hasDuplicateOrigInSession(day, key, e.name, p)) && removedToday.has(e.name));
   const rt = findCustomRoutine(key, p);
   const snapRt = !rt ? findSessionSnapshot(day, key) : null;
   const resolvedRt = rt || snapRt;
@@ -4378,7 +4434,7 @@ const TODAY_AI_MAX_TEXT = 600;
 const TODAY_AI_CHIP_KEYS = ["today.aiChip1", "today.aiChip2", "today.aiChip3", "today.aiChip4", "today.aiChip5"];
 function ensureTodayAiState(date){
   if (!S.todayAi || S.todayAi.date !== date) {
-    S.todayAi = { date, open: false, text: "", busy: false, err: null, confirmReplace: false };
+    S.todayAi = { date, open: false, text: "", busy: false, committing: false, err: null, confirmReplace: false, pending: null };
   }
   return S.todayAi;
 }
@@ -4387,12 +4443,17 @@ function todayAiComposer(plan, date, forceOpen){
   if (!plan?.custom || !canAi) return "";
   const st = ensureTodayAiState(date);
   const hasEx = (plan.ex || []).length > 0;
-  const open = forceOpen || !!st.open;
+  const hasPending = !!(st.pending && st.pending.date === date && Array.isArray(st.pending.exercises) && st.pending.exercises.length);
+  const open = forceOpen || !!st.open || hasPending;
   if (!open) {
     return `<div class="today-ai-toggle-bar"><button type="button" class="btn block" id="today-ai-toggle-btn" data-act="today-ai-toggle" aria-expanded="false" aria-controls="today-ai-panel">${esc(t("today.aiToggleBtn"))}</button></div>`;
   }
+  const showConfirm = (st.confirmReplace && hasEx) || hasPending;
+  const confirmMsg = hasPending
+    ? t("today.aiPendingReplaceMsg", { n: st.pending.exercises.length })
+    : t("today.aiReplaceConfirmMsg");
   return `<div class="today-ai-box" id="today-ai-panel" role="group" aria-labelledby="today-ai-heading">
-    <div class="row between"><b id="today-ai-heading">${esc(t("today.aiTitle"))}</b>${hasEx ? `<button type="button" class="link" data-act="today-ai-toggle">${esc(t("today.aiHideBtn"))}</button>` : ""}</div>
+    <div class="row between"><b id="today-ai-heading">${esc(t("today.aiTitle"))}</b>${hasEx ? `<button type="button" class="link" data-act="today-ai-toggle" ${st.busy ? "disabled" : ""}>${esc(t("today.aiHideBtn"))}</button>` : ""}</div>
     <label for="today-ai-text">${esc(t("today.aiLabel"))}<textarea id="today-ai-text" rows="2" maxlength="${TODAY_AI_MAX_TEXT}" data-today-ai="text" placeholder="${esc(t("today.aiPh"))}" ${st.busy ? "disabled" : ""}>${esc(st.text || "")}</textarea></label>
     <div class="today-ai-chips" role="group" aria-label="${esc(t("today.aiChipsLbl"))}">
       ${TODAY_AI_CHIP_KEYS.map((ck, idx) => `<button type="button" class="chip" data-act="today-ai-chip" data-v="${idx}" ${st.busy ? "disabled" : ""}>${esc(t(ck))}</button>`).join("")}
@@ -4403,10 +4464,11 @@ function todayAiComposer(plan, date, forceOpen){
     </div>` : `<div class="row">
       <button type="button" class="btn primary block" id="today-ai-gen-btn" data-act="today-ai-gen" data-v="replace" ${st.busy ? "disabled" : ""}>${esc(st.busy ? t("today.aiBusy") : t("today.aiGenBtn"))}</button>
     </div>`}
-    ${st.confirmReplace && hasEx ? `<div class="sess-confirm" id="today-ai-replace-confirm" role="alertdialog" aria-label="${esc(t("today.aiReplaceBtn"))}">
-      <p class="small">${esc(t("today.aiReplaceConfirmMsg"))}</p>
+    ${showConfirm ? `<div class="sess-confirm" id="today-ai-replace-confirm" role="alertdialog" aria-label="${esc(t("today.aiReplaceBtn"))}">
+      <p class="small">${esc(confirmMsg)}</p>
       <div class="row">
         <button type="button" class="btn primary small" id="today-ai-replace-confirm-ok" data-act="today-ai-replace-ok" ${st.busy ? "disabled" : ""}>${esc(t("today.aiReplaceConfirmOk"))}</button>
+        ${hasPending ? `<button type="button" class="btn small" id="today-ai-pending-append-btn" data-act="today-ai-pending-append" ${st.busy ? "disabled" : ""}>${esc(t("today.aiPendingAppendBtn"))}</button>` : ""}
         <button type="button" class="btn small" data-act="today-ai-replace-cancel" ${st.busy ? "disabled" : ""}>${esc(t("common.cancel"))}</button>
       </div>
     </div>` : ""}
@@ -5313,12 +5375,12 @@ function exCard(e, i, d, date, plan){
     ${howTo(e.name)}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
-      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}">
-      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}">`).join("")}
+      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${plan.custom && S.todayAi?.date === date && S.todayAi.committing ? " disabled" : ""}>
+      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${plan.custom && S.todayAi?.date === date && S.todayAi.committing ? " disabled" : ""}>`).join("")}
     </div>
     ${!plan.saved && !S.days[date]?.workout?.done ? `<div class="ex-set-bar" role="group" aria-label="${esc(exLabel)}">
-      <button type="button" class="btn small" id="ex-set-add-${i}" data-act="ex-set-add" data-v="${i}" aria-label="${esc(t("ex.addSetAria", {ex:exLabel}))}"${de.sets.length >= 10 ? " disabled" : ""}>${esc(t("ex.addSet"))}</button>
-      <button type="button" class="btn small" id="ex-set-del-${i}" data-act="ex-set-del" data-v="${i}" aria-label="${esc(t("ex.removeSetAria", {ex:exLabel}))}"${de.sets.length <= 1 ? " disabled" : ""}>${esc(t("ex.removeSet"))}</button>
+      <button type="button" class="btn small" id="ex-set-add-${i}" data-act="ex-set-add" data-v="${i}" aria-label="${esc(t("ex.addSetAria", {ex:exLabel}))}"${de.sets.length >= 10 || (plan.custom && S.todayAi?.date === date && S.todayAi.committing) ? " disabled" : ""}>${esc(t("ex.addSet"))}</button>
+      <button type="button" class="btn small" id="ex-set-del-${i}" data-act="ex-set-del" data-v="${i}" aria-label="${esc(t("ex.removeSetAria", {ex:exLabel}))}"${de.sets.length <= 1 || (plan.custom && S.todayAi?.date === date && S.todayAi.committing) ? " disabled" : ""}>${esc(t("ex.removeSet"))}</button>
     </div>` : ""}
     </div>`;
 }
@@ -5782,7 +5844,8 @@ async function saveEdit(reset){
   const allowLong = canLongTermEditSession(livePlan) && livePlan.key === ed.planKey && !isExtraSlot && !isCustomWorkout;
   const scope = allowLong && ed.scope === "always" ? "always" : "once";
   const isCustomRt = allowLong && isCustomRoutineKey(ed.planKey);
-  const prevActiveDay = !reset && scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile, ed.planKey) : null;
+  const editKey = exEditKeyFor(ed.orig, ed.exId);
+  const prevActiveDay = !reset && scope === "always" ? resolveDayExEdit(S.days[ed.date], ed.orig, S.profile, ed.planKey, ed.exId) : null;
   const updateSlotDraftIdentity = (newName, newOrig, newExId) => {
     const dk = draftKey(ed.date, ed.planKey);
     const dr = S.drafts[dk];
@@ -5836,8 +5899,10 @@ async function saveEdit(reset){
             if (resolvedIdx >= 0 && cleanEx) rt.exercises[resolvedIdx] = cleanEx;
             p.customRoutines = rts;
             savedLong = {...val, sets: longSets};
-            if (p.exEdits && p.exEdits[ed.orig]) { p.exEdits = {...p.exEdits}; delete p.exEdits[ed.orig]; }
-            if (p.swaps && p.swaps[ed.orig]) { p.swaps = {...p.swaps}; delete p.swaps[ed.orig]; }
+            if (!hasDuplicateOrigInSession(S.days[ed.date], ed.planKey, ed.orig, p)) {
+              if (p.exEdits && p.exEdits[ed.orig]) { p.exEdits = {...p.exEdits}; delete p.exEdits[ed.orig]; }
+              if (p.swaps && p.swaps[ed.orig]) { p.swaps = {...p.swaps}; delete p.swaps[ed.orig]; }
+            }
             (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
           }
         }, { quiet: true });
@@ -5859,13 +5924,15 @@ async function saveEdit(reset){
       || (!ed.setsTouched && prevActiveDay && (prevActiveDay.exactSets || prevActiveDay.sets !== savedLong?.sets))
     );
     await updateDay(ed.date, day => {
+      const clearLegacyOrig = !!(ed.exId && !hasDuplicateOrigInSession(day, ed.planKey, ed.orig, S.profile));
       if (reset || (scope === "always" && !keepDayOverride)) {
-        setSessionExEdit(day, ed.planKey, ed.orig, null);
+        setSessionExEdit(day, ed.planKey, editKey, null);
+        if (clearLegacyOrig) setSessionExEdit(day, ed.planKey, ed.orig, null);
       } else if (keepDayOverride) {
         if (ed.setsTouched) {
-          setSessionExEdit(day, ed.planKey, ed.orig, {...clone(val), why:"你设定的长期调整", fromLong:clone(longRef), exactSets:true});
+          setSessionExEdit(day, ed.planKey, editKey, {...clone(val), why:"你设定的长期调整", fromLong:clone(longRef), exactSets:true});
         } else {
-          setSessionExEdit(day, ed.planKey, ed.orig, {
+          setSessionExEdit(day, ed.planKey, editKey, {
             ...clone(val),
             sets: prevActiveDay.sets,
             ...(prevActiveDay.exactSets ? {exactSets:true} : {}),
@@ -5873,8 +5940,10 @@ async function saveEdit(reset){
             fromLong: clone(longRef)
           });
         }
+        if (clearLegacyOrig) setSessionExEdit(day, ed.planKey, ed.orig, null);
       } else {
-        setSessionExEdit(day, ed.planKey, ed.orig, {...clone(val), ...(exactToday ? {exactSets:true} : {})});
+        setSessionExEdit(day, ed.planKey, editKey, {...clone(val), ...(exactToday ? {exactSets:true} : {})});
+        if (clearLegacyOrig) setSessionExEdit(day, ed.planKey, ed.orig, null);
         if (getScheduleMode() === "flexible" && !day.override) day.lockedKey = ed.planKey;
       }
     });
@@ -5919,7 +5988,8 @@ async function adjustExerciseSets(i, delta){
         if (getScheduleMode() === "flexible" && !day.override && sessionKey) day.lockedKey = sessionKey;
         return;
       }
-      const prevDe = resolveDayExEdit(day, e.orig, S.profile, sessionKey);
+      const editKey = exEditKeyFor(e.orig, e.exId);
+      const prevDe = resolveDayExEdit(day, e.orig, S.profile, sessionKey, e.exId);
       const baseEdit = prevDe ? clone(prevDe) : {
         name: e.name,
         lo: e.lo,
@@ -5933,7 +6003,10 @@ async function adjustExerciseSets(i, delta){
       baseEdit.sets = nextSets;
       baseEdit.exactSets = true;
       if (!baseEdit.why) baseEdit.why = e.why || "只今天调整";
-      setSessionExEdit(day, sessionKey, e.orig, baseEdit);
+      setSessionExEdit(day, sessionKey, editKey, baseEdit);
+      if (e.exId && !hasDuplicateOrigInSession(day, sessionKey, e.orig, S.profile)) {
+        setSessionExEdit(day, sessionKey, e.orig, null);
+      }
       if (getScheduleMode() === "flexible" && !day.override && sessionKey) day.lockedKey = sessionKey;
     }, { quiet: true });
 
@@ -5971,18 +6044,250 @@ async function adjustExerciseSets(i, delta){
   } catch {}
   finally { S.busy.setAdj = false; }
 }
+async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig = "" } = {}){
+  const st = ensureTodayAiState(requestDate);
+  const dk = draftKey(requestDate, "custom");
+  if (S.days[requestDate]?.workout?.done) {
+    st.err = t("today.aiErrAlreadySaved");
+    st.confirmReplace = false;
+    st.pending = null;
+    return false;
+  }
+  if (actionMode === "append") {
+    const existingEx = Array.isArray(S.days[requestDate]?.custom?.ex) ? S.days[requestDate].custom.ex : [];
+    const maxToAdd = Math.max(0, CUSTOM_ROUTINE_EX_MAX - existingEx.length);
+    const addSlice = toApply.slice(0, maxToAdd);
+    if (!addSlice.length) {
+      st.err = t("today.aiErrMaxEx", { max: CUSTOM_ROUTINE_EX_MAX });
+      st.confirmReplace = false;
+      st.pending = null;
+      return false;
+    }
+    st.busy = true;
+    st.committing = true;
+    st.err = null;
+    st.confirmReplace = false;
+    render();
+    try {
+      let alreadySavedOnServer = false;
+      await updateDay(requestDate, d => {
+        if (d.workout?.done) { alreadySavedOnServer = true; return; }
+        d.custom = d.custom || { ex: [] };
+        const curList = Array.isArray(d.custom.ex) ? d.custom.ex : [];
+        const curIds = new Set(curList.map(x => x?.exId).filter(Boolean));
+        const safeAdd = addSlice.map(ex => {
+          const exId = ex.exId && !curIds.has(ex.exId) ? ex.exId : makeExId(curIds);
+          curIds.add(exId);
+          return { ...ex, exId };
+        });
+        d.custom.ex = [...curList, ...safeAdd].slice(0, CUSTOM_ROUTINE_EX_MAX);
+        if (!d.custom.title && cleanTitle) d.custom.title = cleanTitle;
+        if (!d.override) d.override = "custom";
+      }, { quiet: true });
+      if (alreadySavedOnServer) {
+        st.err = t("today.aiErrAlreadySaved");
+        st.pending = null;
+        return false;
+      }
+      const nextPlan = planFor(requestDate);
+      if (nextPlan.key === "custom") getDraft(requestDate, nextPlan);
+      persistDrafts();
+      if (hasPendingDraftChange(dk)) syncDraft(requestDate, "custom");
+      st.open = false;
+      st.text = "";
+      st.err = null;
+      st.confirmReplace = false;
+      st.pending = null;
+      S.ed = null;
+      S.addEx = null;
+      toast(t("today.aiToastAppended", { n: addSlice.length }));
+      return true;
+    } catch (err) {
+      st.err = apiErrMsg(err, sampleErr(err, "analyze"));
+      return false;
+    } finally {
+      st.committing = false;
+      st.busy = false;
+      render();
+    }
+  }
+
+  // Replace mode: cancel pending autosave timer before async read/write, fail-closed pre-read,
+  // 3-way server-divergence archival to rt_local_..., lock inputs during commit, and preserve any post-commit edits.
+  clearSyncDraftTimers(dk);
+  S.suspendAutoDraftRecovery = (S.suspendAutoDraftRecovery || 0) + 1;
+  st.busy = true;
+  st.committing = true;
+  st.err = null;
+  st.confirmReplace = false;
+  render();
+  try {
+    let freshDay = S.days[requestDate] ? clone(S.days[requestDate]) : null;
+    let freshProfile = S.profile ? clone(S.profile) : null;
+    if (S.store && S.uid) {
+      const [rawDay, rawProf] = await Promise.all([
+        S.store.get("days/" + requestDate),
+        S.store.get("app/profile")
+      ]);
+      if (rawDay) freshDay = migrateDay(rawDay);
+      if (rawProf) freshProfile = migrateProfile(rawProf);
+    }
+    if (freshDay?.workout?.done) {
+      st.err = t("today.aiErrAlreadySaved");
+      st.pending = null;
+      return false;
+    }
+    const effProfile = freshProfile || S.profile;
+    const preCommitDraft = hasOwn(S.drafts || {}, dk) ? clone(S.drafts[dk]) : null;
+    const preCommitSig = draftContentSignature(preCommitDraft);
+    const baseline = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
+    const baseSig = baseline ? baselineSigOf(baseline) : "";
+    const nowIso = new Date().toISOString();
+    let alreadySavedOnServer = false;
+    let archivedServer = null;
+
+    await updateDay(requestDate, d => {
+      alreadySavedOnServer = false;
+      archivedServer = null;
+      if (d.workout?.done) { alreadySavedOnServer = true; return; }
+      const storedDraft = getSessionDraft(d, "custom", requestDate, effProfile);
+      const storedSig = draftContentSignature(storedDraft);
+      const hasStored = hasDraftData(storedDraft);
+      const serverDiverged = hasStored
+        && (Boolean(baseline?.unknown) || storedSig !== baseSig)
+        && storedSig !== confirmedDraftSig;
+
+      if (serverDiverged) {
+        if (d.workoutDraft && resolveLegacyCloudDraftKey(requestDate, d, effProfile) === "custom") {
+          const sb = ensureSessionBucket(d, "custom");
+          if (!sb.workoutDraft && hasDraftData(d.workoutDraft)) {
+            sb.workoutDraft = { ...clone(d.workoutDraft), key: "custom" };
+          }
+          delete d.workoutDraft;
+        }
+        const seenKeys = new Set([
+          ...Object.keys(d.sessions || {}),
+          ...getCustomRoutines(effProfile).map(r => r.id),
+          ...Object.values(S.localRecoverySessions || {}).map(r => r?.sessionKey).filter(Boolean)
+        ]);
+        const recoveryKey = makeLocalConflictKey(seenKeys);
+        const snap = buildSessionSnapshotForKey("custom", effProfile, d, recoveryKey, storedDraft);
+        const cb = ensureSessionBucket(d, recoveryKey);
+        if (snap) cb.snapshot = snap;
+        applySessionCustomizationsToBucket(cb, extractSessionCustomizations(d, "custom"), null);
+        const archivedDraft = { ...clone(storedDraft), key: recoveryKey, updatedAt: storedDraft.updatedAt || nowIso };
+        ensureDraftExercisesResolvableInBucket(d, recoveryKey, cb, archivedDraft, { profile: effProfile, mutateDraftIfNeeded: true });
+        setSessionDraft(d, recoveryKey, archivedDraft, { mirrorLegacy: false, date: requestDate, profile: effProfile });
+        archivedServer = { recoveryKey, archivedDraft: clone(archivedDraft) };
+      }
+
+      d.custom = { ex: toApply.slice(0, CUSTOM_ROUTINE_EX_MAX), ...(cleanTitle ? { title: cleanTitle } : {}) };
+      const customBucket = sessionBucket(d, "custom");
+      if (customBucket) {
+        delete customBucket.workoutDraft;
+        delete customBucket.exEdits;
+        delete customBucket.removedEx;
+        delete customBucket.extra;
+        pruneSessionBucket(d, "custom");
+      }
+      if (d.workoutDraft && resolveLegacyCloudDraftKey(requestDate, d, effProfile) === "custom") {
+        delete d.workoutDraft;
+      }
+      if (normOverrideKey(d.override) === "custom" && d.extra && !anySessionHasField(d, "extra")) {
+        delete d.extra;
+      }
+      if (!d.override) d.override = "custom";
+    }, { quiet: true });
+
+    if (alreadySavedOnServer) {
+      st.err = t("today.aiErrAlreadySaved");
+      st.pending = null;
+      return false;
+    }
+
+    if (archivedServer) {
+      S.drafts[draftKey(requestDate, archivedServer.recoveryKey)] = clone(archivedServer.archivedDraft);
+      recordSyncedDraft(requestDate, archivedServer.recoveryKey, archivedServer.archivedDraft);
+    }
+
+    const postCommitDraft = hasOwn(S.drafts || {}, dk) ? S.drafts[dk] : null;
+    const postCommitSig = draftContentSignature(postCommitDraft);
+    const editedDuringCommit = hasDraftData(postCommitDraft) && postCommitSig !== preCommitSig;
+    if (editedDuringCommit) {
+      // Archive edits entered during a delayed commit under a local recovery session so they are never dropped
+      const seenKeys = new Set([
+        ...Object.keys(S.days[requestDate]?.sessions || {}),
+        ...getCustomRoutines(effProfile).map(r => r.id),
+        ...Object.values(S.localRecoverySessions || {}).map(r => r?.sessionKey).filter(Boolean)
+      ]);
+      const inFlightKey = makeLocalConflictKey(seenKeys);
+      const inFlightSnap = buildSessionSnapshotForKey("custom", effProfile, freshDay || S.days[requestDate], inFlightKey, postCommitDraft);
+      const inFlightDraft = { ...clone(postCommitDraft), key: inFlightKey, updatedAt: new Date().toISOString() };
+      const inFlightDk = draftKey(requestDate, inFlightKey);
+      S.drafts[inFlightDk] = inFlightDraft;
+      S.localRecoverySessions = S.localRecoverySessions || {};
+      S.localRecoverySessions[inFlightDk] = {
+        date: requestDate,
+        sessionKey: inFlightKey,
+        sourceKey: "custom",
+        snapshot: inFlightSnap,
+        customizations: extractSessionCustomizations(freshDay || S.days[requestDate], "custom")
+      };
+      persistLocalRecoverySessions();
+      materializeLocalRecoverySessionsForDate(requestDate, S.days[requestDate], effProfile);
+      markDraftSyncPending(inFlightDk);
+      syncDraft(requestDate, inFlightKey);
+      delete S.drafts[dk];
+      recordSyncedDraft(requestDate, "custom", null);
+    } else {
+      delete S.drafts[dk];
+      recordSyncedDraft(requestDate, "custom", null);
+    }
+    const nextPlan = planFor(requestDate);
+    if (nextPlan.key === "custom") getDraft(requestDate, nextPlan);
+    persistDrafts();
+    st.open = false;
+    st.text = "";
+    st.err = null;
+    st.confirmReplace = false;
+    st.pending = null;
+    S.ed = null;
+    S.addEx = null;
+    toast(t("today.aiToastGenerated", { n: toApply.length }));
+    return true;
+  } catch (err) {
+    rearmSyncDraftIfPending(requestDate, "custom");
+    if (hasPendingDraftChange(dk) && !syncDraft.timers?.[dk]) syncDraft(requestDate, "custom");
+    st.err = apiErrMsg(err, sampleErr(err, "analyze"));
+    return false;
+  } finally {
+    S.suspendAutoDraftRecovery = Math.max(0, (S.suspendAutoDraftRecovery || 0) - 1);
+    st.committing = false;
+    st.busy = false;
+    render();
+  }
+}
 async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
-  const date = S.date;
-  const plan = planFor(date);
-  if (!plan?.custom || S.days[date]?.workout?.done) return;
-  const st = ensureTodayAiState(date);
+  const requestDate = S.date;
+  const plan = planFor(requestDate);
+  if (!plan?.custom || S.days[requestDate]?.workout?.done) return;
+  const st = ensureTodayAiState(requestDate);
   if (st.busy) return;
+  const dk = draftKey(requestDate, "custom");
+  if (confirmed && st.pending && st.pending.date === requestDate && Array.isArray(st.pending.exercises) && st.pending.exercises.length) {
+    const liveSig = draftContentSignature(S.drafts[dk] || getSessionDraft(S.days[requestDate], "custom", requestDate, S.profile));
+    const pendingEx = clone(st.pending.exercises);
+    const pendingTitle = st.pending.title || "";
+    await commitTodayAiExercises(requestDate, mode === "append" ? "append" : "replace", pendingEx, pendingTitle, { confirmedDraftSig: liveSig });
+    return;
+  }
   const txtEl = $("#today-ai-text");
   if (txtEl && txtEl.value !== undefined) st.text = txtEl.value;
   const trimmed = String(st.text || "").trim();
   if (!trimmed) {
     st.err = t("today.aiErrEmpty");
     st.confirmReplace = false;
+    st.pending = null;
     render();
     focusEl($("#today-ai-text"));
     return;
@@ -5990,16 +6295,18 @@ async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
   if (Array.from(trimmed).length > TODAY_AI_MAX_TEXT) {
     st.err = t("today.aiErrTooLong");
     st.confirmReplace = false;
+    st.pending = null;
     render();
     focusEl($("#today-ai-text"));
     return;
   }
   const hasEx = (plan.ex || []).length > 0;
   const actionMode = !hasEx ? "replace" : (mode === "append" ? "append" : "replace");
-  const dk = draftKey(date, "custom");
-  const curDraft = S.drafts[dk] || getSessionDraft(S.days[date], "custom", date, S.profile);
+  const curDraft = S.drafts[dk] || getSessionDraft(S.days[requestDate], "custom", requestDate, S.profile);
+  const confirmedDraftSig = draftContentSignature(curDraft);
   if (actionMode === "replace" && hasEx && !confirmed && hasDraftData(curDraft)) {
     st.confirmReplace = true;
+    st.pending = null;
     st.err = null;
     render();
     focusEl($("#today-ai-replace-confirm-ok"));
@@ -6014,16 +6321,23 @@ async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
   st.busy = true;
   st.err = null;
   st.confirmReplace = false;
+  st.pending = null;
   render();
+  let toApply = null;
+  let cleanTitle = "";
   try {
     if (!window.ritual?.importRoutine) throw { code: "sampling_disabled" };
     const res = await window.ritual.importRoutine({ text: trimmed, lang: getLang(), mode: "today" });
+    if (S.days[requestDate]?.workout?.done) {
+      st.err = t("today.aiErrAlreadySaved");
+      return;
+    }
     const rawList = Array.isArray(res?.exercises)
       ? res.exercises
       : (Array.isArray(res?.routines?.[0]?.exercises) ? res.routines[0].exercises : []);
     const rawTitle = typeof res?.title === "string" ? res.title
       : (typeof res?.routines?.[0]?.name === "string" ? res.routines[0].name : "");
-    const existingEx = actionMode === "append" && Array.isArray(S.days[date]?.custom?.ex) ? S.days[date].custom.ex : [];
+    const existingEx = actionMode === "append" && Array.isArray(S.days[requestDate]?.custom?.ex) ? S.days[requestDate].custom.ex : [];
     const seenExIds = new Set(existingEx.map(x => x?.exId).filter(Boolean));
     const parsedEx = rawList
       .map(x => sanitizeCustomExercise({ ...x, name: canonExName(x?.name) }, { generateId: true, seenExIds }))
@@ -6035,79 +6349,37 @@ async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
     const maxToAdd = actionMode === "append"
       ? Math.max(0, CUSTOM_ROUTINE_EX_MAX - existingEx.length)
       : CUSTOM_ROUTINE_EX_MAX;
-    const toApply = parsedEx.slice(0, maxToAdd);
+    toApply = parsedEx.slice(0, maxToAdd);
     if (!toApply.length) {
       st.err = t("today.aiErrMaxEx", { max: CUSTOM_ROUTINE_EX_MAX });
+      toApply = null;
       return;
     }
-    const cleanTitle = cleanRoutineText(rawTitle, CUSTOM_ROUTINE_NAME_MAX);
-    const baseline = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
-    const baseSig = baseline ? baselineSigOf(baseline) : "";
-    let clearedServerDraft = false;
-    let divergedServerDraft = null;
-    if (actionMode === "replace") clearSyncDraftTimers(dk);
-    await updateDay(date, d => {
-      d.custom = d.custom || { ex: [] };
-      const curList = Array.isArray(d.custom.ex) ? d.custom.ex : [];
-      if (actionMode === "append") {
-        const curIds = new Set(curList.map(x => x?.exId).filter(Boolean));
-        const safeAdd = toApply.map(ex => {
-          const exId = ex.exId && !curIds.has(ex.exId) ? ex.exId : makeExId(curIds);
-          curIds.add(exId);
-          return { ...ex, exId };
-        });
-        d.custom.ex = [...curList, ...safeAdd].slice(0, CUSTOM_ROUTINE_EX_MAX);
-        if (!d.custom.title && cleanTitle) d.custom.title = cleanTitle;
-      } else {
-        d.custom.ex = toApply;
-        if (cleanTitle) d.custom.title = cleanTitle;
-        else delete d.custom.title;
-        const storedDraft = getSessionDraft(d, "custom", date, S.profile);
-        const storedSig = draftContentSignature(storedDraft);
-        const serverDiverged = hasDraftData(storedDraft) && (!baseline || baseline.unknown || storedSig !== baseSig);
-        if (serverDiverged) {
-          divergedServerDraft = clone(storedDraft);
-        } else {
-          const b = sessionBucket(d, "custom");
-          if (b && b.workoutDraft) {
-            delete b.workoutDraft;
-            pruneSessionBucket(d, "custom");
-          }
-          if (d.workoutDraft && resolveLegacyCloudDraftKey(date, d, S.profile) === "custom") {
-            delete d.workoutDraft;
-          }
-          clearedServerDraft = true;
-        }
-      }
-      if (!d.override) d.override = "custom";
-    }, { quiet: true });
+    cleanTitle = cleanRoutineText(rawTitle, CUSTOM_ROUTINE_NAME_MAX);
 
     if (actionMode === "replace") {
-      delete S.drafts[dk];
-      if (clearedServerDraft) {
-        recordSyncedDraft(date, "custom", null);
-      } else if (divergedServerDraft) {
-        recordSyncedDraft(date, "custom", divergedServerDraft);
+      const liveDraft = S.drafts[dk];
+      const liveSig = draftContentSignature(liveDraft);
+      if (hasDraftData(liveDraft) && liveSig !== confirmedDraftSig) {
+        st.open = true;
+        st.confirmReplace = true;
+        st.pending = { date: requestDate, exercises: toApply, title: cleanTitle, baselineSigAtPrompt: liveSig };
+        toApply = null;
+        return;
       }
     }
-    const nextPlan = planFor(date);
-    if (nextPlan.key === "custom") getDraft(date, nextPlan);
-    persistDrafts();
-    if (actionMode === "append" && hasPendingDraftChange(dk)) syncDraft(date, "custom");
-    st.open = false;
-    st.text = "";
-    st.err = null;
-    st.confirmReplace = false;
-    S.ed = null;
-    S.addEx = null;
-    toast(actionMode === "append"
-      ? t("today.aiToastAppended", { n: toApply.length })
-      : t("today.aiToastGenerated", { n: toApply.length }));
   } catch (err) {
     st.err = apiErrMsg(err, sampleErr(err, "analyze"));
+    toApply = null;
   } finally {
     st.busy = false;
-    render();
+    if (!toApply) {
+      render();
+      if (st.pending) focusEl($("#today-ai-replace-confirm-ok"));
+    }
+  }
+  if (toApply) {
+    await commitTodayAiExercises(requestDate, actionMode, toApply, cleanTitle, { confirmedDraftSig });
   }
 }
 async function saveAddEx(){
@@ -6234,7 +6506,7 @@ async function removeExerciseFromToday(scope){
       await updateDay(date, d => {
         const b = ensureSessionBucket(d, plan.key);
         const cur = Array.isArray(b.removedEx) ? b.removedEx : [];
-        const rmToken = e.exId || e.orig;
+        const rmToken = e.exId ? "id:" + e.exId : e.orig;
         if (!cur.includes(rmToken)) b.removedEx = [...cur, rmToken];
         if (getScheduleMode() === "flexible" && !d.override && plan.key) d.lockedKey = plan.key;
       }, { quiet: true });
@@ -8539,7 +8811,7 @@ document.addEventListener("keydown", ev => {
   if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
   else if (S.switchConfirm) { S.switchConfirm = null; render(); ev.preventDefault(); }
-  else if (S.todayAi?.confirmReplace && !S.todayAi.busy) { S.todayAi.confirmReplace = false; render(); focusEl($("#today-ai-replace-btn")); ev.preventDefault(); }
+  else if ((S.todayAi?.confirmReplace || S.todayAi?.pending) && !S.todayAi.busy) { S.todayAi.confirmReplace = false; S.todayAi.pending = null; render(); focusEl($("#today-ai-replace-btn")); ev.preventDefault(); }
   else if (ctx?.state?.ddOpen && isExComboEffectivelyVisible()) {
     ctx.state.ddOpen = false;
     ctx.state.ddActive = -1;
@@ -9313,6 +9585,7 @@ document.addEventListener("click", async ev => {
       if (st.busy) break;
       st.open = !st.open;
       st.confirmReplace = false;
+      st.pending = null;
       st.err = null;
       render();
       focusEl(st.open ? $("#today-ai-text") : $("#today-ai-toggle-btn"));
@@ -9334,14 +9607,16 @@ document.addEventListener("click", async ev => {
       }
       st.err = null;
       st.confirmReplace = false;
+      st.pending = null;
       render();
       focusEl($("#today-ai-text"));
       break;
     }
     case "today-ai-gen": await runTodayAiGenerate(v === "append" ? "append" : "replace"); break;
     case "today-ai-replace-ok": await runTodayAiGenerate("replace", { confirmed: true }); break;
+    case "today-ai-pending-append": await runTodayAiGenerate("append", { confirmed: true }); break;
     case "today-ai-replace-cancel": {
-      if (S.todayAi) { S.todayAi.confirmReplace = false; render(); focusEl($("#today-ai-replace-btn")); }
+      if (S.todayAi) { S.todayAi.confirmReplace = false; S.todayAi.pending = null; render(); focusEl($("#today-ai-replace-btn")); }
       break;
     }
     case "ed-open": openEditor(+v); render(); focusEl($("#ed-heading") || $("#ed-name")); break;
@@ -9827,16 +10102,22 @@ function buildSessionSnapshotForKey(sessionKey, profile, day, conflictKey, fallb
     });
     return { id: conflictKey, name: clipText(progTitle(sessionKey), maxBase) + suffix, exercises };
   }
-  if (sessionKey === "custom" && Array.isArray(day?.custom?.ex) && day.custom.ex.length) {
-    const seenExIds = new Set();
-    const exercises = day.custom.ex.map(e => {
-      const exId = e.exId && !seenExIds.has(e.exId) ? e.exId : makeExId(seenExIds);
-      seenExIds.add(exId);
-      return sanitizeCustomExercise({ ...e, exId }) || { ...clone(e), exId };
-    }).filter(Boolean);
-    if (exercises.length) {
-      const title = (typeof day.custom?.title === "string" && day.custom.title.trim()) || t("today.freeWorkout");
-      return { id: conflictKey, name: clipText(title, maxBase) + suffix, exercises };
+  if (sessionKey === "custom") {
+    const rawCustom = [
+      ...(Array.isArray(day?.custom?.ex) ? day.custom.ex : []),
+      ...(Array.isArray(day?.sessions?.custom?.extra?.ex) ? day.sessions.custom.extra.ex : [])
+    ];
+    if (rawCustom.length) {
+      const seenExIds = new Set();
+      const exercises = rawCustom.map(e => {
+        const exId = e.exId && !seenExIds.has(e.exId) ? e.exId : makeExId(seenExIds);
+        seenExIds.add(exId);
+        return sanitizeCustomExercise({ ...e, exId }) || { ...clone(e), exId };
+      }).filter(Boolean);
+      if (exercises.length) {
+        const title = (typeof day.custom?.title === "string" && day.custom.title.trim()) || t("today.freeWorkout");
+        return { id: conflictKey, name: clipText(title, maxBase) + suffix, exercises };
+      }
     }
   }
   if (fallbackDraft && Array.isArray(fallbackDraft.exercises) && fallbackDraft.exercises.length) {
@@ -10336,7 +10617,8 @@ function ensureDraftExercisesResolvableInBucket(day, key, bucket, draft, { profi
   if (!draftEx.some(hasSetInput)) return;
 
   const removedToday = sessionRemovedSet(day, key);
-  const isRemovedToday = e => removedToday.has(e.name) || (e.exId && removedToday.has(e.exId));
+  const isRemovedToday = e => (e.exId && (removedToday.has("id:" + e.exId) || removedToday.has(e.exId)))
+    || ((!e.exId || !hasDuplicateOrigInSession(day, key, e.name, profile)) && removedToday.has(e.name));
   const snapRt = findSessionSnapshot(day, key);
   const planEx = (snapRt?.exercises || [])
     .filter(e => !isRemovedToday(e))
@@ -11443,6 +11725,7 @@ document.addEventListener("input", ev => {
     st.text = el.value;
     if (st.err) st.err = null;
     if (st.confirmReplace) st.confirmReplace = false;
+    if (st.pending) st.pending = null;
     return;
   }
   if (el.dataset?.rtImportText) {

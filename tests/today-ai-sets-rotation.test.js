@@ -599,10 +599,9 @@ test('Feature #1 multi-device conflict safety: inline - Remove set routes throug
 
 test('Feature #2 backend: mode validation (routines vs today), prompt construction, strict sanitization, and quota enforcement', async () => {
   assert.equal(resolveImportMode(undefined, 'zh'), 'routines');
-  assert.equal(resolveImportMode(null, 'en'), 'routines');
   assert.equal(resolveImportMode('routines', 'zh'), 'routines');
   assert.equal(resolveImportMode('today', 'en'), 'today');
-  for (const bad of ['', 'hack', 'TODAY', 123, {}, []]) {
+  for (const bad of [null, '', 'hack', 'other', 'TODAY', 123, {}, []]) {
     assert.throws(() => resolveImportMode(bad, 'en'), e => e.status === 400 && e.code === 'invalid_mode');
     assert.throws(() => resolveImportMode(bad, 'zh'), e => e.status === 400 && e.code === 'invalid_mode');
   }
@@ -920,15 +919,26 @@ test('HTTP integration: POST /api/ai/import-routine supports mode="today", rejec
   assert.equal(login.status, 200);
   const cookie = (login.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).join('; ');
 
-  // Invalid mode rejected with 400 before hitting AI
-  const badMode = await fetch(`${srv.base}/api/ai/import-routine`, {
+  // Invalid modes (including explicit JSON null, number, array, unknown string) rejected with 400 before hitting AI
+  for (const badModeVal of [null, 123, [], 'other', 'bogus']) {
+    const badMode = await fetch(`${srv.base}/api/ai/import-routine`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+      body: JSON.stringify({ text: '今天做侧平举、卧推', lang: 'zh', mode: badModeVal })
+    });
+    assert.equal(badMode.status, 400, `expected 400 for mode=${JSON.stringify(badModeVal)}`);
+    assert.equal((await badMode.json()).error, 'invalid_mode');
+  }
+  assert.equal(srv.readPrompts().length, 0, 'invalid modes must not call AI');
+
+  // Omitted mode defaults cleanly to "routines"
+  const omittedMode = await fetch(`${srv.base}/api/ai/import-routine`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
-    body: JSON.stringify({ text: '今天做侧平举、卧推', lang: 'zh', mode: 'bogus' })
+    body: JSON.stringify({ text: '推日：平板杠铃卧推 4x6-8', lang: 'zh' })
   });
-  assert.equal(badMode.status, 400);
-  assert.equal((await badMode.json()).error, 'invalid_mode');
-  assert.equal(srv.readPrompts().length, 0, 'invalid mode must not call AI');
+  assert.equal(omittedMode.status, 200);
+  assert.equal((await omittedMode.json()).routines.length, 1);
 
   // Valid mode="today" returns single-day exercises & X-Bojin-AI-Budget
   const okToday = await fetch(`${srv.base}/api/ai/import-routine`, {
@@ -944,8 +954,417 @@ test('HTTP integration: POST /api/ai/import-routine supports mode="today", rejec
   assert.equal(body.exercises[0].name, '哑铃侧平举');
   assert.equal(body.exercises[1].name, '平板杠铃卧推');
   const prompts = srv.readPrompts();
-  assert.equal(prompts.length, 1);
-  assert.match(prompts[0], /今天单次训练/);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /今天单次训练/);
+});
+
+/* ============ 5. Codex Round 1 Regression Tests (Findings #1-#5) ============ */
+
+test('Codex R1 #1: AI Replace in-flight set entry preserves 60x8, opens cached confirmation banner, and Confirm or Append uses zero second AI call', async () => {
+  const date = '2026-12-07';
+
+  // Case A: User clicks Confirm replace on cached AI exercises -> zero second AI call
+  {
+    let aiCalls = 0;
+    let resolveAi;
+    const app = createFrontendApp({
+      lang: 'zh',
+      today: date,
+      days: {
+        [date]: {
+          date,
+          override: 'custom',
+          custom: { ex: [{ exId: 'ex_orig1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8 }] },
+          meals: []
+        }
+      },
+      importRoutineFn: () => {
+        aiCalls++;
+        return new Promise(resolve => { resolveAi = resolve; });
+      }
+    });
+
+    await app.clickAct('today-ai-toggle');
+    const ta = app.setVal('today-ai-text', '练背 高位下拉', { todayAi: 'text' });
+    app.fireInput(ta);
+    // Start AI Replace while inputs are empty -> AI fetch is now in flight!
+    const genPromise = app.clickAct('today-ai-gen', 'replace');
+    assert.equal(aiCalls, 1);
+
+    // While AI fetch is in flight, user enters 60 x 8 on Bench Press!
+    const w0 = app.setVal('w-0-0-w', '60', { set: '0.0.w' }); app.fireInput(w0);
+    const r0 = app.setVal('w-0-0-r', '8', { set: '0.0.r' }); app.fireInput(r0);
+
+    // Resolve AI response
+    resolveAi({
+      title: '背部训练',
+      exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+    });
+    await genPromise;
+
+    // Plan MUST NOT be overwritten silently; 60 x 8 stays intact; cached confirmation banner opens with Confirm + Append + Cancel!
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, app.ctx), '平板杠铃卧推');
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|custom"].exercises[0].sets[0]`, app.ctx))), { w: '60', r: '8' });
+    assert.match(app.appEl.innerHTML, /id="today-ai-replace-confirm"/);
+    assert.match(app.appEl.innerHTML, /id="today-ai-pending-append-btn"/);
+
+    // Clicking Confirm Replace applies cached AI exercises with ZERO second AI call!
+    await app.clickAct('today-ai-replace-ok');
+    assert.equal(aiCalls, 1, 'must NOT issue a second AI call when confirming cached exercises');
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, app.ctx), '高位下拉');
+    assert.equal(vm.runInContext(`S.drafts["${date}|custom"].exercises[0].sets[0].w`, app.ctx), '');
+  }
+
+  // Case B: User switches to "Add instead" (改为追加动作) on cached AI exercises -> preserves Bench 60x8 AND appends Lat Pulldown with zero second AI call!
+  {
+    let aiCalls = 0;
+    let resolveAi;
+    const app = createFrontendApp({
+      lang: 'en',
+      today: date,
+      profileOverrides: { lang: 'en' },
+      days: {
+        [date]: {
+          date,
+          override: 'custom',
+          custom: { ex: [{ exId: 'ex_orig1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8 }] },
+          meals: []
+        }
+      },
+      importRoutineFn: () => {
+        aiCalls++;
+        return new Promise(resolve => { resolveAi = resolve; });
+      }
+    });
+
+    await app.clickAct('today-ai-toggle');
+    const ta = app.setVal('today-ai-text', 'lat pulldown', { todayAi: 'text' });
+    app.fireInput(ta);
+    const genPromise = app.clickAct('today-ai-gen', 'replace');
+    const w0 = app.setVal('w-0-0-w', '60', { set: '0.0.w' }); app.fireInput(w0);
+    const r0 = app.setVal('w-0-0-r', '8', { set: '0.0.r' }); app.fireInput(r0);
+
+    resolveAi({
+      title: 'Back',
+      exercises: [{ name: 'Lat Pulldown', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+    });
+    await genPromise;
+
+    assert.match(app.appEl.innerHTML, /Add instead/);
+    await app.clickAct('today-ai-pending-append');
+    assert.equal(aiCalls, 1, 'must NOT issue a second AI call when switching to Append');
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex.length`, app.ctx), 2);
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, app.ctx), '平板杠铃卧推');
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[1].name`, app.ctx), '高位下拉');
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|custom"].exercises[0].sets[0]`, app.ctx))), { w: '60', r: '8' });
+  }
+});
+
+test('Codex R1 #2: AI Replace preserves two-device diverged server custom draft (65x8) under selectable rt_local_... pill over real HTTP + transient 503 re-arms autosave', async t => {
+  const srv = await startServerWithStubAI(t);
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', 'r1conflict@example.com'], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+
+  const reg = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: srv.base },
+    body: JSON.stringify({
+      email: invite.email, password: 'strong-password-1234', name: 'Conflict Tester',
+      invitation: invite.token, callbackURL: '/login.html',
+      consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: '2026-11-25'
+    })
+  });
+  assert.equal(reg.status, 200);
+  const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
+    .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  const vu = new URL(mail.url);
+  await fetch(`${srv.base}${vu.pathname}${vu.search}`, { redirect: 'manual' });
+  const login = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: srv.base },
+    body: JSON.stringify({ email: invite.email, password: 'strong-password-1234' })
+  });
+  assert.equal(login.status, 200);
+  const cookie = (login.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).join('; ');
+  const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: cookie } })).json();
+
+  const date = '2026-12-07';
+  const docPrefix = `data/users/${me.id}/app`;
+  const makeHttpStore = ({ failNextGet = false } = {}) => {
+    let shouldFailGet = failNextGet;
+    const apiReq = async (method, urlPath, body) => {
+      const res = await fetch(`${srv.base}${urlPath}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-Bojin': '1', Cookie: cookie },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(json.message || 'http_err'), { status: res.status, code: json.error || `http_${res.status}` });
+      return json;
+    };
+    return {
+      setFailNextGet(v) { shouldFailGet = v; },
+      async get(p) {
+        if (shouldFailGet) {
+          shouldFailGet = false;
+          throw Object.assign(new Error('Service unavailable'), { status: 503, code: 'http_503' });
+        }
+        const r = await apiReq('GET', `/api/doc?path=${encodeURIComponent(`${docPrefix}/${p}`)}`);
+        return r.exists ? r.data : null;
+      },
+      async set(p, d) { await apiReq('PUT', `/api/doc?path=${encodeURIComponent(`${docPrefix}/${p}`)}`, { data: d }); },
+      async del(p) { await apiReq('DELETE', `/api/doc?path=${encodeURIComponent(`${docPrefix}/${p}`)}`); },
+      async commit(changes) {
+        await apiReq('POST', '/api/doc-commit', {
+          changes: changes.map(c => ({ ...c, path: `${docPrefix}/${c.path}` }))
+        });
+      },
+      async list(col) {
+        const r = await apiReq('GET', `/api/list?col=${encodeURIComponent(`${docPrefix}/${col}`)}`);
+        return r.docs || [];
+      }
+    };
+  };
+
+  // Seed profile & initial custom day [Bench Press] on real server
+  const httpStoreA = makeHttpStore();
+  await httpStoreA.set('app/profile', {
+    sex: 'm', age: 29, height: 176, weight: 72, bf: 15, steps: 9000, exp: 'mid', stage: 'cut',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym', injuries: [], supps: [],
+    startDate: '2026-11-01', deloadEvery: 9, kcalAdjust: 0, swaps: {}, exEdits: {}, adjustLog: [], guideDismissed: true
+  });
+  await httpStoreA.set(`days/${date}`, {
+    date, override: 'custom', meals: [],
+    custom: { title: '胸日自选', ex: [{ exId: 'ex_bp1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8, restSec: 180, timed: false, bw: false, inc: 2.5 }] }
+  });
+
+  // Mount Device A backed by real HTTP server
+  const devA = createFrontendApp({
+    lang: 'zh', today: date,
+    importRoutineFn: async () => ({
+      title: '背部替换',
+      exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+    })
+  });
+  devA.ctx.__store = httpStoreA;
+  await vm.runInContext(`(async () => { S.store = __store; await loadAll(); S.date = ${JSON.stringify(date)}; render(); })()`, devA.ctx);
+
+  const waitSyncDone = async appInst => {
+    await appInst.flushTimers();
+    for (let i = 0; i < 100; i++) {
+      if (vm.runInContext('(S.inFlightDraftSyncKeys?.size || 0) === 0', appInst.ctx)) break;
+      await new Promise(r => setTimeout(r, 10));
+    }
+  };
+
+  // Device A enters 60 x 8 on Bench Press and syncs to server
+  const wA = devA.setVal('w-0-0-w', '60', { set: '0.0.w' }); devA.fireInput(wA);
+  const rA = devA.setVal('w-0-0-r', '8', { set: '0.0.r' }); devA.fireInput(rA);
+  await waitSyncDone(devA);
+
+  // Verify server has 60 x 8
+  const dayAfterA = await httpStoreA.get(`days/${date}`);
+  assert.equal(dayAfterA.sessions.custom.workoutDraft.exercises[0].sets[0].w, '60');
+
+  // Device B advances the server's custom draft to 65 x 8 on Bench Press!
+  dayAfterA.sessions.custom.workoutDraft.exercises[0].sets[0] = { w: '65', r: '8' };
+  dayAfterA.sessions.custom.workoutDraft.updatedAt = '2026-12-07T12:10:00.000Z';
+  await httpStoreA.set(`days/${date}`, dayAfterA);
+
+  // First test transient HTTP 503 during AI Replace: must fail closed and re-arm pending autosave when local draft has unsynced edit
+  const wA2 = devA.setVal('w-0-1-w', '60', { set: '0.1.w' }); devA.fireInput(wA2);
+  await devA.clickAct('today-ai-toggle');
+  const taA = devA.setVal('today-ai-text', '高位下拉', { todayAi: 'text' }); devA.fireInput(taA);
+  await devA.clickAct('today-ai-gen', 'replace');
+  assert.match(devA.appEl.innerHTML, /id="today-ai-replace-confirm"/);
+  httpStoreA.setFailNextGet(true);
+  await devA.clickAct('today-ai-replace-ok');
+  assert.ok(devA.pendingTimers.size > 0, 'transient 503 during AI Replace must re-arm pending autosave timer');
+  // Clear that unsynced extra edit so we test the clean Device A 60x8 vs Device B 65x8 replace flow
+  const wA2Clear = devA.setVal('w-0-1-w', '', { set: '0.1.w' }); devA.fireInput(wA2Clear);
+  devA.pendingTimers.clear();
+
+  // Device A confirms AI Replace -> [Lat Pulldown]
+  await devA.clickAct('today-ai-gen', 'replace');
+  await devA.clickAct('today-ai-replace-ok');
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, devA.ctx), '高位下拉');
+
+  // Device A logs & autosaves 50 x 10 on Lat Pulldown (writes strictly to custom, NEVER overwriting archived 65 x 8!)
+  const wLat = devA.setVal('w-0-0-w', '50', { set: '0.0.w' }); devA.fireInput(wLat);
+  const rLat = devA.setVal('w-0-0-r', '10', { set: '0.0.r' }); devA.fireInput(rLat);
+  await waitSyncDone(devA);
+
+  // Hydrate a brand-new fresh HTTP client (empty localStorage) and verify BOTH sessions!
+  const freshClient = createFrontendApp({ lang: 'zh', today: date });
+  freshClient.ctx.__store = makeHttpStore();
+  await vm.runInContext(`(async () => { S.store = __store; await loadAll(); S.date = ${JSON.stringify(date)}; render(); })()`, freshClient.ctx);
+
+  // Active "custom" session has Lat Pulldown with 50 x 10
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).key`, freshClient.ctx), 'custom');
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, freshClient.ctx), '高位下拉');
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`getDraft(${JSON.stringify(date)}, planFor(${JSON.stringify(date)})).exercises[0].sets[0]`, freshClient.ctx))), { w: '50', r: '10' });
+
+  // Selectable rt_local_... recovery pill in Today switcher preserves [Bench Press] with Device B's 65 x 8 intact!
+  const recoveryKeys = vm.runInContext(`Object.keys(S.days[${JSON.stringify(date)}].sessions || {}).filter(k => /^rt_local_/.test(k))`, freshClient.ctx);
+  assert.equal(recoveryKeys.length, 1, 'must archive diverged server custom draft under a selectable rt_local_... key');
+  const rk = recoveryKeys[0];
+  assert.match(freshClient.appEl.innerHTML, new RegExp(`data-act="override" data-v="${rk}"`));
+  await freshClient.clickAct('override', rk);
+  // Confirm switch since custom has 50 x 10
+  await freshClient.clickAct('override-confirm');
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, freshClient.ctx), '平板杠铃卧推');
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`getDraft(${JSON.stringify(date)}, planFor(${JSON.stringify(date)})).exercises[0].sets[0]`, freshClient.ctx))), { w: '65', r: '8' });
+});
+
+test('Codex R1 #3: duplicate exercise names with distinct exIds stay 100% independent across inline +/-, Swap/Edit (once & always), Remove, and Save as Routine', async () => {
+  const date = '2026-12-07';
+  const dupRt = [{
+    id: 'rt_dup',
+    name: '双卧推测试',
+    exercises: [
+      { exId: 'ex_1', name: '平板杠铃卧推', sets: 3, lo: 8, hi: 12, restSec: 150, inc: 2.5, bw: false },
+      { exId: 'ex_2', name: '平板杠铃卧推', sets: 4, lo: 12, hi: 15, restSec: 90, inc: 2.5, bw: false }
+    ]
+  }];
+
+  // 3a. Inline +/- on ex_1 leaves ex_2 (4 x 12-15) and both cards' draft sets intact + Save Workout -> Save as Routine preserves both distinct cards!
+  {
+    const app = createFrontendApp({
+      lang: 'zh', today: date,
+      profileOverrides: { planSource: 'custom', scheduleMode: 'flexible', customRoutines: dupRt },
+      days: { [date]: { date, override: 'rt_dup', meals: [] } }
+    });
+    // Type distinct draft sets on Card 1 (80 x 8) and Card 2 (50 x 12)
+    const i1w = app.setVal('w-0-0-w', '80', { set: '0.0.w' }); app.fireInput(i1w);
+    const i1r = app.setVal('w-0-0-r', '8', { set: '0.0.r' }); app.fireInput(i1r);
+    const i2w = app.setVal('w-1-0-w', '50', { set: '1.0.w' }); app.fireInput(i2w);
+    const i2r = app.setVal('w-1-0-r', '12', { set: '1.0.r' }); app.fireInput(i2r);
+
+    // Click - Remove set on Card 1 (ex_1: 3 -> 2 x 8-12)
+    await app.clickAct('ex-set-del', '0');
+    const plAfterDel = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(plAfterDel[0].exId, 'ex_1');
+    assert.equal(plAfterDel[0].sets, 2, 'ex_1 reduced to 2 sets');
+    assert.equal(plAfterDel[0].lo, 8);
+    assert.equal(plAfterDel[0].hi, 12);
+    assert.equal(plAfterDel[1].exId, 'ex_2');
+    assert.equal(plAfterDel[1].sets, 4, 'ex_2 MUST stay at 4 sets');
+    assert.equal(plAfterDel[1].lo, 12, 'ex_2 lo MUST stay 12');
+    assert.equal(plAfterDel[1].hi, 15, 'ex_2 hi MUST stay 15');
+
+    // Draft sets on BOTH cards stay independent!
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|rt_dup"].exercises[0].sets[0]`, app.ctx))), { w: '80', r: '8' });
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|rt_dup"].exercises[1].sets[0]`, app.ctx))), { w: '50', r: '12' });
+
+    // Save Workout -> Save as Routine preserves Card 1 (2 x 8-12) and Card 2 (4 x 12-15) with distinct exIds!
+    await app.clickAct('save-workout');
+    assert.match(app.appEl.innerHTML, /id="save-routine-prompt"/);
+    app.setVal('srp-name', '双卧推新模板');
+    await app.clickAct('srp-save');
+    const savedRt = JSON.parse(JSON.stringify(vm.runInContext('getCustomRoutines().find(r => r.name === "双卧推新模板")', app.ctx)));
+    assert.equal(savedRt.exercises.length, 2);
+    assert.equal(savedRt.exercises[0].sets, 2);
+    assert.equal(savedRt.exercises[0].lo, 8);
+    assert.equal(savedRt.exercises[0].hi, 12);
+    assert.equal(savedRt.exercises[1].sets, 4);
+    assert.equal(savedRt.exercises[1].lo, 12);
+    assert.equal(savedRt.exercises[1].hi, 15);
+    assert.notEqual(savedRt.exercises[0].exId, savedRt.exercises[1].exId, 'saved routine preserves distinct exIds');
+  }
+
+  // 3b. Swap / Edit ("once" & "always") and Today-only Remove on ex_1 leave ex_2 completely untouched!
+  {
+    const app = createFrontendApp({
+      lang: 'zh', today: date,
+      profileOverrides: { planSource: 'custom', scheduleMode: 'flexible', customRoutines: dupRt },
+      days: { [date]: { date, override: 'rt_dup', meals: [] } }
+    });
+    // Today-only Swap / Edit on ex_1 -> Incline DB Bench 5 x 6-8; ex_2 stays Bench Press 4 x 12-15!
+    await app.clickAct('ed-open', '0');
+    app.setVal('ed-name', '上斜哑铃卧推');
+    app.setVal('ed-sets', '5');
+    app.setVal('ed-lo', '6');
+    app.setVal('ed-hi', '8');
+    await app.clickAct('ed-save');
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[0].name, '上斜哑铃卧推');
+    assert.equal(pl[0].sets, 5);
+    assert.equal(pl[1].name, '平板杠铃卧推');
+    assert.equal(pl[1].sets, 4);
+    assert.equal(pl[1].lo, 12);
+    assert.equal(pl[1].hi, 15);
+
+    // Long-term Swap / Edit ("always") on ex_1 -> updates ONLY ex_1 in customRoutines, leaving ex_2 untouched!
+    await app.clickAct('ed-open', '0');
+    app.setVal('ed-name', '平板哑铃卧推');
+    app.setVal('ed-sets', '3');
+    app.setVal('ed-lo', '6');
+    app.setVal('ed-hi', '10');
+    await app.clickAct('ed-scope', 'always');
+    await app.clickAct('ed-save');
+    const rtAfterAlways = JSON.parse(JSON.stringify(vm.runInContext('findCustomRoutine("rt_dup")', app.ctx)));
+    assert.equal(rtAfterAlways.exercises[0].name, '平板哑铃卧推');
+    assert.equal(rtAfterAlways.exercises[0].sets, 3);
+    assert.equal(rtAfterAlways.exercises[1].name, '平板杠铃卧推');
+    assert.equal(rtAfterAlways.exercises[1].sets, 4);
+    assert.equal(rtAfterAlways.exercises[1].lo, 12);
+    assert.equal(rtAfterAlways.exercises[1].hi, 15);
+
+    // Today-only Remove on ex_1 (on a fresh duplicate-name session) -> removes ONLY ex_1, leaving ex_2 intact!
+    const rmApp = createFrontendApp({
+      lang: 'zh', today: date,
+      profileOverrides: { planSource: 'custom', scheduleMode: 'flexible', customRoutines: dupRt },
+      days: { [date]: { date, override: 'rt_dup', meals: [] } }
+    });
+    await rmApp.clickAct('ed-open', '0');
+    await rmApp.clickAct('ed-remove-once');
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, rmApp.ctx)));
+    assert.equal(pl.length, 1, 'removing ex_1 today must NOT remove ex_2');
+    assert.equal(pl[0].exId, 'ex_2');
+    assert.equal(pl[0].sets, 4);
+    assert.equal(pl[0].lo, 12);
+    assert.equal(pl[0].hi, 15);
+  }
+});
+
+test('Codex R1 #4: fixed-weekday make-up forecast respects draft-locked future day (Mon->Pull + Wed draft Pull => Fri immediately forecasts Push)', async () => {
+  // Mon 2026-12-07, Wed 2026-12-09, Fri 2026-12-11
+  const app = createFrontendApp({
+    lang: 'zh',
+    today: '2026-12-07',
+    profileOverrides: { scheduleMode: 'fixed', trainDays: [1, 3, 5] }
+  });
+
+  // Fresh split defaults: Mon=push, Wed=pull, Fri=legs
+  assert.equal(vm.runInContext('planFor("2026-12-07").key', app.ctx), 'push');
+  assert.equal(vm.runInContext('planFor("2026-12-09").key', app.ctx), 'pull');
+  assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'legs');
+
+  // User opens Wednesday (Pull) and enters a set (locks Wed to Pull via activeDraftKeyForDate, without setting day.override!)
+  vm.runInContext('S.date = "2026-12-09"; render();', app.ctx);
+  const wWed = app.setVal('w-0-0-w', '100', { set: '0.0.w' }); app.fireInput(wWed);
+  const rWed = app.setVal('w-0-0-r', '5', { set: '0.0.r' }); app.fireInput(rWed);
+
+  // User goes back to Monday and switches Monday to Pull
+  vm.runInContext('S.date = "2026-12-07"; render();', app.ctx);
+  await app.clickAct('override', 'pull');
+
+  // Wednesday stays Pull on screen AND Friday IMMEDIATELY forecasts Push (NOT Legs)!
+  assert.equal(vm.runInContext('planFor("2026-12-07").key', app.ctx), 'pull');
+  assert.equal(vm.runInContext('planFor("2026-12-09").key', app.ctx), 'pull', 'Wed stays locked to Pull via draft');
+  assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'push', 'Fri immediately forecasts Push');
+  assert.match(app.appEl.innerHTML, /data-v="2026-12-09"[^>]*>[\s\S]*?Day 2 · 拉/);
+  assert.match(app.appEl.innerHTML, /data-v="2026-12-11"[^>]*>[\s\S]*?Day 1 · 推/);
+
+  // After Wednesday Pull is actually logged, Friday STILL agrees and schedules Push!
+  vm.runInContext(`
+    S.days["2026-12-09"] = { date: "2026-12-09", meals: [], workout: { done: true, key: "pull", exercises: [{ name: "硬拉", sets: [{ w: "100", r: "5" }] }] } };
+  `, app.ctx);
+  assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'push', 'Fri matches post-save state');
 });
 
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
