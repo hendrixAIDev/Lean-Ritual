@@ -1213,6 +1213,7 @@ test('all server error codes map to English client-side without leaking Chinese 
     ['ai_failed', 'AI 服务暂时不可用，请稍后再试或手动填写'],
     ['truncated', 'AI 的回答太长被截断了，请再试一次或缩短反馈。'],
     ['invalid_json', '回答不是 JSON'],
+    ['invalid_mode', '导入模式无效，仅支持 routines 或 today。'],
     ['server_error', '服务器出错'],
     ['http_502', '服务器出错'],
     ['http_429', '请求过多']

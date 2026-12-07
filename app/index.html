@@ -283,6 +283,13 @@ details.how[open] > *:not(summary){margin-top:6px}
 .sess-pills .chip{max-width:100%;white-space:normal;text-align:left;line-height:1.25}
 .sess-confirm{background:var(--surface);border:1.5px solid var(--warn);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .ex-empty{background:var(--sunk);border:1px dashed var(--line);border-radius:8px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.ex-empty.today-ai-empty{text-align:left;align-items:stretch;border-style:solid;border-color:var(--accent);background:var(--surface)}
+.ex-set-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.ex-set-bar .btn.small{flex:1 1 0;min-height:44px;padding:8px 10px}
+.today-ai-box{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.today-ai-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.today-ai-chips .chip{max-width:100%;white-space:normal;text-align:left;line-height:1.25;background:var(--surface);border-color:var(--line)}
+.today-ai-toggle-bar{display:flex;flex-direction:column;gap:8px}
 .addex-bar{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .srp-card{border-color:var(--accent);background:var(--surface)}
 .seg-modes{display:grid;grid-template-columns:1fr;gap:8px}
@@ -869,7 +876,7 @@ const I18N = {
     "today.sets":"组数", "today.minReps":"最少次数", "today.maxReps":"最多次数",
     "today.coreQuick":"腰/核心快速添加（腰椎友好）", "today.addBlank":"＋ 添加空白动作",
     "today.next7":"未来 7 天", "today.todayPrefix":"今天 ",
-    "today.next7Hint":"点某一天可以提前看动作，也能提前改成自选训练或休息。",
+    "today.next7Hint":"临时调换某一练后，后续训练日会自动优先补回最久未练的那一练；点某一天可以提前看动作，也能提前改成自选训练或休息。",
     "today.eyebrow":"第 {wk} 周 · {slot}训练{preview}", "today.previewSuffix":" · 计划预览",
     "today.deloadSuffix":" · 减载", "today.done":"已完成",
     "today.deloadManual":"你开启了减载周", "today.deloadScheduled":"按计划这是减载周",
@@ -1371,7 +1378,7 @@ const I18N = {
     "rt.errNameEmpty":"请输入课表名称",
     "rt.errNoEx":"每个课表至少保留 1 个有效动作",
     "today.switcherLabel":"今天练哪一套？",
-    "today.switcherFlexHint":"弹性排期：按顺序接下一练，也可以一键换练别的模板或点「今天休息」。",
+    "today.switcherFlexHint":"弹性排期：自动优先推荐距上次最久未练的一练，也可以一键换练别的模板或点「今天休息」。",
     "today.nextBadge":"接下一练：{name} ★",
     "today.customPill":"+ 自选空课表",
     "today.restPill":"今天休息",
@@ -1380,12 +1387,40 @@ const I18N = {
     "today.switchConfirmStay":"继续当前训练",
     "today.emptyCustomMsg":"点下方「+ 添加动作」选你今天想练的动作",
     "today.addExBtn":"+ 添加动作",
+    "today.addExManualBtn":"+ 手动添加动作",
     "today.addExTitle":"添加动作到今天",
     "today.addExSubmit":"确认添加",
     "today.addScopeOnce":"只加今天",
     "today.addScopeAlways":"长期加入「{name}」",
-    "today.weekFlexHint":"弹性排期模式不绑定固定周几，到馆按顺序轮换；点击任意日期可提前安排或查看记录。",
+    "today.weekFlexHint":"弹性排期模式不绑定固定周几，自动优先补练间隔最久的一练；点击任意日期可提前安排或查看记录。",
     "today.weekFlexNext":"弹性轮换 · 下一练：{name}",
+    "ex.addSet":"+ 加一组",
+    "ex.removeSet":"− 减一组",
+    "ex.addSetAria":"+ 加一组（{ex}）",
+    "ex.removeSetAria":"− 减一组（{ex}）",
+    "ex.setsAdjustedSr":"{ex} 已调整为 {n} 组",
+    "today.aiTitle":"AI 一句话生成今日训练",
+    "today.aiToggleBtn":"AI 一句话生成 / 补充动作",
+    "today.aiHideBtn":"收起",
+    "today.aiLabel":"想练什么？（说几个动作或部位关键词）",
+    "today.aiPh":"说几个动作或部位关键词，例如：今天做侧平举、卧推、绳索下压 / 练背和二头 4个动作",
+    "today.aiChipsLbl":"快捷关键词",
+    "today.aiChip1":"卧推 + 侧平举 + 三头",
+    "today.aiChip2":"下拉 + 划船 + 二头",
+    "today.aiChip3":"深蹲 + 臀腿",
+    "today.aiChip4":"肩部 + 侧平举专项",
+    "today.aiChip5":"30分钟全身快练",
+    "today.aiGenBtn":"AI 生成今日动作",
+    "today.aiBusy":"AI 正在生成今日动作…",
+    "today.aiAppendBtn":"追加动作",
+    "today.aiReplaceBtn":"替换今日课表",
+    "today.aiReplaceConfirmMsg":"当前自选课表已填写未保存的数据，确认用 AI 新生成的动作替换今天全部动作吗？（已填重量和次数会被清空）",
+    "today.aiReplaceConfirmOk":"确认替换",
+    "today.aiErrEmpty":"请先输入一句话或几个动作/部位关键词",
+    "today.aiErrTooLong":"描述最多 600 字，请精简后再试",
+    "today.aiErrMaxEx":"今日自选课表最多包含 {max} 个动作",
+    "today.aiToastGenerated":"已生成今日 {n} 个动作，可直接调组数、填重量",
+    "today.aiToastAppended":"已追加 {n} 个动作到今日课表",
     "ed.removeBtn":"移除这个动作",
     "ed.removeScopeOnce":"只今天不练",
     "ed.removeScopeAlways":"长期从「{name}」移除",
@@ -1412,12 +1447,12 @@ const I18N = {
     "toast.exRemovedAlways":"已从「{name}」长期移除",
     "toast.exAddedAlways":"已加入「{name}」：{ex}",
     "qs.customLink":"已有常练习惯或去馆时间不固定？点此导入常练计划 / 开启弹性排期 →",
-    "qs.step4ProgramSub":"可随时在顶部一键切换今日课表或点「今天休息」；每个动作都能点「换动作 / 调整」或「移除」，底部还能点「+ 添加动作」，练完可一键存为常练模板。",
+    "qs.step4ProgramSub":"可随时在顶部一键切换今日课表或点「今天休息」（临时调换后会自动补练最久未练的一练）；每个动作下方都能一键 + 加一组 / − 减一组，或点「换动作 / 调整」「+ 添加动作」，练完可一键存为常练模板。",
     "qs.step4CustomReadyTitle":"第 4 步：开练你的常练模板「{name}」",
     "qs.step4CustomReadySub":"你的常练模板已就绪！顶部一键选今天要练的模板，记下重量和次数，下次开练会自动记住上次数据。",
     "qs.step4CustomEmptyTitle":"第 4 步：添加今天想练的动作",
-    "qs.step4CustomEmptySub":"点训练卡里的「+ 添加动作」挑今天练的动作，练完保存即可一键「存为常练模板」，以后到馆一键调出！",
-    "qs.tipCustom":"自由排课：支持时间不固定弹性轮换、训练中自由增删动作并一键存为常练模板，以及在「我的」里用 AI 一句话导入你现有的常练计划。"
+    "qs.step4CustomEmptySub":"可直接用 AI 一句话生成今日动作，或点训练卡里的「+ 添加动作」挑今天练的动作，练完保存即可一键「存为常练模板」，以后到馆一键调出！",
+    "qs.tipCustom":"自由排课：支持弹性轮换与智能补课、动作卡一键加减组数、自选空课表 AI 一句话生成今日动作并一键存为常练模板，以及在「我的」里用 AI 导入常练计划。"
   },
   en: {
     "app.title":"Lean Ritual",
@@ -1494,7 +1529,7 @@ const I18N = {
     "today.sets":"Sets", "today.minReps":"Min reps", "today.maxReps":"Max reps",
     "today.coreQuick":"Quick-add core (spine-friendly)", "today.addBlank":"+ Add blank exercise",
     "today.next7":"Next 7 Days", "today.todayPrefix":"Today · ",
-    "today.next7Hint":"Tap any day to preview exercises or switch to a custom session or rest day.",
+    "today.next7Hint":"Swap any session and upcoming training days automatically make up your least-recently-trained split. Tap any day to preview or adjust.",
     "today.eyebrow":"Week {wk} · {slot} workout{preview}", "today.previewSuffix":" · Preview",
     "today.deloadSuffix":" · Deload", "today.done":"Completed",
     "today.deloadManual":"You started a deload week", "today.deloadScheduled":"Scheduled deload week",
@@ -1996,7 +2031,7 @@ const I18N = {
     "rt.errNameEmpty":"Please enter a routine name.",
     "rt.errNoEx":"Keep at least 1 exercise in each routine.",
     "today.switcherLabel":"Pick today's session",
-    "today.switcherFlexHint":"Flexible rotation: your next session is highlighted, or tap any routine or Rest today.",
+    "today.switcherFlexHint":"Flexible rotation: highlights your least-recently-trained session, or tap any routine or Rest today.",
     "today.nextBadge":"Next: {name} ★",
     "today.customPill":"+ Custom workout",
     "today.restPill":"Rest today",
@@ -2005,12 +2040,40 @@ const I18N = {
     "today.switchConfirmStay":"Stay here",
     "today.emptyCustomMsg":"Tap \"+ Add exercise\" below to build today's workout",
     "today.addExBtn":"+ Add exercise",
+    "today.addExManualBtn":"+ Add exercise manually",
     "today.addExTitle":"Add exercise",
     "today.addExSubmit":"Add exercise",
     "today.addScopeOnce":"Today only",
     "today.addScopeAlways":"Add to \"{name}\" every time",
-    "today.weekFlexHint":"Flexible schedule rotates in order whenever you train; tap any day to preview or adjust.",
+    "today.weekFlexHint":"Flexible schedule automatically prioritizes your least-recently-trained session; tap any day to preview or adjust.",
     "today.weekFlexNext":"Flexible rotation · Next: {name}",
+    "ex.addSet":"+ Add set",
+    "ex.removeSet":"− Remove set",
+    "ex.addSetAria":"+ Add set ({ex})",
+    "ex.removeSetAria":"− Remove set ({ex})",
+    "ex.setsAdjustedSr":"{ex}: {n} sets",
+    "today.aiTitle":"Generate today's workout with AI",
+    "today.aiToggleBtn":"Generate / add with AI",
+    "today.aiHideBtn":"Hide",
+    "today.aiLabel":"What do you want to train today?",
+    "today.aiPh":"Type exercise or muscle keywords, e.g. lateral raises, bench press, pushdowns / back & biceps 4 exercises",
+    "today.aiChipsLbl":"Quick keywords",
+    "today.aiChip1":"Bench + Lateral raise + Triceps",
+    "today.aiChip2":"Pulldown + Row + Biceps",
+    "today.aiChip3":"Squat + Glutes & Legs",
+    "today.aiChip4":"Shoulders & Lateral raises",
+    "today.aiChip5":"30-min Full Body",
+    "today.aiGenBtn":"Generate today's workout",
+    "today.aiBusy":"Generating today's workout…",
+    "today.aiAppendBtn":"Add to today",
+    "today.aiReplaceBtn":"Replace today's workout",
+    "today.aiReplaceConfirmMsg":"You have unsaved entries in today's custom workout. Replace all current exercises with AI-generated ones? (Your typed weights and reps will be cleared.)",
+    "today.aiReplaceConfirmOk":"Confirm replace",
+    "today.aiErrEmpty":"Please enter a short sentence or a few exercise keywords first.",
+    "today.aiErrTooLong":"Description can be at most 600 characters.",
+    "today.aiErrMaxEx":"Today's custom workout can have at most {max} exercises.",
+    "today.aiToastGenerated":"Generated {n} exercises for today — adjust sets or log weights below.",
+    "today.aiToastAppended":"Added {n} exercises to today's workout.",
     "ed.removeBtn":"Remove exercise",
     "ed.removeScopeOnce":"Skip today",
     "ed.removeScopeAlways":"Remove from \"{name}\"",
@@ -2037,12 +2100,12 @@ const I18N = {
     "toast.exRemovedAlways":"Removed from \"{name}\"",
     "toast.exAddedAlways":"Added {ex} to \"{name}\"",
     "qs.customLink":"Already have a routine or flexible gym days? Import routine / enable flexible schedule →",
-    "qs.step4ProgramSub":"Switch sessions or tap Rest today anytime at the top. Use Swap / Edit, Remove, or \"+ Add exercise\" on the card, and save any customized workout as a reusable routine.",
+    "qs.step4ProgramSub":"Switch sessions or tap Rest today anytime (swaps auto-make up the least-recently-trained split). Adjust sets inline with + Add set / − Remove set, use Swap / Edit or \"+ Add exercise\", and save any customized workout as a reusable routine.",
     "qs.step4CustomReadyTitle":"Step 4: Start your \"{name}\" routine",
     "qs.step4CustomReadySub":"Your custom routines are ready! Pick whichever session you're training today, log weights and reps, and we'll remember your numbers next time.",
     "qs.step4CustomEmptyTitle":"Step 4: Add today's exercises",
-    "qs.step4CustomEmptySub":"Tap \"+ Add exercise\" on your workout card to pick today's lifts — after saving, tap \"Save routine\" once for 1-tap access next time!",
-    "qs.tipCustom":"Flexible routines: switch to flexible non-weekday rotation, add/remove exercises freely and save reusable routines, or import your own split with AI in Me."
+    "qs.step4CustomEmptySub":"Generate today's lifts in one sentence with AI inside \"+ Custom workout\" or tap \"+ Add exercise\" on your workout card — after saving, tap \"Save routine\" once for 1-tap access next time!",
+    "qs.tipCustom":"Flexible routines: smart make-up rotation, 1-tap inline set +/-, 1-sentence AI workout builder inside \"+ Custom workout\", and full routine import in Me."
   }
 };
 
@@ -2079,6 +2142,7 @@ const API_ERR_EN = {
   ai_failed:"AI is temporarily unavailable. Try again later or enter manually.",
   truncated:"AI response was cut off. Try again or shorten your note.",
   invalid_json:"Invalid AI response format. Please try again.",
+  invalid_mode:"Invalid import mode.",
   routine_text_empty:"Please paste or describe your workout routine first.",
   routine_text_too_long:"Routine description can be at most 2,000 characters.",
   routine_not_recognized:"Could not recognize a workout routine from that text. Try listing your days and exercises.",
@@ -2146,6 +2210,7 @@ const API_ERR_ZH = {
   ai_failed:"AI 服务暂时不可用，请稍后再试或手动填写",
   truncated:"AI 的回答太长被截断了",
   invalid_json:"AI 回答格式无效",
+  invalid_mode:"导入模式无效",
   routine_text_empty:"请先输入或粘贴你的常练训练计划。",
   routine_text_too_long:"训练计划描述最多 2000 字，请精简后再试。",
   routine_not_recognized:"没有识别出有效的训练动作，请写明分化与动作名称。",
@@ -2271,7 +2336,14 @@ const injLabel = k => hasOwn(INJ, k) ? t(`inj.${k}`) : k;
 const mobilityText = k => hasOwn(MOBILITY, k) ? t(`mobility.${k}`) : "";
 const weekdayChip = d => getLang() === "en" ? EN_WEEKDAYS[d] : "周" + WEEKDAYS[d];
 const joinList = arr => arr.join(getLang() === "en" ? ", " : "、");
-const fmtRest = r => getLang() === "en" ? String(r ?? "").replace(/\s*分钟/g, " min") : String(r ?? "");
+const fmtRest = r => {
+  const s = String(r ?? "");
+  if (getLang() !== "en") return s;
+  return s
+    .replace(/(\d+)\s*分\s*(\d+)\s*秒/g, "$1m $2s")
+    .replace(/\s*分钟/g, " min")
+    .replace(/(\d+)\s*秒/g, "$1s");
+};
 const fmtPlural = (n, one, many = one + "s") => Number(n) === 1 ? one : many;
 function fmtRestDuration(sec, lang = getLang()){
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -2321,6 +2393,7 @@ function fmtWhy(w){
     "你设定的长期调整":"Your long-term change",
     "加练":"Extra work",
     "只今天替换":"Swapped for today only",
+    "只今天调整":"Adjusted for today only",
     "记录后手动改过":"Edited after saving"
   };
   if (hasOwn(map, s)) return map[s];
@@ -2609,7 +2682,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAi:null, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -3479,29 +3552,63 @@ function activeDraftKeyForDate(date, p = S.profile){
   return null;
 }
 function nextKey(date, p = S.profile){
-  // 按当前启用的轮换列表（薄肌纲领推/拉/腿 或 用户常练模板）顺序轮换；自选空课表不占轮换
+  // 按当前启用的轮换列表（薄肌纲领推/拉/腿 或 用户常练模板）智能补课轮换：
+  // 优先排距离上次练过间隔最久（或尚未练过）的那一练；同为未练过时按原顺序；自选空课表不占轮换
   const rot = activeRotation(p);
   if (!rot.length) return "custom";
   const rotSet = new Set(rot);
   const t = todayStr();
-  const done = Object.values(S.days).filter(d => d.workout?.done && rotSet.has(d.workout.key));
-  const before = dt => done.filter(d => d.date < dt).sort((a,b)=>b.date.localeCompare(a.date))[0]?.workout.key;
+  const pickLeastRecent = lastDateByKey => {
+    let best = rot[0];
+    let bestDt = lastDateByKey[best] || "";
+    for (let i = 1; i < rot.length; i++) {
+      const k = rot[i];
+      const dt = lastDateByKey[k] || "";
+      if (dt.localeCompare(bestDt) < 0) {
+        best = k;
+        bestDt = dt;
+      }
+    }
+    return best;
+  };
+  const recordDoneBefore = limitDate => {
+    const lastDateByKey = {};
+    for (const [dk, d] of Object.entries(S.days || {})) {
+      const dt = (typeof d?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : dk;
+      if (!dt || dt >= limitDate || !d?.workout?.done) continue;
+      const k = normOverrideKey(d.workout.key);
+      if (!k || !rotSet.has(k)) continue;
+      if (!lastDateByKey[k] || dt > lastDateByKey[k]) lastDateByKey[k] = dt;
+    }
+    return lastDateByKey;
+  };
+  if (date <= t) return pickLeastRecent(recordDoneBefore(date));
+  const lastDateByKey = recordDoneBefore(t);
   if (getScheduleMode(p) === "flexible") {
-    const lastFlex = before(date);
-    return lastFlex && rotSet.has(lastFlex) ? rot[(rot.indexOf(lastFlex)+1) % rot.length] : rot[0];
+    const futureDays = Object.entries(S.days || {})
+      .map(([dk, d]) => ({ dt: (typeof d?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date)) ? d.date : dk, day: d }))
+      .filter(x => x.dt && x.dt >= t && x.dt < date)
+      .sort((a, b) => a.dt.localeCompare(b.dt));
+    for (const { dt, day } of futureDays) {
+      let k = null;
+      if (day?.workout?.done) k = normOverrideKey(day.workout.key);
+      else if (day?.override && day.override !== "rest") k = normOverrideKey(day.override);
+      if (k && rotSet.has(k) && (!lastDateByKey[k] || dt > lastDateByKey[k])) {
+        lastDateByKey[k] = dt;
+      }
+    }
+    return pickLeastRecent(lastDateByKey);
   }
-  let last = before(date > t ? t : date);
-  const nx = () => last && rotSet.has(last) ? rot[(rot.indexOf(last)+1) % rot.length] : rot[0];
-  if (date <= t) return nx();
   for (let d = t; d < date; d = addDays(d, 1)) {
     const day = S.days[d] || {};
     let k = null;
-    if (day.workout?.done) k = day.workout.key;
-    else if (day.override && day.override !== "rest") k = normOverrideKey(day.override);
-    else if (day.override !== "rest" && (p?.trainDays || []).includes(parseD(d).getDay())) k = nx();
-    if (rotSet.has(k)) last = k;
+    if (day.workout?.done) k = normOverrideKey(day.workout.key);
+    else if (day.override === "rest") k = null;
+    else if (day.override) k = normOverrideKey(day.override);
+    else if ((p?.trainDays || []).includes(parseD(d).getDay())) k = pickLeastRecent(lastDateByKey);
+    if (k && rotSet.has(k)) lastDateByKey[k] = d;
   }
-  return nx();
+  return pickLeastRecent(lastDateByKey);
 }
 function resolveEx(ex){ return resolveExForProfile(ex, S.profile); }
 function resolveExForProfile(ex, p){
@@ -4267,10 +4374,53 @@ function overrideRow(plan, day){
   </div>`;
 }
 const CORE = [["平板支撑（秒）",3,30,60],["死虫",3,8,12],["鸟狗式",3,8,12],["侧桥（秒）",3,20,40],["反向卷腹",3,10,15],["臀桥",3,10,15]];
+const TODAY_AI_MAX_TEXT = 600;
+const TODAY_AI_CHIP_KEYS = ["today.aiChip1", "today.aiChip2", "today.aiChip3", "today.aiChip4", "today.aiChip5"];
+function ensureTodayAiState(date){
+  if (!S.todayAi || S.todayAi.date !== date) {
+    S.todayAi = { date, open: false, text: "", busy: false, err: null, confirmReplace: false };
+  }
+  return S.todayAi;
+}
+function todayAiComposer(plan, date, forceOpen){
+  const canAi = !!(window.ritual?.importRoutine && S.sample);
+  if (!plan?.custom || !canAi) return "";
+  const st = ensureTodayAiState(date);
+  const hasEx = (plan.ex || []).length > 0;
+  const open = forceOpen || !!st.open;
+  if (!open) {
+    return `<div class="today-ai-toggle-bar"><button type="button" class="btn block" id="today-ai-toggle-btn" data-act="today-ai-toggle" aria-expanded="false" aria-controls="today-ai-panel">${esc(t("today.aiToggleBtn"))}</button></div>`;
+  }
+  return `<div class="today-ai-box" id="today-ai-panel" role="group" aria-labelledby="today-ai-heading">
+    <div class="row between"><b id="today-ai-heading">${esc(t("today.aiTitle"))}</b>${hasEx ? `<button type="button" class="link" data-act="today-ai-toggle">${esc(t("today.aiHideBtn"))}</button>` : ""}</div>
+    <label for="today-ai-text">${esc(t("today.aiLabel"))}<textarea id="today-ai-text" rows="2" maxlength="${TODAY_AI_MAX_TEXT}" data-today-ai="text" placeholder="${esc(t("today.aiPh"))}" ${st.busy ? "disabled" : ""}>${esc(st.text || "")}</textarea></label>
+    <div class="today-ai-chips" role="group" aria-label="${esc(t("today.aiChipsLbl"))}">
+      ${TODAY_AI_CHIP_KEYS.map((ck, idx) => `<button type="button" class="chip" data-act="today-ai-chip" data-v="${idx}" ${st.busy ? "disabled" : ""}>${esc(t(ck))}</button>`).join("")}
+    </div>
+    ${hasEx ? `<div class="row">
+      <button type="button" class="btn primary" id="today-ai-append-btn" data-act="today-ai-gen" data-v="append" ${st.busy ? "disabled" : ""}>${esc(st.busy ? t("today.aiBusy") : t("today.aiAppendBtn"))}</button>
+      <button type="button" class="btn" id="today-ai-replace-btn" data-act="today-ai-gen" data-v="replace" ${st.busy ? "disabled" : ""}>${esc(t("today.aiReplaceBtn"))}</button>
+    </div>` : `<div class="row">
+      <button type="button" class="btn primary block" id="today-ai-gen-btn" data-act="today-ai-gen" data-v="replace" ${st.busy ? "disabled" : ""}>${esc(st.busy ? t("today.aiBusy") : t("today.aiGenBtn"))}</button>
+    </div>`}
+    ${st.confirmReplace && hasEx ? `<div class="sess-confirm" id="today-ai-replace-confirm" role="alertdialog" aria-label="${esc(t("today.aiReplaceBtn"))}">
+      <p class="small">${esc(t("today.aiReplaceConfirmMsg"))}</p>
+      <div class="row">
+        <button type="button" class="btn primary small" id="today-ai-replace-confirm-ok" data-act="today-ai-replace-ok" ${st.busy ? "disabled" : ""}>${esc(t("today.aiReplaceConfirmOk"))}</button>
+        <button type="button" class="btn small" data-act="today-ai-replace-cancel" ${st.busy ? "disabled" : ""}>${esc(t("common.cancel"))}</button>
+      </div>
+    </div>` : ""}
+    ${st.err ? `<p class="small" role="alert" style="color:var(--bad)">${esc(st.err)}</p>` : ""}
+    ${aiBudgetNotice()}
+    <p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>
+  </div>`;
+}
 function addExercisePanel(plan, date){
   const open = S.addEx && S.addEx.date === date;
+  const canAi = !!(window.ritual?.importRoutine && S.sample);
   if (!open) {
-    return `<div class="addex-bar"><button type="button" class="btn block" id="today-add-ex-btn" data-act="addex-open">${esc(t("today.addExBtn"))}</button></div>`;
+    const btnLbl = plan?.custom && !(plan.ex || []).length && canAi ? t("today.addExManualBtn") : t("today.addExBtn");
+    return `<div class="addex-bar"><button type="button" class="btn block" id="today-add-ex-btn" data-act="addex-open">${esc(btnLbl)}</button></div>`;
   }
   const ax = S.addEx;
   const ddOpen = !!ax.ddOpen;
@@ -4323,7 +4473,11 @@ function routineMatchesExisting(exercises, p = S.profile){
 function weekStrip(){
   const td = todayStr(), flex = getScheduleMode(S.profile) === "flexible";
   if (flex) {
-    const nextK = nextKey(td, S.profile);
+    const tdDay = S.days[td] || {};
+    const rot = activeRotation(S.profile);
+    const tdOv = normOverrideKey(tdDay.override);
+    const tdCommitted = !!(tdDay.workout?.done || (tdOv && tdOv !== "rest" && rot.includes(tdOv)));
+    const nextK = nextKey(tdCommitted ? addDays(td, 1) : td, S.profile);
     return `<section class="card"><h3>${esc(t("today.next7"))}</h3>
       <p class="small">${esc(t("today.weekFlexNext", { name: progTitle(nextK) }))}</p>
       <div>${Array.from({length:8}, (_,i) => addDays(td, i)).map(d => {
@@ -5081,7 +5235,8 @@ function viewToday(){
       ${plan.deload ? `<p class="tip warn">${esc(t("today.deloadTip", {who:plan.deload==="manual"?t("today.deloadManual"):t("today.deloadScheduled")}))}</p>` : ""}
       ${(p.injuries||[]).length ? `<p class="tip bad">${esc(t("today.injTip", {list:joinList(p.injuries.map(injLabel))}))}</p>` : ""}
       <div id="rest-timer-slot" class="rest-slot">${restTimerBarHtml()}</div>
-      ${noEx ? `<div class="ex-empty" id="today-empty-ex"><p class="small muted">${esc(t("today.emptyCustomMsg"))}</p></div>` : plan.ex.map((e,i) => exCard(e, i, d, date, plan)).join("")}
+      ${!done && plan.custom && !noEx ? todayAiComposer(plan, date, false) : ""}
+      ${noEx ? (plan.custom && !done && window.ritual?.importRoutine && S.sample ? `<div class="ex-empty today-ai-empty" id="today-empty-ex">${todayAiComposer(plan, date, true)}</div>` : `<div class="ex-empty" id="today-empty-ex"><p class="small muted">${esc(t("today.emptyCustomMsg"))}</p></div>`) : plan.ex.map((e,i) => exCard(e, i, d, date, plan)).join("")}
       ${addExercisePanel(plan, date)}
       <div class="ex"><b>${esc(t("today.feel"))}</b>
         <div class="row">${[1,2,3,4,5].map(n => `<button type="button" class="chip ${+d.feel===n?"on":""}" aria-pressed="${+d.feel===n}" data-act="feel" data-v="${n}">${esc(feelLabel(n))}</button>`).join("")}</div>
@@ -5160,7 +5315,12 @@ function exCard(e, i, d, date, plan){
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}">
       <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}">`).join("")}
-    </div></div>`;
+    </div>
+    ${!plan.saved && !S.days[date]?.workout?.done ? `<div class="ex-set-bar" role="group" aria-label="${esc(exLabel)}">
+      <button type="button" class="btn small" id="ex-set-add-${i}" data-act="ex-set-add" data-v="${i}" aria-label="${esc(t("ex.addSetAria", {ex:exLabel}))}"${de.sets.length >= 10 ? " disabled" : ""}>${esc(t("ex.addSet"))}</button>
+      <button type="button" class="btn small" id="ex-set-del-${i}" data-act="ex-set-del" data-v="${i}" aria-label="${esc(t("ex.removeSetAria", {ex:exLabel}))}"${de.sets.length <= 1 ? " disabled" : ""}>${esc(t("ex.removeSet"))}</button>
+    </div>` : ""}
+    </div>`;
 }
 /* ---- 动作编辑 ---- */
 function altsFor(orig){
@@ -5721,6 +5881,234 @@ async function saveEdit(reset){
     if (reset && allowLong && hadLong) await updateProfile(p => { p.exEdits = {...(p.exEdits || {})}; delete p.exEdits[ed.orig]; (p.adjustLog = p.adjustLog || []).push({date:today, text:`「${ed.orig}」恢复默认`}); });
     toast(reset ? t("toast.resetDefault") : scope === "always" ? t("toast.longTermSaved") : t("toast.todaySwapSaved"));
   } catch {}
+}
+async function adjustExerciseSets(i, delta){
+  if (S.busy.setAdj) return;
+  const date = S.date;
+  const plan = planFor(date);
+  if (!plan || !plan.key || plan.saved || S.days[date]?.workout?.done) return;
+  const e = plan.ex?.[i];
+  if (!e) return;
+  const sessionKey = plan.key;
+  const dk = draftKey(date, sessionKey);
+  const dr = getDraft(date, plan);
+  const drEx = Array.isArray(dr.exercises) ? dr.exercises[i] : null;
+  const curSets = Math.max(1, Array.isArray(drEx?.sets) ? drEx.sets.length : (+e.sets || 3));
+  const nextSets = Math.max(1, Math.min(10, curSets + delta));
+  if (nextSets === curSets) return;
+  const isCustomWorkout = sessionKey === "custom" && e.customIdx != null;
+  const isExtraSlot = !!e.extra && e.extraIdx != null;
+  const meta = exMeta(e.name);
+  S.busy.setAdj = true;
+  try {
+    await updateDay(date, day => {
+      if (isCustomWorkout) {
+        if (day.custom?.ex?.[e.customIdx]) {
+          day.custom.ex = day.custom.ex.map((item, idx) => idx === e.customIdx ? { ...item, sets: nextSets } : item);
+        }
+        return;
+      }
+      if (isExtraSlot) {
+        const b = ensureSessionBucket(day, sessionKey);
+        if (!e.extraLegacy && Array.isArray(b.extra?.ex) && b.extra.ex[e.extraIdx]) {
+          b.extra.ex = b.extra.ex.map((item, idx) => idx === e.extraIdx ? { ...item, sets: nextSets } : item);
+        } else if (Array.isArray(day.extra?.ex) && day.extra.ex[e.extraIdx]) {
+          b.extra = { ex: day.extra.ex.map((item, idx) => idx === e.extraIdx ? { ...item, sets: nextSets } : clone(item)) };
+          delete day.extra;
+        }
+        if (getScheduleMode() === "flexible" && !day.override && sessionKey) day.lockedKey = sessionKey;
+        return;
+      }
+      const prevDe = resolveDayExEdit(day, e.orig, S.profile, sessionKey);
+      const baseEdit = prevDe ? clone(prevDe) : {
+        name: e.name,
+        lo: e.lo,
+        hi: e.hi,
+        timed: isTimedEx(e),
+        inc: e.inc != null ? e.inc : (meta?.inc ?? (e.hi <= 8 ? 2.5 : 1)),
+        rest: e.rest || meta?.rest || (e.hi <= 8 ? "2–3 分钟" : "1–2 分钟"),
+        why: e.why || "只今天调整"
+      };
+      delete baseEdit.fromLong;
+      baseEdit.sets = nextSets;
+      baseEdit.exactSets = true;
+      if (!baseEdit.why) baseEdit.why = e.why || "只今天调整";
+      setSessionExEdit(day, sessionKey, e.orig, baseEdit);
+      if (getScheduleMode() === "flexible" && !day.override && sessionKey) day.lockedKey = sessionKey;
+    }, { quiet: true });
+
+    const liveDr = S.drafts[dk];
+    if (liveDr && Array.isArray(liveDr.exercises)) {
+      let slot = null;
+      if (e.exId) slot = liveDr.exercises.find(x => x?.exId === e.exId);
+      if (!slot && liveDr.exercises[i] && (liveDr.exercises[i].orig === e.orig || liveDr.exercises[i].name === e.name)) {
+        slot = liveDr.exercises[i];
+      }
+      if (!slot && e.orig) slot = liveDr.exercises.find(x => x?.orig === e.orig);
+      if (!slot) slot = liveDr.exercises.find(x => x?.name === e.name);
+      if (slot) {
+        const curArr = Array.isArray(slot.sets) ? slot.sets.map(s => ({ w: String(s?.w ?? ""), r: String(s?.r ?? "") })) : [];
+        if (delta > 0) {
+          while (curArr.length < nextSets) curArr.push({ w: "", r: "" });
+          slot.sets = curArr;
+        } else {
+          slot.sets = curArr.slice(0, nextSets);
+        }
+      }
+    }
+    const nextPlan = planFor(date);
+    if (nextPlan.key === sessionKey) getDraft(date, nextPlan);
+    persistDrafts();
+    if (hasPendingDraftChange(dk)) syncDraft(date, sessionKey);
+    if (S.ed && S.ed.date === date && S.ed.i === i) {
+      S.ed.sets = nextSets;
+      S.ed.setsTouched = true;
+    }
+    render();
+    announce(t("ex.setsAdjustedSr", { ex: exName(e.name), n: nextSets }));
+    if (delta > 0 && nextSets >= 10) focusEl($(`#ex-set-del-${i}`));
+    else if (delta < 0 && nextSets <= 1) focusEl($(`#ex-set-add-${i}`));
+  } catch {}
+  finally { S.busy.setAdj = false; }
+}
+async function runTodayAiGenerate(mode = "replace", { confirmed = false } = {}){
+  const date = S.date;
+  const plan = planFor(date);
+  if (!plan?.custom || S.days[date]?.workout?.done) return;
+  const st = ensureTodayAiState(date);
+  if (st.busy) return;
+  const txtEl = $("#today-ai-text");
+  if (txtEl && txtEl.value !== undefined) st.text = txtEl.value;
+  const trimmed = String(st.text || "").trim();
+  if (!trimmed) {
+    st.err = t("today.aiErrEmpty");
+    st.confirmReplace = false;
+    render();
+    focusEl($("#today-ai-text"));
+    return;
+  }
+  if (Array.from(trimmed).length > TODAY_AI_MAX_TEXT) {
+    st.err = t("today.aiErrTooLong");
+    st.confirmReplace = false;
+    render();
+    focusEl($("#today-ai-text"));
+    return;
+  }
+  const hasEx = (plan.ex || []).length > 0;
+  const actionMode = !hasEx ? "replace" : (mode === "append" ? "append" : "replace");
+  const dk = draftKey(date, "custom");
+  const curDraft = S.drafts[dk] || getSessionDraft(S.days[date], "custom", date, S.profile);
+  if (actionMode === "replace" && hasEx && !confirmed && hasDraftData(curDraft)) {
+    st.confirmReplace = true;
+    st.err = null;
+    render();
+    focusEl($("#today-ai-replace-confirm-ok"));
+    return;
+  }
+  if (actionMode === "append" && (plan.ex || []).length >= CUSTOM_ROUTINE_EX_MAX) {
+    st.err = t("today.aiErrMaxEx", { max: CUSTOM_ROUTINE_EX_MAX });
+    st.confirmReplace = false;
+    render();
+    return;
+  }
+  st.busy = true;
+  st.err = null;
+  st.confirmReplace = false;
+  render();
+  try {
+    if (!window.ritual?.importRoutine) throw { code: "sampling_disabled" };
+    const res = await window.ritual.importRoutine({ text: trimmed, lang: getLang(), mode: "today" });
+    const rawList = Array.isArray(res?.exercises)
+      ? res.exercises
+      : (Array.isArray(res?.routines?.[0]?.exercises) ? res.routines[0].exercises : []);
+    const rawTitle = typeof res?.title === "string" ? res.title
+      : (typeof res?.routines?.[0]?.name === "string" ? res.routines[0].name : "");
+    const existingEx = actionMode === "append" && Array.isArray(S.days[date]?.custom?.ex) ? S.days[date].custom.ex : [];
+    const seenExIds = new Set(existingEx.map(x => x?.exId).filter(Boolean));
+    const parsedEx = rawList
+      .map(x => sanitizeCustomExercise({ ...x, name: canonExName(x?.name) }, { generateId: true, seenExIds }))
+      .filter(Boolean);
+    if (!parsedEx.length) {
+      st.err = apiErrMsg({ code: "routine_not_recognized" }, t("rt.errNoEx"));
+      return;
+    }
+    const maxToAdd = actionMode === "append"
+      ? Math.max(0, CUSTOM_ROUTINE_EX_MAX - existingEx.length)
+      : CUSTOM_ROUTINE_EX_MAX;
+    const toApply = parsedEx.slice(0, maxToAdd);
+    if (!toApply.length) {
+      st.err = t("today.aiErrMaxEx", { max: CUSTOM_ROUTINE_EX_MAX });
+      return;
+    }
+    const cleanTitle = cleanRoutineText(rawTitle, CUSTOM_ROUTINE_NAME_MAX);
+    const baseline = hasOwn(S.lastSyncedDrafts || {}, dk) ? normalizeDraftBaseline(S.lastSyncedDrafts[dk]) : null;
+    const baseSig = baseline ? baselineSigOf(baseline) : "";
+    let clearedServerDraft = false;
+    let divergedServerDraft = null;
+    if (actionMode === "replace") clearSyncDraftTimers(dk);
+    await updateDay(date, d => {
+      d.custom = d.custom || { ex: [] };
+      const curList = Array.isArray(d.custom.ex) ? d.custom.ex : [];
+      if (actionMode === "append") {
+        const curIds = new Set(curList.map(x => x?.exId).filter(Boolean));
+        const safeAdd = toApply.map(ex => {
+          const exId = ex.exId && !curIds.has(ex.exId) ? ex.exId : makeExId(curIds);
+          curIds.add(exId);
+          return { ...ex, exId };
+        });
+        d.custom.ex = [...curList, ...safeAdd].slice(0, CUSTOM_ROUTINE_EX_MAX);
+        if (!d.custom.title && cleanTitle) d.custom.title = cleanTitle;
+      } else {
+        d.custom.ex = toApply;
+        if (cleanTitle) d.custom.title = cleanTitle;
+        else delete d.custom.title;
+        const storedDraft = getSessionDraft(d, "custom", date, S.profile);
+        const storedSig = draftContentSignature(storedDraft);
+        const serverDiverged = hasDraftData(storedDraft) && (!baseline || baseline.unknown || storedSig !== baseSig);
+        if (serverDiverged) {
+          divergedServerDraft = clone(storedDraft);
+        } else {
+          const b = sessionBucket(d, "custom");
+          if (b && b.workoutDraft) {
+            delete b.workoutDraft;
+            pruneSessionBucket(d, "custom");
+          }
+          if (d.workoutDraft && resolveLegacyCloudDraftKey(date, d, S.profile) === "custom") {
+            delete d.workoutDraft;
+          }
+          clearedServerDraft = true;
+        }
+      }
+      if (!d.override) d.override = "custom";
+    }, { quiet: true });
+
+    if (actionMode === "replace") {
+      delete S.drafts[dk];
+      if (clearedServerDraft) {
+        recordSyncedDraft(date, "custom", null);
+      } else if (divergedServerDraft) {
+        recordSyncedDraft(date, "custom", divergedServerDraft);
+      }
+    }
+    const nextPlan = planFor(date);
+    if (nextPlan.key === "custom") getDraft(date, nextPlan);
+    persistDrafts();
+    if (actionMode === "append" && hasPendingDraftChange(dk)) syncDraft(date, "custom");
+    st.open = false;
+    st.text = "";
+    st.err = null;
+    st.confirmReplace = false;
+    S.ed = null;
+    S.addEx = null;
+    toast(actionMode === "append"
+      ? t("today.aiToastAppended", { n: toApply.length })
+      : t("today.aiToastGenerated", { n: toApply.length }));
+  } catch (err) {
+    st.err = apiErrMsg(err, sampleErr(err, "analyze"));
+  } finally {
+    st.busy = false;
+    render();
+  }
 }
 async function saveAddEx(){
   const ax = syncAddExInputsFromDom();
@@ -8151,6 +8539,7 @@ document.addEventListener("keydown", ev => {
   if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
   else if (S.switchConfirm) { S.switchConfirm = null; render(); ev.preventDefault(); }
+  else if (S.todayAi?.confirmReplace && !S.todayAi.busy) { S.todayAi.confirmReplace = false; render(); focusEl($("#today-ai-replace-btn")); ev.preventDefault(); }
   else if (ctx?.state?.ddOpen && isExComboEffectivelyVisible()) {
     ctx.state.ddOpen = false;
     ctx.state.ddActive = -1;
@@ -8162,6 +8551,7 @@ document.addEventListener("keydown", ev => {
   }
   else if (S.ed) { const i = S.ed.i; S.ed = null; S.exComboComposingEl = null; render(); focusEl($(`[data-act="ed-open"][data-v="${i}"]`)); ev.preventDefault(); }
   else if (S.addEx) { S.addEx = null; S.exComboComposingEl = null; render(); focusEl($("#today-add-ex-btn")); ev.preventDefault(); }
+  else if (S.todayAi?.open && !S.todayAi.busy && (planFor(S.date)?.ex?.length || 0) > 0) { S.todayAi.open = false; S.todayAi.confirmReplace = false; render(); focusEl($("#today-ai-toggle-btn")); ev.preventDefault(); }
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
   else if (S.ufb && !S.ufb.busy) { closeTesterFeedback(true); ev.preventDefault(); }
@@ -8214,7 +8604,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -8235,8 +8625,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -8540,14 +8930,14 @@ document.addEventListener("click", async ev => {
         focusEl($("#switch-confirm-box button"));
         break;
       }
-      S.ed = null; S.addEx = null; S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(date, plan.key, nextVal); } catch {}
       break;
     }
     case "override-confirm": {
       const sc = S.switchConfirm;
       if (!sc) break;
-      S.ed = null; S.addEx = null; S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(sc.date, sc.fromKey, sc.toKey || null); } catch { render(); }
       break;
     }
@@ -8576,7 +8966,7 @@ document.addEventListener("click", async ev => {
         || !!(prevDay.exEdits && Object.keys(prevDay.exEdits).length)
         || !!(prevDay.extra?.ex?.length)
         || !!(prevDay.removedEx?.length)
-        || plan.ex.some(e => e.extra || e.why === "只今天替换");
+        || plan.ex.some(e => e.extra || e.why === "只今天替换" || e.why === "只今天调整");
       const routineId = plan.routineId || (isCustomRoutineKey(plan.key) ? plan.key : undefined);
       const routineName = plan.routineName || (routineId ? findCustomRoutine(routineId)?.name : undefined);
       const w = JSON.parse(JSON.stringify({...clone(d), key:plan.key, ...(routineId ? {routineId} : {}), ...(routineName ? {routineName} : {}), slot:plan.slot, deload:!!plan.deload, done:true, savedAt:new Date().toISOString(),
@@ -8600,7 +8990,7 @@ document.addEventListener("click", async ev => {
         delete S.lastSyncedDrafts[draftKey(date, plan.key)];
         persistDrafts();
         persistDraftBaselines();
-        S.ed = null; S.addEx = null; S.switchConfirm = null;
+        S.ed = null; S.addEx = null; S.todayAi = null; S.switchConfirm = null;
         const cleanPlanEx = w.plan.map(x => sanitizeCustomExercise(x, { generateId: true })).filter(Boolean);
         if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
           const defName = (plan.key === "custom" || plan.isSnapshot)
@@ -8914,6 +9304,44 @@ document.addEventListener("click", async ev => {
         calc:`${per} ${L.e}${L.u}${L.u==="kJ"?`（${Math.round(res.kcal100)} kcal）`:""}、蛋白 ${L.p||0}g、脂肪 ${L.f||0}g、碳水 ${L.c||0}g，× ${Math.round(res.k*100)/100}`, at:new Date().toISOString()};
       S.label = null;
       try { await updateDay(S.date, d => { const m = d.meals.find(x => x.id === v); if (m) { m.est = {...(m.est||{}), ...patch}; delete m.est.photoUsed; } }); toast(t("toast.labelUpdated")); } catch {}
+      break;
+    }
+    case "ex-set-add": await adjustExerciseSets(+v, 1); break;
+    case "ex-set-del": await adjustExerciseSets(+v, -1); break;
+    case "today-ai-toggle": {
+      const st = ensureTodayAiState(S.date);
+      if (st.busy) break;
+      st.open = !st.open;
+      st.confirmReplace = false;
+      st.err = null;
+      render();
+      focusEl(st.open ? $("#today-ai-text") : $("#today-ai-toggle-btn"));
+      break;
+    }
+    case "today-ai-chip": {
+      const st = ensureTodayAiState(S.date);
+      if (st.busy) break;
+      const txtEl = $("#today-ai-text");
+      if (txtEl && txtEl.value !== undefined) st.text = txtEl.value;
+      const chipKey = TODAY_AI_CHIP_KEYS[+v];
+      if (!chipKey) break;
+      const chipText = t(chipKey);
+      const cur = String(st.text || "").trim();
+      if (!cur) st.text = chipText;
+      else if (!cur.includes(chipText)) {
+        const sep = getLang() === "en" ? ", " : "、";
+        st.text = clipText(cur + sep + chipText, TODAY_AI_MAX_TEXT);
+      }
+      st.err = null;
+      st.confirmReplace = false;
+      render();
+      focusEl($("#today-ai-text"));
+      break;
+    }
+    case "today-ai-gen": await runTodayAiGenerate(v === "append" ? "append" : "replace"); break;
+    case "today-ai-replace-ok": await runTodayAiGenerate("replace", { confirmed: true }); break;
+    case "today-ai-replace-cancel": {
+      if (S.todayAi) { S.todayAi.confirmReplace = false; render(); focusEl($("#today-ai-replace-btn")); }
       break;
     }
     case "ed-open": openEditor(+v); render(); focusEl($("#ed-heading") || $("#ed-name")); break;
@@ -10482,6 +10910,7 @@ function clearUserLocal(id = S.uid || storageUser){
   if (S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys.clear();
   S.cardioDraft = {};
   S.addEx = null;
+  S.todayAi = null;
   S.switchConfirm = null;
   S.saveRoutinePrompt = null;
   S.setupUi = null;
@@ -11007,6 +11436,13 @@ document.addEventListener("input", ev => {
       S.addEx.ddActive = -1;
       syncEdDropdown({ allowScroll: !wasOpen });
     }
+    return;
+  }
+  if (el.dataset?.todayAi === "text") {
+    const st = ensureTodayAiState(S.date);
+    st.text = el.value;
+    if (st.err) st.err = null;
+    if (st.confirmReplace) st.confirmReplace = false;
     return;
   }
   if (el.dataset?.rtImportText) {
