@@ -707,7 +707,7 @@ test('Feature #2 frontend: Today + 自选空课表 AI composer, keyword chips, A
 
   // Tap quick keyword chip -> fills #today-ai-text
   await app.clickAct('today-ai-chip', '0');
-  assert.equal(vm.runInContext('S.todayAi.text', app.ctx), '卧推 + 侧平举 + 三头');
+  assert.equal(vm.runInContext('S.todayAiByDate[S.date].text', app.ctx), '卧推 + 侧平举 + 三头');
 
   // Replace text with specific user sentence and generate
   const ta = app.setVal('today-ai-text', '今天做侧平举、卧推', { todayAi: 'text' });
@@ -1577,6 +1577,176 @@ test('Codex R2 #3: mixed keyless legacy day.workoutDraft + scoped day.sessions.l
   assert.equal(vm.runInContext('planFor("2026-12-09").key', app.ctx), 'pull');
   // Friday forecast MUST agree that Wednesday is 'pull' and therefore forecast 'legs' (NOT 'pull'!)
   assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'legs');
+});
+
+test('Codex R3 #1: pre-upgrade origin/main profile.exEdits on unique programAdded exercise renders and updates cleanly via Always edit & Reset', async () => {
+  const date = '2026-12-07'; // Mon = push
+  const makeUpgradedApp = () => createFrontendApp({
+    lang: 'en',
+    today: date,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'fixed',
+      trainDays: [1, 3, 5],
+      programAdded: {
+        push: [{ exId: 'ex_cable', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }]
+      },
+      exEdits: {
+        'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' }
+      }
+    },
+    days: { [date]: { date, override: 'push', meals: [] } }
+  });
+
+  // 1a. Boot upgraded profile -> Push displays Bicep Curl at 5 x 6-8; post-upgrade Always edit updates cleanly to 4 x 8-10!
+  {
+    const app = makeUpgradedApp();
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const addedIdx = pl.findIndex(x => x.exId === 'ex_cable');
+    assert.ok(addedIdx >= 0, 'programAdded Cable Curl slot must exist');
+    assert.equal(pl[addedIdx].programAdded, true);
+    assert.equal(pl[addedIdx].name, 'Bicep Curl');
+    assert.equal(pl[addedIdx].sets, 5);
+    assert.equal(pl[addedIdx].lo, 6);
+    assert.equal(pl[addedIdx].hi, 8);
+
+    // Open Swap/Edit on upgraded card (scope defaults to "always") and save 4 x 8-10
+    await app.clickAct('ed-open', String(addedIdx));
+    assert.equal(vm.runInContext('S.ed.scope', app.ctx), 'always');
+    app.setVal('ed-name', 'Bicep Curl');
+    const setsInp = app.setVal('ed-sets', '4', { ed: 'sets' }); app.fireInput(setsInp);
+    const loInp = app.setVal('ed-lo', '8', { ed: 'lo' }); app.fireInput(loInp);
+    const hiInp = app.setVal('ed-hi', '10', { ed: 'hi' }); app.fireInput(hiInp);
+    await app.clickAct('ed-save');
+
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(vm.runInContext(`exName(planFor(${JSON.stringify(date)}).ex[${addedIdx}].name)`, app.ctx), 'Bicep Curl');
+    assert.equal(pl[addedIdx].sets, 4, 'must update to 4 sets without being haunted by stale exEdits["Cable Curl"]');
+    assert.equal(pl[addedIdx].lo, 8);
+    assert.equal(pl[addedIdx].hi, 10);
+    assert.equal(app.docs.get('app/profile').exEdits?.['Cable Curl'], undefined, 'unused legacy exEdits["Cable Curl"] cleaned up');
+  }
+
+  // 1b. Saving Always edit keeping original name "Cable Curl" at 4 x 8-10 must NOT revert to 5 x 6-8!
+  {
+    const app = makeUpgradedApp();
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const addedIdx = pl.findIndex(x => x.exId === 'ex_cable');
+    await app.clickAct('ed-open', String(addedIdx));
+    app.setVal('ed-name', 'Cable Curl');
+    const setsInp = app.setVal('ed-sets', '4', { ed: 'sets' }); app.fireInput(setsInp);
+    const loInp = app.setVal('ed-lo', '8', { ed: 'lo' }); app.fireInput(loInp);
+    const hiInp = app.setVal('ed-hi', '10', { ed: 'hi' }); app.fireInput(hiInp);
+    await app.clickAct('ed-scope', 'always');
+    await app.clickAct('ed-save');
+
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[addedIdx].name, 'Cable Curl');
+    assert.equal(pl[addedIdx].sets, 4);
+    assert.equal(pl[addedIdx].lo, 8);
+    assert.equal(pl[addedIdx].hi, 10);
+  }
+
+  // 1c. Clicking Reset on upgraded card restores original Cable Curl (3 x 10-12)!
+  {
+    const app = makeUpgradedApp();
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const addedIdx = pl.findIndex(x => x.exId === 'ex_cable');
+    await app.clickAct('ed-open', String(addedIdx));
+    await app.clickAct('ed-reset');
+
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[addedIdx].name, 'Cable Curl');
+    assert.equal(pl[addedIdx].sets, 3);
+    assert.equal(pl[addedIdx].lo, 10);
+    assert.equal(pl[addedIdx].hi, 12);
+  }
+});
+
+test('Codex R3 #2: overlapping Today AI requests across Date 1 & Date 2 keep durable per-date pending confirmation banner and apply cleanly with zero extra AI fetch', async () => {
+  const date1 = '2026-12-07';
+  const date2 = '2026-12-08';
+
+  for (const confirmAction of ['today-ai-replace-ok', 'today-ai-pending-append']) {
+    let aiCalls = 0;
+    const resolvers = [];
+    const app = createFrontendApp({
+      lang: 'zh',
+      today: date1,
+      days: {
+        [date1]: { date: date1, override: 'custom', custom: { ex: [] }, meals: [] },
+        [date2]: { date: date2, override: 'custom', custom: { ex: [] }, meals: [] }
+      },
+      importRoutineFn: req => {
+        aiCalls++;
+        return new Promise(resolve => { resolvers.push({ text: req.text, resolve }); });
+      }
+    });
+
+    // 1. Start slow AI generation on Date 1
+    const ta1 = app.setVal('today-ai-text', '练腿 深蹲', { todayAi: 'text' });
+    app.fireInput(ta1);
+    const gen1Promise = app.clickAct('today-ai-gen', 'replace');
+    assert.equal(aiCalls, 1);
+    assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date1)}].busy`, app.ctx), true);
+
+    // 2. Switch to Date 2 (empty custom) and start AI generation on Date 2
+    await app.clickAct('date', '1');
+    assert.equal(vm.runInContext('S.date', app.ctx), date2);
+    const ta2 = app.setVal('today-ai-text', '练背 高位下拉', { todayAi: 'text' });
+    app.fireInput(ta2);
+    const gen2Promise = app.clickAct('today-ai-gen', 'replace');
+    assert.equal(aiCalls, 2);
+    assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date1)}].busy`, app.ctx), true, 'Date 1 stays in flight');
+    assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date2)}].busy`, app.ctx), true, 'Date 2 is in flight');
+
+    // 3. While BOTH Date 1 & Date 2 AI requests are in flight, manually add an exercise on Date 2 and enter 60 x 8!
+    await app.clickAct('addex-open');
+    app.setVal('addex-name', '平板杠铃卧推');
+    app.setVal('addex-sets', '3');
+    app.setVal('addex-lo', '6');
+    app.setVal('addex-hi', '8');
+    await app.clickAct('addex-save');
+    const w0 = app.setVal('w-0-0-w', '60', { set: '0.0.w' }); app.fireInput(w0);
+    const r0 = app.setVal('w-0-0-r', '8', { set: '0.0.r' }); app.fireInput(r0);
+
+    // 4. Resolve Date 2's AI response FIRST while Date 1 is STILL pending!
+    resolvers[1].resolve({
+      title: '背部训练',
+      exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+    });
+    await gen2Promise;
+
+    // Date 2 MUST preserve 60 x 8 AND immediately render the cached Confirm / Add-instead banner!
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex[0].name`, app.ctx), '平板杠铃卧推');
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date2}|custom"].exercises[0].sets[0]`, app.ctx))), { w: '60', r: '8' });
+    assert.match(app.appEl.innerHTML, /id="today-ai-replace-confirm"/);
+    assert.match(app.appEl.innerHTML, /id="today-ai-pending-append-btn"/);
+    assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date1)}].busy`, app.ctx), true, 'Date 1 still pending');
+
+    // 5. Click Confirm Replace or Add-instead on Date 2 -> applies cached exercises with ZERO extra AI fetch!
+    await app.clickAct(confirmAction);
+    assert.equal(aiCalls, 2, 'zero extra AI fetch when applying cached Date 2 exercises');
+    if (confirmAction === 'today-ai-replace-ok') {
+      assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex.length`, app.ctx), 1);
+      assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex[0].name`, app.ctx), '高位下拉');
+    } else {
+      assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex.length`, app.ctx), 2);
+      assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex[0].name`, app.ctx), '平板杠铃卧推');
+      assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex[1].name`, app.ctx), '高位下拉');
+      assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date2}|custom"].exercises[0].sets[0]`, app.ctx))), { w: '60', r: '8' });
+    }
+
+    // 6. Now resolve Date 1's AI response -> applies cleanly to Date 1 without disturbing Date 2!
+    resolvers[0].resolve({
+      title: '腿部训练',
+      exercises: [{ name: '杠铃深蹲', sets: 4, lo: 5, hi: 8, restSec: 180, timed: false, bw: false, inc: 2.5 }]
+    });
+    await gen1Promise;
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date1)}).ex.length`, app.ctx), 1);
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date1)}).ex[0].name`, app.ctx), '杠铃深蹲');
+    assert.equal(vm.runInContext(`planFor(${JSON.stringify(date2)}).ex[0].name`, app.ctx), confirmAction === 'today-ai-replace-ok' ? '高位下拉' : '平板杠铃卧推');
+  }
 });
 
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {

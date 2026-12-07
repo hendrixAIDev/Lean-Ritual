@@ -133,7 +133,7 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
     }
   });
   assert.equal(vm.runInContext('logoutSyncMs', ctx), 5000);
-  vm.runInContext('S.date = "2026-11-16"; viewToday();', ctx);
+  vm.runInContext('S.date = "2026-11-16"; S.todayAiByDate["2026-11-16"] = { date: "2026-11-16", open: true, text: "bench", busy: false, committing: false, err: null, confirmReplace: false, pending: null }; S.todayAiCommitLocks["2026-11-16"] = 1; viewToday();', ctx);
 
   await clickLogout();
 
@@ -144,6 +144,8 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
   assert.equal(localStorage.getItem('bj-user:u1:bj-draft-recovery-sessions'), null);
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.lastSyncedDrafts)', ctx)), {});
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.localRecoverySessions)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiCommitLocks)', ctx)), {});
   assert.equal(localStorage.getItem('bj-user:u1:bj-wbackup'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-mtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-fbtext'), null);
