@@ -1942,6 +1942,134 @@ test('Codex R5 #1: Save as Routine after Reset + inline +1 set preserves exact 4
   assert.equal(oldRtPlan[0].sets, 5, 'existing rt_copy must still display 5 sets');
 });
 
+test('Codex R6 #1: Save as Routine compares effective resolved prescriptions (offers prompt when existing raw template renders differently, suppresses on second log)', async () => {
+  const date1 = '2026-12-07';
+  const date2 = '2026-12-08';
+  const dateCheck = '2026-12-09';
+  const app = createFrontendApp({
+    lang: 'en',
+    today: date1,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        { id: 'rt_old', name: 'Old Arms', exercises: [{ exId: 'ex_old', name: 'Cable Curl', sets: 4, lo: 10, hi: 12 }] }
+      ],
+      exEdits: {
+        'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' }
+      }
+    },
+    days: {
+      [date1]: {
+        date: date1, override: 'custom', meals: [],
+        custom: { title: 'Quick Arms', ex: [{ exId: 'ex_free1', name: 'Cable Curl', sets: 4, lo: 10, hi: 12 }] }
+      },
+      [date2]: {
+        date: date2, override: 'custom', meals: [],
+        custom: { title: 'Quick Arms 2', ex: [{ exId: 'ex_free2', name: 'Cable Curl', sets: 4, lo: 10, hi: 12 }] }
+      }
+    }
+  });
+
+  // Confirm rt_old effectively renders Bicep Curl 5 x 6-8 (NOT Cable Curl 4 x 10-12)
+  vm.runInContext(`S.days[${JSON.stringify(dateCheck)}] = { date: ${JSON.stringify(dateCheck)}, override: "rt_old", meals: [] };`, app.ctx);
+  const oldEff = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateCheck)}).ex`, app.ctx)));
+  assert.equal(oldEff[0].name, 'Bicep Curl');
+  assert.equal(oldEff[0].sets, 5);
+
+  // 1. Log Cable Curl 4 x 10-12 on free custom day1 -> MUST offer Save as Routine!
+  const w1 = app.setVal('w-0-0-w', '25', { set: '0.0.w' }); app.fireInput(w1);
+  const r1 = app.setVal('w-0-0-r', '10', { set: '0.0.r' }); app.fireInput(r1);
+  await app.clickAct('save-workout');
+  assert.ok(vm.runInContext('Boolean(S.saveRoutinePrompt)', app.ctx), 'Save as Routine prompt MUST be offered when rt_old renders Bicep Curl 5x6-8');
+
+  // Save it as a new routine -> renders Cable Curl 4 x 10-12
+  app.setVal('srp-name', 'True Cable Curl');
+  await app.clickAct('srp-save');
+  const savedNew = app.docs.get('app/profile').customRoutines.find(r => r.name === 'True Cable Curl');
+  assert.ok(savedNew, 'True Cable Curl routine must be saved');
+  vm.runInContext(`S.days[${JSON.stringify(dateCheck)}] = { date: ${JSON.stringify(dateCheck)}, override: ${JSON.stringify(savedNew.id)}, meals: [] };`, app.ctx);
+  const newEff = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateCheck)}).ex`, app.ctx)));
+  assert.equal(newEff[0].name, 'Cable Curl');
+  assert.equal(newEff[0].sets, 4);
+
+  // 2. Log Cable Curl 4 x 10-12 a SECOND time on date2 -> now matches True Cable Curl effectively and suppresses duplicate prompt!
+  await app.clickAct('date', '1');
+  assert.equal(vm.runInContext('S.date', app.ctx), date2);
+  const w2 = app.setVal('w-0-0-w', '25', { set: '0.0.w' }); app.fireInput(w2);
+  const r2 = app.setVal('w-0-0-r', '10', { set: '0.0.r' }); app.fireInput(r2);
+  await app.clickAct('save-workout');
+  assert.equal(vm.runInContext('Boolean(S.saveRoutinePrompt)', app.ctx), false, 'second identical log must suppress duplicate Save as Routine prompt');
+});
+
+test('Codex R6 #2: newly added exercise with { __reset: true } respects a later permanent Review adjustment and restores cleanly on Undo', async () => {
+  const dateNew = '2026-12-07';
+  const dateOld = '2026-12-08';
+  const app = createFrontendApp({
+    lang: 'en',
+    today: dateNew,
+    profileOverrides: {
+      lang: 'en',
+      scheduleMode: 'flexible',
+      planSource: 'custom',
+      customRoutines: [
+        { id: 'rt_old', name: 'Old Arms', exercises: [{ exId: 'ex_old', name: 'Cable Curl', sets: 3, lo: 10, hi: 12 }] },
+        { id: 'rt_new', name: 'New Upper', exercises: [{ exId: 'ex_bp', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8 }] }
+      ],
+      exEdits: {
+        'Cable Curl': { name: 'Bicep Curl', sets: 5, lo: 6, hi: 8, inc: 2.5, rest: '2–3 分钟' }
+      }
+    },
+    days: {
+      [dateNew]: { date: dateNew, override: 'rt_new', meals: [] },
+      [dateOld]: { date: dateOld, override: 'rt_old', meals: [] }
+    }
+  });
+
+  // 1. Add Cable Curl (4 x 10-12) permanently to rt_new -> pins { __reset: true }, initially keeps Cable Curl 4 x 10-12
+  await app.clickAct('addex-open');
+  app.setVal('addex-name', 'Cable Curl');
+  app.setVal('addex-sets', '4');
+  app.setVal('addex-lo', '10');
+  app.setVal('addex-hi', '12');
+  await app.clickAct('addex-scope', 'always');
+  await app.clickAct('addex-save');
+
+  let newPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateNew)}).ex`, app.ctx)));
+  let oldPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateOld)}).ex`, app.ctx)));
+  assert.equal(newPlan[1].name, 'Cable Curl', 'newly added card keeps Cable Curl initially');
+  assert.equal(newPlan[1].sets, 4, 'newly added card keeps 4 sets initially');
+  assert.equal(oldPlan[0].name, 'Bicep Curl', 'older routine still shows legacy Bicep Curl');
+  assert.equal(oldPlan[0].sets, 5);
+
+  // 2. Explicitly apply a permanent Review adjustment for Cable Curl -> Bicep Curl at 6 sets!
+  await app.clickAct('adopt-confirm', JSON.stringify({
+    a: { kind: 'edit', from: 'Cable Curl', to: 'Bicep Curl', sets: 6, lo: 6, hi: 8 },
+    fid: null, idx: null, key: 'rule:0', scope: 'long'
+  }));
+
+  newPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateNew)}).ex`, app.ctx)));
+  oldPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateOld)}).ex`, app.ctx)));
+  assert.equal(vm.runInContext(`exName(planFor(${JSON.stringify(dateNew)}).ex[1].name)`, app.ctx), 'Bicep Curl', 'added card MUST update to Bicep Curl after permanent Review adjustment');
+  assert.equal(newPlan[1].sets, 6, 'added card MUST update to 6 sets after permanent Review adjustment');
+  assert.equal(oldPlan[0].sets, 6, 'older routine also updates to 6 sets');
+
+  // 3. Undo that permanent Review adjustment -> added card returns to Cable Curl 4 x 10-12 while older routine returns to Bicep Curl 5 x 6-8!
+  const logEntryId = vm.runInContext('(S.profile.adjustLog || []).at(-1)?.id', app.ctx);
+  assert.ok(logEntryId, 'adjustLog entry must exist');
+  await app.clickAct('undo-adjust', logEntryId);
+
+  newPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateNew)}).ex`, app.ctx)));
+  oldPlan = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(dateOld)}).ex`, app.ctx)));
+  assert.equal(newPlan[1].name, 'Cable Curl', 'Undo MUST restore added card back to Cable Curl');
+  assert.equal(newPlan[1].sets, 4, 'Undo MUST restore added card back to 4 sets');
+  assert.equal(newPlan[1].lo, 10);
+  assert.equal(newPlan[1].hi, 12);
+  assert.equal(oldPlan[0].name, 'Bicep Curl', 'Undo MUST restore older routine back to legacy Bicep Curl');
+  assert.equal(oldPlan[0].sets, 5, 'Undo MUST restore older routine back to 5 sets');
+});
+
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
   const pw = resolvePlaywright();
   if (!pw) {

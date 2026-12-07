@@ -3688,6 +3688,43 @@ function isProgramAddedNameUnambiguous(key, exName, p = S.profile){
 function scopedProfileExEditKey(sessionKey, exId){
   return sessionKey && exId ? `id:${sessionKey}:${exId}` : null;
 }
+function clearResetTombstonesForExercise(p, targetName){
+  if (!p?.exEdits || !targetName) return null;
+  const removed = {};
+  const matchNames = new Set([targetName, canonExName(targetName)]);
+  const matchesTarget = ex => !!(ex?.exId && (matchNames.has(ex.name) || matchNames.has(canonExName(ex.name))));
+  const checkItem = (sessionKey, ex) => {
+    if (!matchesTarget(ex)) return;
+    const sk = scopedProfileExEditKey(sessionKey, ex.exId);
+    if (sk && hasOwn(p.exEdits, sk) && p.exEdits[sk]?.__reset === true) {
+      removed[sk] = clone(p.exEdits[sk]);
+    }
+  };
+  for (const r of getCustomRoutines(p)) {
+    for (const ex of r.exercises || []) checkItem(r.id, ex);
+  }
+  for (const pk of ORDER) {
+    const added = Array.isArray(p.programAdded?.[pk]) ? p.programAdded[pk] : [];
+    for (const ex of added) {
+      if (isProgramAddedNameUnambiguous(pk, ex?.name, p)) checkItem(pk, ex);
+    }
+  }
+  const keys = Object.keys(removed);
+  if (!keys.length) return null;
+  p.exEdits = { ...p.exEdits };
+  for (const k of keys) delete p.exEdits[k];
+  return removed;
+}
+function liveResetMarkersForEntry(p, e){
+  const prev = entryPrev(e);
+  const keys = Object.keys(prev?.resetMarkers || {});
+  if (!keys.length) return null;
+  const live = {};
+  for (const k of keys) {
+    if (p?.exEdits && hasOwn(p.exEdits, k)) live[k] = clone(p.exEdits[k]);
+  }
+  return live;
+}
 function pinLegacyExEditTombstonesForExercises(p, sessionKey, exercises){
   if (!p || !sessionKey || !Array.isArray(exercises) || !exercises.length) return;
   for (const ex of exercises) {
@@ -4697,9 +4734,19 @@ function saveRoutinePromptCard(date){
   </section>`;
 }
 function routineMatchesExisting(exercises, p = S.profile){
-  const sig = list => JSON.stringify((list || []).map(e => [canonExName(e.name), +e.sets || 3, +e.lo || 0, +e.hi || 0]));
+  const sig = list => JSON.stringify((list || []).map(e => [
+    canonExName(e.name),
+    +e.sets || 3,
+    +e.lo || 0,
+    +e.hi || 0,
+    !!(e.timed || isTimed(e.name)),
+    !!e.bw
+  ]));
   const target = sig(exercises);
-  return getCustomRoutines(p).some(r => sig(r.exercises) === target);
+  return getCustomRoutines(p).some(r => {
+    const resolved = (r.exercises || []).map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id }));
+    return sig(resolved) === target;
+  });
 }
 function weekStrip(){
   const td = todayStr(), flex = getScheduleMode(S.profile) === "flexible";
@@ -8392,15 +8439,17 @@ async function applyAction(payload){
         const toCanon = canonExName(a.to);
         const prevSwap = Object.prototype.hasOwnProperty.call(p.swaps || {}, a.from) ? p.swaps[a.from] : null;
         const prevExEdit = (p.exEdits || {})[a.from] ? clone(p.exEdits[a.from]) : null;
+        const prevResetMarkers = clearResetTombstonesForExercise(p, a.from);
         p.swaps = {...(p.swaps || {}), [a.from]: toCanon};
         let afterExEdit = null;
         if (prevExEdit) {
           afterExEdit = {...prevExEdit, name: toCanon};
-          p.exEdits = {...p.exEdits, [a.from]: clone(afterExEdit)};
+          p.exEdits = {...(p.exEdits || {}), [a.from]: clone(afterExEdit)};
         }
         p.adjustLog.push({
           id: uid(), date: today, scope: "long", kind: "swap", from: a.from, to: toCanon,
-          prev: {swap: prevSwap, exEdit: prevExEdit}, after: {swap: toCanon, exEdit: afterExEdit},
+          prev: {swap: prevSwap, exEdit: prevExEdit, ...(prevResetMarkers ? {resetMarkers: prevResetMarkers} : {})},
+          after: {swap: toCanon, exEdit: afterExEdit, ...(prevResetMarkers ? {resetMarkers: {}} : {})},
           feedbackId: fid, idx, reverted: false,
           text: `${a.from} 换成 ${toCanon}`
         });
@@ -8408,6 +8457,7 @@ async function applyAction(payload){
         const prevSwap = Object.prototype.hasOwnProperty.call(p.swaps || {}, a.from) ? p.swaps[a.from] : null;
         const cur = (p.exEdits || {})[a.from];
         const prevExEdit = cur ? clone(cur) : null;
+        const prevResetMarkers = clearResetTombstonesForExercise(p, a.from);
         const name = canonExName(a.to || cur?.name || prevSwap || a.from), meta = exMeta(name);
         const val = {
           ...(cur || {}), name, sets: a.sets, lo: a.lo, hi: a.hi,
@@ -8418,7 +8468,8 @@ async function applyAction(payload){
         p.adjustLog.push({
           id: uid(), date: today, scope: "long", kind: a.kind, from: a.from, to: name,
           sets: a.sets, lo: a.lo, hi: a.hi, timed: isTimed(name), viaCoach: true,
-          prev: {swap: prevSwap, exEdit: prevExEdit}, after: {swap: prevSwap, exEdit: clone(val)},
+          prev: {swap: prevSwap, exEdit: prevExEdit, ...(prevResetMarkers ? {resetMarkers: prevResetMarkers} : {})},
+          after: {swap: prevSwap, exEdit: clone(val), ...(prevResetMarkers ? {resetMarkers: {}} : {})},
           feedbackId: fid, idx, reverted: false,
           text: `「${a.from}」长期换成 ${name} ${fmtPresc(a.sets, a.lo, a.hi, isTimed(name), "zh")}（根据反馈）`
         });
@@ -8580,9 +8631,11 @@ function liveTargetSnapshot(p, day, entry){
   if (entry.kind === "deload") return {deloadFrom: p.deloadFrom ?? null};
   if (entry.kind === "stage") return {stage: p.stage || "auto"};
   if (entry.kind === "swap" || entry.kind === "edit") {
+    const liveMarkers = liveResetMarkersForEntry(p, entry);
     return {
       swap: Object.prototype.hasOwnProperty.call(p.swaps || {}, entry.from) ? p.swaps[entry.from] : null,
-      exEdit: (p.exEdits || {})[entry.from] ? clone(p.exEdits[entry.from]) : null
+      exEdit: (p.exEdits || {})[entry.from] ? clone(p.exEdits[entry.from]) : null,
+      ...(liveMarkers ? { resetMarkers: liveMarkers } : {})
     };
   }
   return null;
@@ -8596,7 +8649,9 @@ function isLongConflict(p, e){
   if (e.kind === "swap" || e.kind === "edit") {
     const curSwap = Object.prototype.hasOwnProperty.call(p.swaps || {}, e.from) ? p.swaps[e.from] : null;
     const curEdit = (p.exEdits || {})[e.from] ?? null;
-    return curSwap !== (after.swap ?? null) || !sameVal(curEdit, after.exEdit ?? null);
+    const liveMarkers = liveResetMarkersForEntry(p, e);
+    const markerMismatch = !!(liveMarkers && !sameVal(liveMarkers, after.resetMarkers ?? {}));
+    return curSwap !== (after.swap ?? null) || !sameVal(curEdit, after.exEdit ?? null) || markerMismatch;
   }
   return true;
 }
@@ -8611,6 +8666,11 @@ function restoreLongPrev(p, e){
     if (prev.swap == null) delete p.swaps[e.from]; else p.swaps[e.from] = prev.swap;
     p.exEdits = {...(p.exEdits || {})};
     if (prev.exEdit == null) delete p.exEdits[e.from]; else p.exEdits[e.from] = clone(prev.exEdit);
+    if (prev.resetMarkers && typeof prev.resetMarkers === "object") {
+      for (const [mk, mv] of Object.entries(prev.resetMarkers)) {
+        if (mv && mv.__reset === true) p.exEdits[mk] = clone(mv);
+      }
+    }
   }
 }
 function isTodayConflict(day, e){
