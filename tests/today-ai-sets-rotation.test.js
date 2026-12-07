@@ -1367,6 +1367,218 @@ test('Codex R1 #4: fixed-weekday make-up forecast respects draft-locked future d
   assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'push', 'Fri matches post-save state');
 });
 
+/* ============ 6. Codex Round 2 Regression Tests (Findings #1-#3) ============ */
+
+test('Codex R2 #1: tab navigation (Today -> Review -> Today) during delayed AI Replace pre-read preserves input lock, and post-read draft change aborts into cached Confirm/Add-instead banner', async () => {
+  const date = '2026-12-07';
+  let aiCalls = 0;
+  let releasePreRead = null;
+  let delayNextDayGet = false;
+  const app = createFrontendApp({
+    lang: 'zh',
+    today: date,
+    days: {
+      [date]: {
+        date,
+        override: 'custom',
+        custom: { ex: [{ exId: 'ex_bp1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8 }] },
+        meals: []
+      }
+    },
+    importRoutineFn: async () => {
+      aiCalls++;
+      return {
+        title: '背部训练',
+        exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+      };
+    }
+  });
+
+  // Wrap store.get to hold the pre-read of days/${date} on demand
+  const origGet = app.store.get.bind(app.store);
+  app.store.get = async p => {
+    if (delayNextDayGet && p === `days/${date}`) {
+      delayNextDayGet = false;
+      await new Promise(resolve => { releasePreRead = resolve; });
+    }
+    return origGet(p);
+  };
+
+  await app.clickAct('today-ai-toggle');
+  const ta = app.setVal('today-ai-text', '练背 高位下拉', { todayAi: 'text' });
+  app.fireInput(ta);
+
+  // Start AI Replace while inputs are empty; pre-read is held in flight
+  delayNextDayGet = true;
+  const replacePromise = app.clickAct('today-ai-gen', 'replace');
+  for (let i = 0; i < 20 && !releasePreRead; i++) await new Promise(r => setImmediate(r));
+  assert.ok(releasePreRead, 'pre-read should be held in flight');
+  assert.equal(aiCalls, 1);
+
+  // Navigate Today -> Review -> Today while pre-read is STILL pending!
+  await app.clickAct('tab', 'fb');
+  await app.clickAct('tab', 'today');
+
+  // Commit lock & active S.todayAi MUST survive tab navigation: inputs and +/- stay disabled!
+  assert.equal(vm.runInContext(`S.todayAiCommitLocks[${JSON.stringify(date)}]`, app.ctx), 1);
+  assert.match(app.appEl.innerHTML, /id="w-0-0-w"[^>]*disabled/);
+  assert.match(app.appEl.innerHTML, /id="w-0-0-r"[^>]*disabled/);
+  assert.match(app.appEl.innerHTML, /id="ex-set-add-0"[^>]*disabled/);
+  assert.match(app.appEl.innerHTML, /id="ex-set-del-0"[^>]*disabled/);
+
+  // Simulate programmatic/in-flight 60 x 8 entry arriving before pre-read resolves, then release pre-read
+  const w0 = app.setVal('w-0-0-w', '60', { set: '0.0.w' }); app.fireInput(w0);
+  const r0 = app.setVal('w-0-0-r', '8', { set: '0.0.r' }); app.fireInput(r0);
+  releasePreRead();
+  await replacePromise;
+
+  // Replace MUST abort before updateDay, keep Bench Press + 60 x 8 intact, and open cached Confirm/Add-instead banner!
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, app.ctx), '平板杠铃卧推');
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|custom"].exercises[0].sets[0]`, app.ctx))), { w: '60', r: '8' });
+  assert.match(app.appEl.innerHTML, /id="today-ai-replace-confirm"/);
+  assert.match(app.appEl.innerHTML, /id="today-ai-pending-append-btn"/);
+  assert.equal(vm.runInContext(`S.todayAiCommitLocks[${JSON.stringify(date)}] || 0`, app.ctx), 0, 'commit lock cleanly released');
+
+  // Confirming cached banner applies Lat Pulldown with ZERO second AI call!
+  await app.clickAct('today-ai-replace-ok');
+  assert.equal(aiCalls, 1, 'no second AI call on confirming cached exercises');
+  assert.equal(vm.runInContext(`planFor(${JSON.stringify(date)}).ex[0].name`, app.ctx), '高位下拉');
+});
+
+test('Codex R2 #2: built-in PROGRAM exercise + programAdded duplicate with same name stay 100% isolated across Always edit/remove and Today +/-', async () => {
+  const date = '2026-12-07'; // Mon = push (built-in index 1 = 平板杠铃卧推 3x4-6)
+  const makePushApp = () => createFrontendApp({
+    lang: 'zh',
+    today: date,
+    profileOverrides: {
+      scheduleMode: 'fixed',
+      trainDays: [1, 3, 5],
+      programAdded: {
+        push: [{ exId: 'ex_added_bp', name: '平板杠铃卧推', sets: 4, lo: 10, hi: 12, restSec: 120, inc: 2.5, bw: false }]
+      }
+    },
+    days: { [date]: { date, override: 'push', meals: [] } }
+  });
+
+  // 2a. "Always" edit on programAdded Bench Press -> 平板哑铃卧推 leaves built-in Bench Press completely untouched!
+  {
+    const app = makePushApp();
+    let pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[1].name, '平板杠铃卧推');
+    assert.equal(pl[1].builtInSlot, true);
+    assert.equal(pl[5].name, '平板杠铃卧推');
+    assert.equal(pl[5].programAdded, true);
+    assert.equal(pl[5].exId, 'ex_added_bp');
+
+    await app.clickAct('ed-open', '5');
+    app.setVal('ed-name', '平板哑铃卧推');
+    app.setVal('ed-sets', '4');
+    app.setVal('ed-lo', '8');
+    app.setVal('ed-hi', '12');
+    await app.clickAct('ed-scope', 'always');
+    await app.clickAct('ed-save');
+
+    pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[1].name, '平板杠铃卧推', 'built-in Bench Press must stay unchanged');
+    assert.equal(pl[1].sets, 3);
+    assert.equal(pl[5].name, '平板哑铃卧推', 'programAdded card updated to Dumbbell Bench Press');
+    assert.equal(pl[5].sets, 4);
+    assert.equal(app.docs.get('app/profile').exEdits['平板杠铃卧推'], undefined, 'must NOT write p.exEdits for programAdded');
+  }
+
+  // 2b. "Always" edit on built-in Bench Press -> 上斜哑铃卧推 leaves programAdded Bench Press completely untouched!
+  {
+    const app = makePushApp();
+    await app.clickAct('ed-open', '1');
+    app.setVal('ed-name', '上斜哑铃卧推');
+    app.setVal('ed-sets', '5');
+    app.setVal('ed-lo', '6');
+    app.setVal('ed-hi', '8');
+    await app.clickAct('ed-scope', 'always');
+    await app.clickAct('ed-save');
+
+    const pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[1].name, '上斜哑铃卧推', 'built-in slot updated');
+    assert.equal(pl[1].sets, 5);
+    assert.equal(pl[5].name, '平板杠铃卧推', 'programAdded duplicate must NOT inherit built-in p.exEdits');
+    assert.equal(pl[5].sets, 4);
+    assert.equal(pl[5].lo, 10);
+    assert.equal(pl[5].hi, 12);
+  }
+
+  // 2c. "Always" remove on built-in Bench Press removes ONLY built-in slot, leaving programAdded Bench Press intact!
+  {
+    const app = makePushApp();
+    await app.clickAct('ed-open', '1');
+    await app.clickAct('ed-remove-always');
+
+    const pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const benchCards = pl.filter(x => x.name === '平板杠铃卧推');
+    assert.equal(benchCards.length, 1);
+    assert.equal(benchCards[0].programAdded, true, 'programAdded Bench Press must remain intact');
+    assert.equal(benchCards[0].exId, 'ex_added_bp');
+    assert.equal(benchCards[0].sets, 4);
+  }
+
+  // 2d. "Always" remove on programAdded Bench Press removes ONLY programAdded card, leaving built-in Bench Press intact!
+  {
+    const app = makePushApp();
+    await app.clickAct('ed-open', '5');
+    await app.clickAct('ed-remove-always');
+
+    const pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    const benchCards = pl.filter(x => x.name === '平板杠铃卧推');
+    assert.equal(benchCards.length, 1);
+    assert.equal(benchCards[0].builtInSlot, true, 'built-in Bench Press must remain intact');
+    assert.equal(benchCards[0].sets, 3);
+    assert.equal((app.docs.get('app/profile').programRemoved?.push || []).includes('平板杠铃卧推'), false);
+  }
+
+  // 2e. Today-only inline +/- sets on built-in (index 1) and programAdded (index 5) stay 100% independent + preserve separate drafts!
+  {
+    const app = makePushApp();
+    const w1 = app.setVal('w-1-0-w', '80', { set: '1.0.w' }); app.fireInput(w1);
+    const r1 = app.setVal('w-1-0-r', '5', { set: '1.0.r' }); app.fireInput(r1);
+    const w5 = app.setVal('w-5-0-w', '55', { set: '5.0.w' }); app.fireInput(w5);
+    const r5 = app.setVal('w-5-0-r', '12', { set: '5.0.r' }); app.fireInput(r5);
+
+    await app.clickAct('ex-set-add', '1'); // built-in: 3 -> 4
+    await app.clickAct('ex-set-del', '5'); // programAdded: 4 -> 3
+    const pl = JSON.parse(JSON.stringify(vm.runInContext(`planFor(${JSON.stringify(date)}).ex`, app.ctx)));
+    assert.equal(pl[1].sets, 4, 'built-in updated to 4 sets');
+    assert.equal(pl[5].sets, 3, 'programAdded updated independently to 3 sets');
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|push"].exercises[1].sets[0]`, app.ctx))), { w: '80', r: '5' });
+    assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext(`S.drafts["${date}|push"].exercises[5].sets[0]`, app.ctx))), { w: '55', r: '12' });
+  }
+});
+
+test('Codex R2 #3: mixed keyless legacy day.workoutDraft + scoped day.sessions.legs.workoutDraft keeps Wednesday=Pull and Friday=Legs in exact parity', async () => {
+  // Today = Tue 2026-12-08; Mon 12-07 Push completed; Wed 12-09 has BOTH keyless legacy workoutDraft AND scoped legs workoutDraft (no override)
+  const app = createFrontendApp({
+    lang: 'zh',
+    today: '2026-12-08',
+    profileOverrides: { scheduleMode: 'fixed', trainDays: [1, 3, 5] },
+    days: {
+      '2026-12-07': { date: '2026-12-07', meals: [], workout: { done: true, key: 'push', exercises: [] } },
+      '2026-12-09': {
+        date: '2026-12-09',
+        meals: [],
+        workoutDraft: { exercises: [{ name: '硬拉', orig: '硬拉', sets: [{ w: '100', r: '5' }] }] },
+        sessions: {
+          legs: {
+            workoutDraft: { key: 'legs', updatedAt: '2026-12-08T10:00:00.000Z', exercises: [{ name: '深蹲', orig: '深蹲', sets: [{ w: '80', r: '5' }] }] }
+          }
+        }
+      }
+    }
+  });
+
+  // Wednesday attributes keyless legacy workoutDraft to nextKey('2026-12-09') = 'pull'
+  assert.equal(vm.runInContext('planFor("2026-12-09").key', app.ctx), 'pull');
+  // Friday forecast MUST agree that Wednesday is 'pull' and therefore forecast 'legs' (NOT 'pull'!)
+  assert.equal(vm.runInContext('planFor("2026-12-11").key', app.ctx), 'legs');
+});
+
 test('headless Chromium (390×844): inline set +/-, Today AI 1-sentence custom workout & smart make-up rotation — zero overflow & zero axe violations in zh/en & light/dark', async t => {
   const pw = resolvePlaywright();
   if (!pw) {
