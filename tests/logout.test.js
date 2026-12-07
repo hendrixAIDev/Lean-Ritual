@@ -133,7 +133,7 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
     }
   });
   assert.equal(vm.runInContext('logoutSyncMs', ctx), 5000);
-  vm.runInContext('S.date = "2026-11-16"; viewToday();', ctx);
+  vm.runInContext('S.date = "2026-11-16"; S.todayAiByDate["2026-11-16"] = { date: "2026-11-16", open: true, text: "bench", busy: false, committing: false, err: null, confirmReplace: false, pending: null }; S.todayAiCommitLocks["2026-11-16"] = 1; viewToday();', ctx);
 
   await clickLogout();
 
@@ -144,6 +144,8 @@ test('normal logout with blank drafts clears only current user bj-user:<uid>:* k
   assert.equal(localStorage.getItem('bj-user:u1:bj-draft-recovery-sessions'), null);
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.lastSyncedDrafts)', ctx)), {});
   assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.localRecoverySessions)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiCommitLocks)', ctx)), {});
   assert.equal(localStorage.getItem('bj-user:u1:bj-wbackup'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-mtext'), null);
   assert.equal(localStorage.getItem('bj-user:u1:bj-fbtext'), null);
@@ -651,5 +653,163 @@ test('explicit clear before logout flushes server clear when unchanged and prese
     assert.equal(cloudDocs2.get('days/2026-11-16')?.sessions?.push?.workoutDraft?.exercises?.[0]?.sets?.[0]?.r, '8', `${raceMode}: newer server 8 reps preserved`);
     assert.equal(p2.localStorage.getItem('bj-user:u1:bj-drafts'), null);
     assert.equal(p2.location.href, '/login.html');
+  }
+});
+
+test('late Today AI response arriving while sign-out request is pending neither recreates todayAiByDate nor writes day doc', async () => {
+  const date = '2026-11-16';
+  let resolveAi;
+  let capturedSignal = null;
+  let resolveSignOut;
+  let signOutStarted = false;
+  let dayWrites = 0;
+
+  const {ctx, location, clickLogout} = createPage({
+    storage: {},
+    confirmImpl: () => { throw new Error('confirm should not run when no unsynced drafts'); },
+    logoutImpl: () => {
+      signOutStarted = true;
+      return new Promise(resolve => { resolveSignOut = resolve; });
+    },
+    storeImpl: {
+      async get() { return null; },
+      async set(docPath) {
+        if (String(docPath).startsWith('days/')) dayWrites++;
+      }
+    }
+  });
+  ctx.AbortController = AbortController;
+  ctx.window.ritual.importRoutine = (_payload, opts) => {
+    capturedSignal = opts?.signal || null;
+    return new Promise(resolve => { resolveAi = resolve; });
+  };
+  vm.runInContext(`
+    S.sample = { json: async () => ({}) };
+    S.date = ${JSON.stringify(date)};
+    S.days[${JSON.stringify(date)}] = { date: ${JSON.stringify(date)}, override: "custom", custom: { ex: [] }, meals: [] };
+    const st = ensureTodayAiState(${JSON.stringify(date)});
+    st.open = true;
+    st.text = "练背 高位下拉";
+  `, ctx);
+
+  // 1. Start Today AI Generate (in flight)
+  const aiPromise = vm.runInContext('runTodayAiGenerate("replace")', ctx);
+  assert.ok(resolveAi, 'AI request should be in flight');
+  assert.equal(vm.runInContext(`S.todayAiByDate[${JSON.stringify(date)}].busy`, ctx), true);
+
+  // 2. Start logout() and pause while /api/auth/sign-out is pending (after todayAiByDate was cleared!)
+  const logoutPromise = clickLogout();
+  for (let i = 0; i < 20 && !signOutStarted; i++) await new Promise(r => setImmediate(r));
+  assert.equal(signOutStarted, true, 'sign-out request should be in flight');
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(capturedSignal?.aborted, true, 'in-flight Today AI AbortController should be aborted on logout');
+
+  // 3. Resolve late AI response while sign-out is STILL pending!
+  resolveAi({
+    title: '背部训练',
+    exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+  });
+  await aiPromise;
+
+  // Must NOT recreate S.todayAiByDate and must NOT write to days/!
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(dayWrites, 0, 'late AI response during logout must trigger ZERO day-document writes');
+
+  // 4. Finish sign-out
+  resolveSignOut();
+  await logoutPromise;
+  assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+  assert.equal(dayWrites, 0);
+  assert.equal(location.href, '/login.html');
+});
+
+test('sign-out while updateDay inner days/${date} read is paused aborts mutate silently with zero day/targets writes for both AI Replace and AI Append', async () => {
+  const date = '2026-11-16';
+  for (const mode of ['replace', 'append']) {
+    let dayGetCount = 0;
+    let releaseInnerDayGet = null;
+    let resolveSignOut = null;
+    let signOutStarted = false;
+    let dayWrites = 0;
+    const savedDocs = new Map();
+    const initialDay = mode === 'append'
+      ? { date, override: 'custom', custom: { ex: [{ exId: 'ex_1', name: '平板杠铃卧推', sets: 3, lo: 6, hi: 8 }] }, meals: [] }
+      : { date, override: 'custom', custom: { ex: [] }, meals: [] };
+    savedDocs.set(`days/${date}`, JSON.parse(JSON.stringify(initialDay)));
+
+    // For replace: 1st get("days/...") is pre-read, 2nd get("days/...") is inside updateDay/mutate.
+    // For append: 1st get("days/...") is directly inside updateDay/mutate.
+    const pauseOnGetNum = mode === 'replace' ? 2 : 1;
+
+    const {ctx, location, clickLogout} = createPage({
+      storage: {},
+      confirmImpl: () => { throw new Error('confirm should not run when no unsynced drafts'); },
+      logoutImpl: () => {
+        signOutStarted = true;
+        return new Promise(resolve => { resolveSignOut = resolve; });
+      },
+      storeImpl: {
+        async get(docPath) {
+          if (docPath === `days/${date}`) {
+            dayGetCount++;
+            if (dayGetCount === pauseOnGetNum) {
+              await new Promise(resolve => { releaseInnerDayGet = resolve; });
+            }
+          }
+          return savedDocs.get(docPath) ? JSON.parse(JSON.stringify(savedDocs.get(docPath))) : null;
+        },
+        async set(docPath, data) {
+          if (String(docPath).startsWith('days/')) dayWrites++;
+          savedDocs.set(docPath, JSON.parse(JSON.stringify(data)));
+        },
+        async commit(changes) {
+          for (const c of changes) {
+            if (c.after !== undefined) {
+              if (String(c.path).startsWith('days/')) dayWrites++;
+              savedDocs.set(c.path, JSON.parse(JSON.stringify(c.after)));
+            }
+          }
+        }
+      }
+    });
+    ctx.AbortController = AbortController;
+    ctx.window.ritual.importRoutine = async () => ({
+      title: '背部训练',
+      exercises: [{ name: '高位下拉', sets: 4, lo: 8, hi: 12, restSec: 120, timed: false, bw: false, inc: 2.5 }]
+    });
+    vm.runInContext(`
+      S.sample = { json: async () => ({}) };
+      S.date = ${JSON.stringify(date)};
+      S.days[${JSON.stringify(date)}] = ${JSON.stringify(initialDay)};
+      const st = ensureTodayAiState(${JSON.stringify(date)});
+      st.open = true;
+      st.text = "练背 高位下拉";
+    `, ctx);
+
+    // 1. Start Today AI Generate; AI resolves immediately and pauses inside updateDay's inner days/${date} read!
+    const aiPromise = vm.runInContext(`runTodayAiGenerate(${JSON.stringify(mode)})`, ctx);
+    for (let i = 0; i < 40 && !releaseInnerDayGet; i++) await new Promise(r => setImmediate(r));
+    assert.ok(releaseInnerDayGet, `${mode}: inner updateDay days/${date} read must be paused`);
+
+    // 2. Start logout() and pause at /api/auth/sign-out (after todayAiByDate was cleared)
+    const logoutPromise = clickLogout();
+    for (let i = 0; i < 40 && !signOutStarted; i++) await new Promise(r => setImmediate(r));
+    assert.equal(signOutStarted, true, `${mode}: sign-out must be in flight`);
+
+    // 3. Release paused inner days/${date} read while sign-out is STILL pending!
+    releaseInnerDayGet();
+    await aiPromise;
+
+    // ZERO day-document writes (no targets, no AI exercises) and todayAiByDate stays empty!
+    assert.equal(dayWrites, 0, `${mode}: stale callback inside updateDay must abort mutate with ZERO day writes`);
+    assert.equal(savedDocs.get(`days/${date}`).targets, undefined, `${mode}: day doc must NOT acquire nutrition targets`);
+    assert.equal(savedDocs.get(`days/${date}`).custom.ex.length, initialDay.custom.ex.length, `${mode}: day doc exercises unchanged`);
+    assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(S.todayAiByDate)', ctx)), {});
+
+    // 4. Finish sign-out
+    resolveSignOut();
+    await logoutPromise;
+    assert.equal(dayWrites, 0);
+    assert.equal(location.href, '/login.html');
   }
 });

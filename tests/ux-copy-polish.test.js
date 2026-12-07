@@ -548,6 +548,7 @@ test('all 30 bilingual microcopy improvements render cleanly across Today, Meals
     },
     '2026-12-02': {
       date: '2026-12-02',
+      override: 'legs',
       meals: [{ id: 'm5', type: '午餐', time: '12:10', text: 'Salad', photo: 'blob1', visionReq: { status: 'pending', at: '2026-12-02T11:59:00Z' } }]
     }
   };

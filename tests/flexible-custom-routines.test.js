@@ -559,6 +559,7 @@ test('Layer #3: Setup AI routine import preview + zero-AI empty start + Me sched
 
   // 4c. Zero-AI empty custom setup opens Today directly on "+ 自选空课表"
   const zeroAi = createFrontendApp({ lang: 'zh', today: '2026-12-02', profileOverrides: null });
+  vm.runInContext('S.sample = null; render();', zeroAi.ctx);
   await zeroAi.clickAct('setup-plan-mode', 'custom');
   await vm.runInContext(`submitSetup({ _data: { sex: "m", age: "26", height: "175", weight: "70", bf: "", steps: "9500", stage: "auto", planSource: "custom", scheduleMode: "flexible", daysPerWeek: "3", slot: "eve", equipment: "gym", injuries: [], injNote: "", supps: [] } })`, zeroAi.ctx);
   assert.equal(vm.runInContext('planFor("2026-12-02").key', zeroAi.ctx), 'custom');
