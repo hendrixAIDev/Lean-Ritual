@@ -191,6 +191,19 @@ details.how{background:var(--sunk);border-radius:8px;padding:0 10px}
 details.how summary{font-size:13px;color:var(--accent);font-weight:500;padding-block:12px}
 details.how[open]{padding-bottom:10px}
 details.how[open] > *:not(summary){margin-top:6px}
+.ex-how-wrap{position:relative;min-width:0;background:var(--sunk);border-radius:8px}
+.ex-how-wrap.has-note-add details.how>summary{padding-right:138px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-note-add{position:absolute;top:0;right:2px;z-index:1;background:transparent;border:0;color:var(--accent);font-size:13px;font-weight:500;min-height:44px;min-width:44px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ex-note-add:hover{text-decoration:underline}
+.ex-note-box{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:6px 10px 8px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ex-note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.ex-note-lbl{font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--accent)}
+.ex-note-edit-btn{min-height:44px;min-width:44px;justify-content:flex-end;margin:-6px -4px -6px 0;padding:0 6px}
+.ex-note-text{font-size:13px;line-height:1.5;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0}
+.ex-note-ed{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ex-note-ed-lbl{font-size:12px;font-weight:700;color:var(--ink)}
+.ex-note-ta{min-height:60px;font-size:16px;line-height:1.45;resize:vertical}
+.ex-note-acts{gap:8px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;z-index:20;pointer-events:none}
 .meal-shortcuts{display:flex;flex-direction:column;gap:8px;padding-top:2px}
 .shortcut-list{display:flex;flex-wrap:wrap;gap:8px}
@@ -836,6 +849,12 @@ const I18N = {
     "cue.lowback":"腰椎有伤：全程收紧核心，腰不塌不弓；出现向腿放射的麻痛立即停止。",
     "cue.myVideo":"我收藏的视频", "cue.bilibili":"B站教学视频", "cue.youtube":"YouTube",
     "cue.placeholder":"看到好视频？粘贴链接收藏", "cue.urlAria":"收藏教学视频链接（{ex}）", "cue.save":"收藏",
+    "exNote.label":"动作笔记", "exNote.add":"+ 动作笔记", "exNote.addAria":"给{ex}添加动作笔记",
+    "exNote.edit":"编辑", "exNote.editAria":"编辑{ex}的动作笔记", "exNote.editorAria":"编辑{ex}的动作笔记",
+    "exNote.inputAria":"{ex}动作笔记",
+    "exNote.placeholder":"记下座椅档位、握距、发力感受（下次做这个动作会自动显示）…",
+    "exNote.save":"保存笔记", "exNote.delete":"删除笔记",
+    "exNote.toastSaved":"已保存动作笔记", "exNote.toastDeleted":"已删除动作笔记",
     "setup.eyebrow":"薄肌日课",
     "setup.editTitle":"修改我的资料", "setup.newTitle":"先花一分钟建档",
     "setup.intro":"填完后，每天按《薄肌训练与饮食纲领》给你排好训练和饮食目标。数字以后随时能改。",
@@ -1492,6 +1511,12 @@ const I18N = {
     "cue.lowback":"Lower back note: brace your core throughout without sagging or overarching; stop immediately if pain or numbness radiates down the leg.",
     "cue.myVideo":"Saved video", "cue.bilibili":"Bilibili", "cue.youtube":"YouTube",
     "cue.placeholder":"Paste a helpful video URL to save", "cue.urlAria":"Video URL to save ({ex})", "cue.save":"Save",
+    "exNote.label":"Exercise note", "exNote.add":"+ Exercise note", "exNote.addAria":"Add exercise note for {ex}",
+    "exNote.edit":"Edit", "exNote.editAria":"Edit exercise note for {ex}", "exNote.editorAria":"Edit exercise note for {ex}",
+    "exNote.inputAria":"{ex} exercise note",
+    "exNote.placeholder":"Seat/pin setting, grip, personal cues (shown every time you do this exercise)…",
+    "exNote.save":"Save note", "exNote.delete":"Delete note",
+    "exNote.toastSaved":"Exercise note saved", "exNote.toastDeleted":"Exercise note deleted",
     "setup.eyebrow":"Lean Ritual",
     "setup.editTitle":"Edit My Profile", "setup.newTitle":"1-Minute Setup",
     "setup.intro":"Enter your baseline once to generate daily workouts and macro targets. You can adjust anything later.",
@@ -2120,6 +2145,7 @@ const API_ERR_EN = {
   doc_conflict:"Updated in another tab. Please retry.",
   doc_rate_limited:"Saving too fast. Please wait a moment.",
   doc_quota:"Document storage limit reached. Delete old records or contact admin.",
+  invalid_ex_notes:"Invalid exercise note format.",
   too_large:"Payload is too large.",
   bad_json:"Invalid data format.",
   bad_path:"Invalid document path.",
@@ -2188,6 +2214,7 @@ const API_ERR_ZH = {
   doc_conflict:"数据已在其他页面更新，请重试",
   doc_rate_limited:"保存过于频繁，请稍后重试",
   doc_quota:"文档存储已达上限，请删除不需要的记录或联系管理员",
+  invalid_ex_notes:"动作笔记格式有误",
   too_large:"内容太大",
   bad_json:"数据格式无效",
   bad_path:"路径无效",
@@ -2624,23 +2651,27 @@ function fmtLabelCalc(s, by){
   return m ? `${m[1] === "每100g" ? "Per 100g" : "Per serving"} ${m[2]}${m[3] ? ` (${m[3]} kcal)` : ""}, Protein ${m[4]}g, Fat ${m[5]}g, Carbs ${m[6]}g, × ${m[7]}` : raw;
 }
 
-function howTo(name){
+function howTo(name, opts = {}){
   const b = baseName(name), cueDict = getLang() === "en" ? CUES_EN : CUES;
   const cues = (hasOwn(cueDict, name) ? cueDict[name] : null) || (hasOwn(cueDict, b) ? cueDict[b] : null) || (hasOwn(CUES, name) ? CUES[name] : null) || (hasOwn(CUES, b) ? CUES[b] : null) || [];
   const kw = hasOwn(SEARCH_KW, b) ? SEARCH_KW[b] : b;
   const ytQ = getLang() === "en" ? exName(b) + " form tutorial" : kw + " 动作教学";
   const mine = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
+  const libVal = S.libDrafts && hasOwn(S.libDrafts, b) ? S.libDrafts[b] : (mine || "");
   const open = S.openCues?.has(b);
   const back = (S.profile?.injuries || []).includes("lowback") ? `<li>${esc(t("cue.lowback"))}</li>` : "";
-  return `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
+  const detailsHtml = `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
     ${cues.length ? `<ul class="clean small">${cues.map(c => `<li>${esc(c)}</li>`).join("")}${back}</ul>` : ""}
     <div class="row small">
       ${safeLink(mine) ? `<a class="chip on" href="${esc(safeLink(mine))}" target="_blank" rel="noopener">${esc(t("cue.myVideo"))}</a>` : ""}
       <a class="chip" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(kw + " 标准动作 教学")}" target="_blank" rel="noopener">${esc(t("cue.bilibili"))}</a>
       <a class="chip" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ytQ)}" target="_blank" rel="noopener">${esc(t("cue.youtube"))}</a>
     </div>
-    <div class="row" style="flex-wrap:nowrap"><input id="lib-${esc(b)}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exName(name)}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(mine||"")}"><button class="chip" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="lib-${esc(b)}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exName(name)}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(libVal)}"><button class="chip" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button></div>
   </details>`;
+  if (!opts.showNoteAdd) return detailsHtml;
+  const exLabel = opts.exLabel || exName(name);
+  return `<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}">${esc(t("exNote.add"))}</button></div>`;
 }
 
 /* ============ 工具 ============ */
@@ -2688,7 +2719,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteDrafts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -2908,6 +2939,293 @@ function normOverrideKey(v){
   if (v === "free") return "custom";
   return v;
 }
+const EX_NOTE_MAX_LEN = 500;
+const EX_NOTE_KEY_MAX = 80;
+const EX_NOTE_MAX_ENTRIES = 200;
+const EX_NOTE_MAX_TOMBSTONES = 200;
+const EX_NOTE_MAX_TS = 8640000000000000;
+const EX_NOTES_PENDING_KEY = "bj-exnotes-pending";
+const EX_NOTE_NON_RETRYABLE_ERRS = new Set(["invalid_ex_notes", "bad_request", "doc_quota", "forbidden", "consent_required", "account_deleting", "session_expired"]);
+function ensureNullMap(obj){
+  if (obj && typeof obj === "object" && Object.getPrototypeOf(obj) === null) return obj;
+  const out = Object.create(null);
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    for (const k of Object.keys(obj)) out[k] = obj[k];
+  }
+  return out;
+}
+function trimExNoteBoundary(str){
+  let s = str.trim();
+  while (s && (/\s$/.test(s) || /[\uD800-\uDBFF]$/.test(s))) {
+    s = s.replace(/[\uD800-\uDBFF]$/, "").trim();
+  }
+  return s;
+}
+function exNoteKey(raw){
+  if (typeof raw !== "string") return "";
+  const collapsed = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  const canon = canonExName(collapsed);
+  const chars = Array.from(canon);
+  const sliced = chars.length > EX_NOTE_KEY_MAX ? chars.slice(0, EX_NOTE_KEY_MAX).join("") : canon;
+  return trimExNoteBoundary(sliced);
+}
+function cleanExNoteText(raw){
+  if (typeof raw !== "string") return "";
+  const normalized = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, " ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
+    .trim();
+  if (!normalized) return "";
+  const chars = Array.from(normalized);
+  const sliced = chars.length > EX_NOTE_MAX_LEN ? chars.slice(0, EX_NOTE_MAX_LEN).join("") : normalized;
+  return trimExNoteBoundary(sliced);
+}
+function parseExNoteUpdatedAt(raw){
+  if (raw === undefined || raw === null) return 0;
+  if (typeof raw === "number") return Number.isSafeInteger(raw) && raw >= 0 && raw <= EX_NOTE_MAX_TS ? raw : 0;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isSafeInteger(n) && n >= 0 && n <= EX_NOTE_MAX_TS ? n : 0;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= EX_NOTE_MAX_TS ? Math.floor(parsed) : 0;
+  }
+  return 0;
+}
+function mergeExNoteEntry(a, b){
+  if (!a) return b;
+  if (!b) return a;
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+  if (a.text === b.text) return a;
+  const aEmpty = a.text === "" ? 1 : 0;
+  const bEmpty = b.text === "" ? 1 : 0;
+  if (aEmpty !== bEmpty) return aEmpty > bEmpty ? a : b;
+  return a.text > b.text ? a : b;
+}
+function pruneExNotes(map){
+  const active = [];
+  const tombstones = [];
+  for (const key of Object.keys(map)) {
+    const entry = map[key];
+    if (!entry) continue;
+    if (entry.text !== "") active.push([key, entry]);
+    else if (entry.updatedAt > 0) tombstones.push([key, entry]);
+  }
+  const byNewest = (a, b) => (b[1].updatedAt - a[1].updatedAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  if (active.length > EX_NOTE_MAX_ENTRIES) { active.sort(byNewest); active.length = EX_NOTE_MAX_ENTRIES; }
+  if (tombstones.length > EX_NOTE_MAX_TOMBSTONES) { tombstones.sort(byNewest); tombstones.length = EX_NOTE_MAX_TOMBSTONES; }
+  const out = Object.create(null);
+  for (const [k, v] of active) out[k] = { text: v.text, updatedAt: v.updatedAt };
+  for (const [k, v] of tombstones) out[k] = { text: "", updatedAt: v.updatedAt };
+  return out;
+}
+function sanitizeExNotes(raw){
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const rawKey of Object.keys(raw)) {
+    const key = exNoteKey(rawKey);
+    if (!key) continue;
+    const rawVal = raw[rawKey];
+    let text = "";
+    let updatedAt = 0;
+    if (typeof rawVal === "string") {
+      text = cleanExNoteText(rawVal);
+      updatedAt = 0;
+    } else if (rawVal && typeof rawVal === "object" && !Array.isArray(rawVal) && typeof rawVal.text === "string") {
+      text = cleanExNoteText(rawVal.text);
+      updatedAt = parseExNoteUpdatedAt(rawVal.updatedAt);
+    } else {
+      continue;
+    }
+    if (text === "" && updatedAt <= 0) continue;
+    const cand = { text, updatedAt };
+    out[key] = hasOwn(out, key) ? mergeExNoteEntry(out[key], cand) : cand;
+  }
+  return pruneExNotes(out);
+}
+function mergeExNotes(baseRaw, incomingRaw){
+  const base = sanitizeExNotes(baseRaw);
+  const incoming = sanitizeExNotes(incomingRaw);
+  const merged = Object.create(null);
+  for (const k of Object.keys(base)) merged[k] = base[k];
+  for (const k of Object.keys(incoming)) {
+    merged[k] = hasOwn(merged, k) ? mergeExNoteEntry(merged[k], incoming[k]) : incoming[k];
+  }
+  return pruneExNotes(merged);
+}
+function getExNoteEntry(p, rawName){
+  const k = exNoteKey(rawName);
+  if (!k || !p?.exNotes || typeof p.exNotes !== "object" || Array.isArray(p.exNotes)) return null;
+  if (!hasOwn(p.exNotes, k)) return null;
+  const v = p.exNotes[k];
+  if (typeof v === "string") {
+    const text = cleanExNoteText(v);
+    return text ? { text, updatedAt: 0 } : null;
+  }
+  if (v && typeof v === "object" && !Array.isArray(v) && typeof v.text === "string") {
+    const text = cleanExNoteText(v.text);
+    const updatedAt = parseExNoteUpdatedAt(v.updatedAt);
+    return (text || updatedAt > 0) ? { text, updatedAt } : null;
+  }
+  return null;
+}
+function getExNoteText(p, rawName){
+  const entry = getExNoteEntry(p, rawName);
+  return entry ? entry.text : "";
+}
+function readPendingExNotes(){
+  if (S.signingOut || !storageUser) return Object.create(null);
+  return sanitizeExNotes(lsGet(EX_NOTES_PENDING_KEY, null));
+}
+function writePendingExNotes(map, expectedUid = S.uid || storageUser){
+  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
+  const cleaned = sanitizeExNotes(map);
+  if (Object.keys(cleaned).length) lsSet(EX_NOTES_PENDING_KEY, cleaned);
+  else lsDel(EX_NOTES_PENDING_KEY);
+}
+function hasPendingExNotes(){
+  return Object.keys(readPendingExNotes()).length > 0;
+}
+function pruneSupersededPendingExNotes(serverNotes, expectedUid = S.uid || storageUser){
+  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
+  const pending = readPendingExNotes();
+  const keys = Object.keys(pending);
+  if (!keys.length) return;
+  const srv = sanitizeExNotes(serverNotes);
+  let changed = false;
+  for (const k of keys) {
+    if (hasOwn(srv, k) && sameVal(mergeExNoteEntry(srv[k], pending[k]), srv[k])) {
+      delete pending[k];
+      changed = true;
+    }
+  }
+  if (changed) writePendingExNotes(pending, expectedUid);
+}
+let flushingPendingExNotes = false;
+async function flushPendingExNotes({ silent = true } = {}){
+  if (flushingPendingExNotes || S.signingOut || !S.store || !S.profile || S.consentRequired) return false;
+  const reqUid = S.uid || storageUser || null;
+  const reqEpoch = S.exNoteEpoch || 0;
+  const pending = readPendingExNotes();
+  const keys = Object.keys(pending);
+  if (!keys.length) return true;
+  flushingPendingExNotes = true;
+  try {
+    const saved = await updateProfile(p => {
+      p.exNotes = mergeExNotes(p.exNotes, pending);
+    }, { quiet: true, silent });
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return false;
+    pruneSupersededPendingExNotes(saved?.exNotes, reqUid);
+    const remaining = readPendingExNotes();
+    if (S.profile && Object.keys(remaining).length) S.profile.exNotes = mergeExNotes(S.profile.exNotes, remaining);
+    if (S.profile && S.ready) render();
+    return !hasPendingExNotes();
+  } catch (e) {
+    if (!S.signingOut && (S.exNoteEpoch || 0) === reqEpoch && (S.uid || storageUser || null) === reqUid) {
+      if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
+        writePendingExNotes(Object.create(null), reqUid);
+      }
+    }
+    return false;
+  } finally {
+    flushingPendingExNotes = false;
+  }
+}
+function focusExNoteBtn(idx, hasSaved){
+  const target = hasSaved ? $(`#ex-note-edit-${idx}`) : $(`#ex-note-add-${idx}`);
+  focusEl(target || $(`#ex-h-${idx}`));
+}
+function closeExNoteEditor(restoreFocus = false){
+  const cur = S.exNoteOpen;
+  if (!cur) return;
+  const idx = cur.i, key = cur.key;
+  S.exNoteOpen = null;
+  if (S.exNoteDrafts && key && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+  render();
+  if (restoreFocus) focusExNoteBtn(idx, !!getExNoteText(S.profile, key));
+}
+async function saveExNote(idx, { isDelete = false } = {}){
+  if (S.signingOut || !S.profile) return;
+  const date = S.date, plan = planFor(date), ex = plan?.ex?.[idx];
+  const openKey = S.exNoteOpen && S.exNoteOpen.date === date && S.exNoteOpen.i === idx ? S.exNoteOpen.key : "";
+  const key = exNoteKey(ex?.name || openKey);
+  if (!key) return;
+  S.exNoteBusy = ensureNullMap(S.exNoteBusy);
+  if (S.exNoteBusy[key]) return;
+  const ta = $(`#ex-note-input-${idx}`);
+  const rawText = isDelete ? "" : (ta && ta.value !== undefined ? ta.value : (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key) ? S.exNoteDrafts[key] : ""));
+  const text = cleanExNoteText(rawText);
+  const prevEntry = getExNoteEntry(S.profile, key);
+  const prevText = prevEntry ? prevEntry.text : "";
+  const reqUid = S.uid || storageUser || null;
+  const reqEpoch = S.exNoteEpoch || 0;
+
+  if (!text && !prevText) {
+    closeExNoteEditor(true);
+    return;
+  }
+
+  const pending = readPendingExNotes();
+  const prevPending = hasOwn(pending, key) ? pending[key] : null;
+  const prevTs = Math.max(prevEntry?.updatedAt || 0, prevPending?.updatedAt || 0);
+  const updatedAt = Math.max(Date.now(), prevTs + 1);
+  const entry = { text, updatedAt };
+  const patch = Object.create(null);
+  patch[key] = entry;
+
+  pending[key] = entry;
+  writePendingExNotes(pending, reqUid);
+  S.profile.exNotes = mergeExNotes(S.profile.exNotes, patch);
+  S.exNoteOpen = null;
+  if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+  S.exNoteBusy[key] = true;
+  render();
+  focusExNoteBtn(idx, !!text);
+
+  if (!S.store) {
+    delete S.exNoteBusy[key];
+    return;
+  }
+  try {
+    const saved = await updateProfile(p => {
+      p.exNotes = mergeExNotes(p.exNotes, patch);
+    }, { quiet: true, silent: true });
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
+    pruneSupersededPendingExNotes(saved?.exNotes, reqUid);
+    const remainingPending = readPendingExNotes();
+    if (S.profile && Object.keys(remainingPending).length) {
+      S.profile.exNotes = mergeExNotes(S.profile.exNotes, remainingPending);
+    }
+    delete S.exNoteBusy[key];
+    render();
+    const msg = text ? t("exNote.toastSaved") : t("exNote.toastDeleted");
+    toast(msg);
+    announce(msg);
+  } catch (e) {
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
+    delete S.exNoteBusy[key];
+    if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
+      const curPending = readPendingExNotes();
+      if (hasOwn(curPending, key) && curPending[key].updatedAt === updatedAt) {
+        delete curPending[key];
+        writePendingExNotes(curPending, reqUid);
+      }
+      if (S.profile && S.profile.exNotes && hasOwn(S.profile.exNotes, key) && S.profile.exNotes[key]?.updatedAt === updatedAt) {
+        const nextMap = sanitizeExNotes(S.profile.exNotes);
+        if (prevEntry) nextMap[key] = prevEntry;
+        else delete nextMap[key];
+        if (Object.keys(nextMap).length) S.profile.exNotes = nextMap;
+        else delete S.profile.exNotes;
+      }
+    }
+    render();
+    saveErr(e);
+  }
+}
 function migrateProfile(p){
   if (!p) return p;
   const out = {kcalAdjust:0, deloadEvery:9, swaps:{}, adjustLog:[], injuries:[], supps:[], trainDays:[1,3,5], slot:"eve", equipment:"gym", ...p, schema:SCHEMA_VERSION};
@@ -2924,6 +3242,11 @@ function migrateProfile(p){
       if (cleaned.length) normAdded[k] = cleaned;
     }
     out.programAdded = normAdded;
+  }
+  if (hasOwn(out, "exNotes") && out.exNotes !== undefined) {
+    const cleanedNotes = sanitizeExNotes(out.exNotes);
+    if (Object.keys(cleanedNotes).length) out.exNotes = cleanedNotes;
+    else delete out.exNotes;
   }
   if (out.daysPerWeek !== undefined) out.daysPerWeek = clampIntVal(out.daysPerWeek, 2, 6, 3);
   return out;
@@ -3276,9 +3599,16 @@ async function updateDay(date, fn, opt = {}){
 let profileSeq = 0;
 async function updateProfile(fn, opt = {}){
   const seq = ++profileSeq;
+  const reqUid = S.uid || null;
   const prevAdjLen = (S.profile?.adjustLog || []).length;
   try {
-    const next = await mutate("app/profile", cur => { const p = migrateProfile(cur || {}); fn(p); return p; });
+    const next = await mutate("app/profile", cur => {
+      if (S.signingOut || (S.uid || null) !== reqUid) return null;
+      const p = migrateProfile(cur || {});
+      fn(p);
+      return p;
+    });
+    if (S.signingOut || (S.uid || null) !== reqUid) return next;
     if (seq === profileSeq) {
       const nextProfile = migrateProfile(next);
       if ((nextProfile.adjustLog || []).length > prevAdjLen) resetPage("adjust");
@@ -3287,7 +3617,12 @@ async function updateProfile(fn, opt = {}){
     }
     maybeRecoverAfterCloudSuccess();
     return next;
-  } catch (e) { console.warn("profile write failed", e); if (!opt.silent) saveErr(e); throw e; }
+  } catch (e) {
+    if (S.signingOut || (S.uid || null) !== reqUid) return null;
+    console.warn("profile write failed", e);
+    if (!opt.silent) saveErr(e);
+    throw e;
+  }
 }
 /* 训练记录另存一份只增不改的备份：即使某天的记录被覆盖，也能从这里恢复 */
 function backupWorkout(date, w){
@@ -3322,6 +3657,10 @@ const dayTargets = date => S.days[date]?.targets || targets();
 async function loadAll(){
   S.pages = {};
   S.cardioDraft = {};
+  S.exNoteOpen = null;
+  S.exNoteDrafts = Object.create(null);
+  S.exNoteBusy = Object.create(null);
+  S.libDrafts = Object.create(null);
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
   S.returnDismissedDate = null;
@@ -3331,6 +3670,13 @@ async function loadAll(){
   S.cWeightDraftSeq = {};
   try {
     S.profile = migrateProfile(await S.store.get("app/profile"));
+    if (S.profile) {
+      pruneSupersededPendingExNotes(S.profile.exNotes);
+      const pendingExNotes = readPendingExNotes();
+      if (Object.keys(pendingExNotes).length) {
+        S.profile.exNotes = mergeExNotes(S.profile.exNotes, pendingExNotes);
+      }
+    }
     const pendingLang = urlLangOverride || readPendingLang();
     if (pendingLang) {
       S.explicitLang = pendingLang;
@@ -3378,6 +3724,9 @@ async function loadAll(){
       } else if (S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
         flushGuidePending(pendingGuide);
       }
+    }
+    if (S.profile && hasPendingExNotes() && S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+      flushPendingExNotes({ silent: true });
     }
     S.guideVeteranAutoHide = !!(S.profile && S.profile.guideDismissed === undefined && readGuidePending()?.state !== "open" && quickstartDoneCount() === 4);
   } catch (e) { console.error(e); S.loadError = true; }
@@ -3666,12 +4015,12 @@ function resolveExForProfile(ex, p){
     const s = subs[k];
     if (s) { Object.assign(o, typeof s === "string" ? {name:s} : s, {why: INJ[k] + "有伤，已替换"}); break; }
   }
-  const sw = (p?.swaps || {})[ex.name];
+  const sw = p?.swaps && hasOwn(p.swaps, ex.name) ? p.swaps[ex.name] : null;
   if (sw) {
     const sm = exMeta(sw);
     Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc} : {name:sw}, {why:"根据反馈调整"});
   }
-  const pe = (p?.exEdits || {})[ex.name];
+  const pe = p?.exEdits && hasOwn(p.exEdits, ex.name) ? p.exEdits[ex.name] : null;
   if (pe) Object.assign(o, pe, {why:"你设定的长期调整"});
   return o;
 }
@@ -3797,12 +4146,12 @@ function resolveCustomRoutineEx(ex, p, { sessionKey = null, applyProfileEdits = 
         Object.assign(o, peById, applyRestOverride(peById), {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
       }
     } else if (allowLegacyNameEdits) {
-      const sw = (p?.swaps || {})[ex.name];
+      const sw = p?.swaps && hasOwn(p.swaps, ex.name) ? p.swaps[ex.name] : null;
       if (sw) {
         const sm = exMeta(sw);
         Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, applyRestOverride(sm), {why:"根据反馈调整"});
       }
-      const pe = (p?.exEdits || {})[ex.name];
+      const pe = p?.exEdits && hasOwn(p.exEdits, ex.name) ? p.exEdits[ex.name] : null;
       if (pe && pe.__reset !== true) Object.assign(o, pe, applyRestOverride(pe), {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
     }
   }
@@ -3846,7 +4195,7 @@ function fullBaselineSetsForSlot(orig, p = S.profile, key = null, exId = null){
       return resolveCustomRoutineEx(re, p, { sessionKey: rt.id, applyProfileEdits: true, allowLegacyNameEdits: true }).sets;
     }
   }
-  const pe = (p?.exEdits || {})[orig];
+  const pe = p?.exEdits && hasOwn(p.exEdits, orig) ? p.exEdits[orig] : null;
   if (pe && pe.__reset !== true && pe.sets != null) return pe.sets;
   const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
   const progEx = list.find(x => x.name === orig);
@@ -3887,7 +4236,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
   const checkLong = de => {
     if (!de) return null;
     if (de.fromLong) {
-      const pe = (p?.exEdits || {})[orig];
+      const pe = p?.exEdits && hasOwn(p.exEdits, orig) ? p.exEdits[orig] : null;
       const ref = typeof de.fromLong === "object" ? de.fromLong : de;
       if (!pe || pe.name !== ref.name || pe.sets !== ref.sets || pe.lo !== ref.lo || pe.hi !== ref.hi) return null;
     }
@@ -3895,7 +4244,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
   };
   if (exId) {
     const idKey = exEditKeyFor(orig, exId);
-    const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : ((day?.exEdits || {})[idKey] || null);
+    const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : (day?.exEdits && hasOwn(day.exEdits, idKey) ? day.exEdits[idKey] : null);
     if (byId) return checkLong(byId);
     if (isProgramAdded) {
       if (!isProgramAddedNameUnambiguous(sessionKey, orig, p)) return null;
@@ -3903,7 +4252,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
       return null;
     }
   }
-  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : ((day?.exEdits || {})[orig] || null);
+  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : (day?.exEdits && hasOwn(day.exEdits, orig) ? day.exEdits[orig] : null);
   return checkLong(de);
 }
 function applyDayEditAndDeload(e, day, p, deload, sessionKey = null){
@@ -4138,7 +4487,7 @@ function render(){
   const keepFocus = ae && app.contains?.(ae) && ae.id ? {
     id: ae.id,
     val: "value" in ae ? ae.value : undefined,
-    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.id === "ex-new"),
+    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.dataset?.exNoteIdx !== undefined || ae.id === "ex-new"),
     start: (() => { try { return ae.selectionStart; } catch { return null; } })(),
     end: (() => { try { return ae.selectionEnd; } catch { return null; } })()
   } : null;
@@ -5593,6 +5942,33 @@ function exCard(e, i, d, date, plan){
     const btnAria = t("rest.startAria", { btn: btnText, ex: exLabel });
     exBtns.push(`<button type="button" class="chip rest-btn" data-act="rest-start" data-v="${i}" data-sec="${restSec}" aria-label="${esc(btnAria)}">${esc(btnText)}</button>`);
   }
+  const noteKey = exNoteKey(e.name);
+  const savedNote = noteKey ? getExNoteText(S.profile, noteKey) : "";
+  const noteOpen = !!(noteKey && S.exNoteOpen && S.exNoteOpen.date === date && S.exNoteOpen.i === i && S.exNoteOpen.key === noteKey);
+  const noteBusy = !!(noteKey && S.exNoteBusy && S.exNoteBusy[noteKey]);
+  const noteDraft = noteOpen
+    ? (S.exNoteDrafts && hasOwn(S.exNoteDrafts, noteKey) ? S.exNoteDrafts[noteKey] : savedNote)
+    : "";
+  const noteHtml = noteOpen
+    ? `<div class="ex-note-ed" role="group" aria-label="${esc(t("exNote.editorAria", {ex:exLabel}))}">
+        <label class="ex-note-ed-lbl" for="ex-note-input-${i}">${esc(t("exNote.label"))}</label>
+        <textarea id="ex-note-input-${i}" class="ex-note-ta" rows="2" maxlength="${EX_NOTE_MAX_LEN}" data-ex-note-idx="${i}" aria-label="${esc(t("exNote.inputAria", {ex:exLabel}))}" placeholder="${esc(t("exNote.placeholder"))}">${esc(noteDraft)}</textarea>
+        <div class="row ex-note-acts">
+          <button type="button" class="btn small primary" data-act="ex-note-save" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.save"))}</button>
+          <button type="button" class="btn small" data-act="ex-note-cancel" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("common.cancel"))}</button>
+          ${savedNote ? `<button type="button" class="btn small danger" data-act="ex-note-del" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.delete"))}</button>` : ""}
+        </div>
+      </div>`
+    : savedNote
+      ? `<div class="ex-note-box" data-ex-note-card="${i}">
+          <div class="ex-note-head">
+            <span class="ex-note-lbl">${esc(t("exNote.label"))}</span>
+            <button type="button" class="link small ex-note-edit-btn" id="ex-note-edit-${i}" data-act="ex-note-open" data-v="${i}" aria-label="${esc(t("exNote.editAria", {ex:exLabel}))}">${esc(t("exNote.edit"))}</button>
+          </div>
+          <p class="ex-note-text">${esc(savedNote)}</p>
+        </div>`
+      : "";
+  const showAddOnHowBar = !!(noteKey && !savedNote && !noteOpen);
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
     <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, tm))}</span></div>
     ${e.why ? `<span class="small muted">${e.name !== e.orig ? esc(t("ex.swappedFrom", {orig:exName(e.orig)})) : ""}${esc(fmtWhy(e.why))}</span>` : ""}
@@ -5601,7 +5977,8 @@ function exCard(e, i, d, date, plan){
     <p class="small">${esc(s.text)} <span class="muted">${esc(t("ex.restBetween", {rest:fmtRest(e.rest)}))}</span></p>
     ${s.stall ? `<p class="tip warn">${esc(t("ex.stall"))}</p>` : ""}
     ${warm}
-    ${howTo(e.name)}
+    ${noteHtml}
+    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel })}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${plan.custom && isTodayAiLocked(date) ? " disabled" : ""}>
@@ -9244,6 +9621,10 @@ document.addEventListener("keydown", ev => {
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
   else if (S.ufb && !S.ufb.busy) { closeTesterFeedback(true); ev.preventDefault(); }
+  else if (S.tab === "today" && S.exNoteOpen && S.exNoteOpen.date === S.date && !S.exNoteBusy?.[S.exNoteOpen.key]) {
+    closeExNoteEditor(true);
+    ev.preventDefault();
+  }
   else if (S.tab === "today" && S.cardioDraft?.[S.date]?.open && !S.busy.cardio) {
     const editId = S.cardioDraft[S.date].editId;
     delete S.cardioDraft[S.date];
@@ -9293,7 +9674,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -9314,8 +9695,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -9620,14 +10001,14 @@ document.addEventListener("click", async ev => {
         focusEl($("#switch-confirm-box button"));
         break;
       }
-      S.ed = null; S.addEx = null; resetTodayAiForDate(date); S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.exNoteOpen = null; resetTodayAiForDate(date); S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(date, plan.key, nextVal); } catch {}
       break;
     }
     case "override-confirm": {
       const sc = S.switchConfirm;
       if (!sc) break;
-      S.ed = null; S.addEx = null; resetTodayAiForDate(sc.date); S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.exNoteOpen = null; resetTodayAiForDate(sc.date); S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(sc.date, sc.fromKey, sc.toKey || null); } catch { render(); }
       break;
     }
@@ -9981,10 +10362,31 @@ document.addEventListener("click", async ev => {
       if (url && !/^https:\/\/\S+$/.test(url)) { toast(t("toast.httpsOnly")); return; }
       S.library = S.library || {links:{}}; S.library.links = {...(S.library.links||{})};
       if (url) S.library.links[v] = url; else delete S.library.links[v];
+      if (S.libDrafts && hasOwn(S.libDrafts, v)) delete S.libDrafts[v];
       render();
       try { S.library = await mutate("app/library", cur => { const l = cur || {links:{}}; l.links = {...(l.links||{})}; if (url) l.links[v] = url; else delete l.links[v]; return l; }); render(); toast(url ? t("toast.favSaved") : t("toast.favRemoved")); } catch (e) { saveErr(e); }
       break;
     }
+    case "ex-note-open": {
+      const idx = +v, date = S.date, plan = planFor(date), ex = plan?.ex?.[idx];
+      const key = exNoteKey(ex?.name || "");
+      if (!key) break;
+      S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+      if (!hasOwn(S.exNoteDrafts, key)) S.exNoteDrafts[key] = getExNoteText(S.profile, key);
+      S.exNoteOpen = { date, i: idx, key };
+      render();
+      focusEl($(`#ex-note-input-${idx}`));
+      break;
+    }
+    case "ex-note-cancel": {
+      const idx = +v;
+      if (S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx) {
+        closeExNoteEditor(true);
+      }
+      break;
+    }
+    case "ex-note-save": await saveExNote(+v, { isDelete: false }); break;
+    case "ex-note-del": await saveExNote(+v, { isDelete: true }); break;
     case "label-open": { const m = (S.days[S.date]?.meals||[]).find(x => x.id === v); S.label = {id:v, base:"100", u:"kJ", e:"", p:"", f:"", c:"", amt:guessAmount(m?.text)}; render(); focusEl($("#lb-e")); break; }
     case "label-close": S.label = null; render(); break;
     case "label-base": S.label.base = v; render(); break;
@@ -11560,7 +11962,8 @@ function recoverPendingDrafts({ immediate = false, force = false, onlyRecoverabl
   }
 }
 function maybeRecoverAfterCloudSuccess(){
-  if (S.rescuingDrafts || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || !S.ready) return;
+  if (S.signingOut || S.rescuingDrafts || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || !S.ready) return;
+  if (hasPendingExNotes()) flushPendingExNotes({ silent: true });
   if ((S.suspendAutoDraftRecovery || 0) > 0) return;
   if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.size > 0) return;
   const useAll = !!S.hasUnsyncedDraftFailure;
@@ -11606,6 +12009,7 @@ let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
   S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+  S.exNoteEpoch = (S.exNoteEpoch || 0) + 1;
   abortTodayAiRequests();
   S.lastSyncedDrafts = {};
   S.localRecoverySessions = {};
@@ -11616,6 +12020,11 @@ function clearUserLocal(id = S.uid || storageUser){
   if (S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys.clear();
   S.cardioDraft = {};
   S.addEx = null;
+  S.exNoteOpen = null;
+  S.exNoteDrafts = Object.create(null);
+  S.exNoteBusy = Object.create(null);
+  S.libDrafts = Object.create(null);
+  S.openCues = new Set();
   S.todayAiByDate = {};
   S.todayAiCommitLocks = {};
   S.switchConfirm = null;
@@ -11943,12 +12352,29 @@ async function logout(btn){
         }
       }
     }
+    const hasInFlightExNote = S.exNoteBusy && Object.keys(S.exNoteBusy).length > 0;
+    if (!S.consentRequired && !hasInFlightExNote && hasPendingExNotes()) {
+      let noteTimer;
+      try {
+        await Promise.race([
+          flushPendingExNotes({ silent: true }),
+          new Promise(r => { noteTimer = setTimeout(r, logoutSyncMs); if (noteTimer && typeof noteTimer.unref === "function") noteTimer.unref(); })
+        ]);
+      } catch {}
+      finally { clearTimeout(noteTimer); }
+    }
     loggedOut = true;
     S.signingOut = true;
     S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+    S.exNoteEpoch = (S.exNoteEpoch || 0) + 1;
     abortTodayAiRequests();
     clearSyncDraftTimers();
     storageUser = null;
+    S.exNoteOpen = null;
+    S.exNoteDrafts = Object.create(null);
+    S.exNoteBusy = Object.create(null);
+    S.libDrafts = Object.create(null);
+    S.openCues = new Set();
     S.drafts = {};
     S.lastSyncedDrafts = {};
     S.localRecoverySessions = {};
@@ -12156,6 +12582,22 @@ document.addEventListener("input", ev => {
     if (st.pending) st.pending = null;
     return;
   }
+  if (el.dataset?.exNoteIdx !== undefined) {
+    const idx = +el.dataset.exNoteIdx;
+    const key = S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx
+      ? S.exNoteOpen.key
+      : exNoteKey(planFor(S.date)?.ex?.[idx]?.name || "");
+    if (key) {
+      S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+      S.exNoteDrafts[key] = el.value;
+    }
+    return;
+  }
+  if (el.dataset?.lib) {
+    S.libDrafts = ensureNullMap(S.libDrafts);
+    S.libDrafts[el.dataset.lib] = el.value;
+    return;
+  }
   if (el.dataset?.rtImportText) {
     const st = el.dataset.rtImportText === "setup" ? ensureSetupUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
     st.importText = el.value;
@@ -12304,6 +12746,13 @@ document.addEventListener("toggle", ev => {
   S.openCues = S.openCues || new Set();
   el.open ? S.openCues.add(el.dataset.cue) : S.openCues.delete(el.dataset.cue);
 }, true);
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => {
+    if (!S.signingOut && S.ready && S.cloud && S.store && S.profile && !S.consentRequired && hasPendingExNotes()) {
+      flushPendingExNotes({ silent: true });
+    }
+  });
+}
 document.addEventListener("submit", ev => { if (ev.target.id === "setup") { ev.preventDefault(); submitSetup(ev.target); } });
 if (typeof window !== "undefined" && window.ritualErrorReporter) {
   window.ritualErrorReporter.configure({
