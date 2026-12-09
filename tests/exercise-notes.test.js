@@ -476,14 +476,15 @@ test('lib/exercise-notes: CRDT merge is commutative, associative, idempotent and
   assert.equal(mergeExNoteEntry(t1, t2).text, '');
 });
 
-test('lib/exercise-notes (Codex P1 #1): tombstone compaction watermark blocks stale resurrection after >200 newer deletions while preserving untouched active notes', () => {
-  // Server has an active untouched Squat (t=500) + Curl deleted at t=2000 + 210 newer tombstones (t=2001..2210)
+test('lib/exercise-notes (Codex P1 #1): tombstone compaction watermark blocks stale resurrection after >max newer deletions while preserving untouched active notes', () => {
+  // Server has an active untouched Squat (t=500) + Curl deleted at t=2000 + (EX_NOTE_MAX_TOMBSTONES + 10) newer tombstones
+  const totalNew = EX_NOTE_MAX_TOMBSTONES + 10;
   const raw = Object.create(null);
   raw.Squat = { text: 'rack pin 6', updatedAt: 500 };
   raw.Curl = { text: '', updatedAt: 2000 };
-  for (let i = 1; i <= 210; i++) raw[`del_${i}`] = { text: '', updatedAt: 2000 + i };
+  for (let i = 1; i <= totalNew; i++) raw[`del_${i}`] = { text: '', updatedAt: 2000 + i };
   const compacted = sanitizeExNotesState(raw, { strict: true });
-  assert.equal(compacted.notes.Curl, undefined, 'Curl tombstone was compacted out of 200-entry window');
+  assert.equal(compacted.notes.Curl, undefined, 'Curl tombstone was compacted out of tombstone window');
   assert.equal(compacted.notes.Squat.text, 'rack pin 6', 'untouched active note stays alive');
   assert.equal(compacted.prunedThrough, 2010, 'watermark tracks max evicted tombstone timestamp');
 
@@ -506,6 +507,22 @@ test('lib/exercise-notes (Codex P1 #1): tombstone compaction watermark blocks st
     { weight: 72, exNotesPrunedThrough: 9999999999999 }
   );
   assert.equal(poisoned.exNotesPrunedThrough, 2010, 'client cannot poison watermark without backed tombstones');
+
+  // Codex R2 P1 #1: incoming tombstone for older active Curl (t=100 -> deleted at t=200)
+  // MUST delete Curl BEFORE tombstone window trimming even when base already holds EX_NOTE_MAX_TOMBSTONES +5m tombstones!
+  const futureBase = Object.create(null);
+  futureBase.Curl = { text: 'old active curl', updatedAt: 100 };
+  const futureTs = Date.now() + 5 * 60_000;
+  for (let i = 1; i <= EX_NOTE_MAX_TOMBSTONES; i++) {
+    futureBase[`fut_${i}`] = { text: '', updatedAt: futureTs + i };
+  }
+  const afterDelAtCap = mergeExNotesState(
+    { notes: futureBase, prunedThrough: 0 },
+    { notes: { Curl: { text: '', updatedAt: 200 } }, prunedThrough: 0 },
+    { strictIncoming: true }
+  );
+  assert.equal(afterDelAtCap.notes.Curl, undefined, 'incoming tombstone deletes active Curl before trimming');
+  assert.equal(afterDelAtCap.prunedThrough, 200, 'evicted Curl tombstone advances prunedThrough to 200');
 
   // Genuine new note on Curl after watermark (t=3000 > 2010) succeeds
   const recreated = mergeExNotesState(afterStale, {
@@ -1074,15 +1091,15 @@ test('HTTP server: cookie-only persistence, validation/sanitization, prototype s
   const staleSnapshotB = (await (await alice.req(profilePath, undefined, cookieB, 'GET')).json()).data;
   assert.equal(staleSnapshotB.exNotes.Curl.text, 'pin 4');
 
-  // Session A deletes Curl (t=6000) and then submits 210 newer tombstones (t=6001..6210),
-  // pruning Curl out of the 200-tombstone window and advancing exNotesPrunedThrough.
+  // Session A deletes Curl (t=6000) and then submits (EX_NOTE_MAX_TOMBSTONES + 10) newer tombstones,
+  // pruning Curl out of the tombstone window and advancing exNotesPrunedThrough.
   const delCurl = await alice.req(profilePath, {
     data: { weight: 72, exNotes: { Curl: { text: '', updatedAt: 6000 } } }
   }, alice.cookie, 'PUT');
   assert.equal(delCurl.status, 200);
 
   const manyTombstones = {};
-  for (let i = 1; i <= 210; i++) manyTombstones[`pruned_${i}`] = { text: '', updatedAt: 6000 + i };
+  for (let i = 1; i <= EX_NOTE_MAX_TOMBSTONES + 10; i++) manyTombstones[`pruned_${i}`] = { text: '', updatedAt: 6000 + i };
   const compactRes = await alice.req(profilePath, {
     data: { weight: 72, exNotes: manyTombstones }
   }, alice.cookie, 'PUT');
@@ -1098,7 +1115,7 @@ test('HTTP server: cookie-only persistence, validation/sanitization, prototype s
   assert.equal(staleResB.status, 200);
 
   const afterStaleB = (await (await alice.req(profilePath, undefined, alice.cookie, 'GET')).json()).data;
-  assert.equal(afterStaleB.exNotes.Curl, undefined, 'deleted Curl must NOT resurrect after >200 newer tombstones');
+  assert.equal(afterStaleB.exNotes.Curl, undefined, 'deleted Curl must NOT resurrect after >max newer tombstones');
   assert.equal(afterStaleB.exNotes.Squat.text, 'rack 6', 'untouched active Squat remains intact');
 
   // Genuine new note on Curl strictly after watermark succeeds
@@ -1109,6 +1126,239 @@ test('HTTP server: cookie-only persistence, validation/sanitization, prototype s
   assert.equal(freshRes.status, 200);
   const afterFresh = (await (await alice.req(profilePath, undefined, alice.cookie, 'GET')).json()).data;
   assert.equal(afterFresh.exNotes.Curl.text, 'new pin 5');
+
+  // Codex R2 P1 #1: HTTP POST /api/doc-commit regression — older active Curl (t=100) + full cap of +5m tombstones
+  // Deleting Curl via client against real HTTP server MUST persist deletion on server & return authoritative docs!
+  const carol = await registerUser(srv, 'notes-carol@example.com', 'carol-strong-pass-123');
+  const carolProfileFullPath = `data/users/${carol.userId}/app/app/profile`;
+  const carolProfileUrl = `/api/doc?path=${encodeURIComponent(carolProfileFullPath)}`;
+  const futureTs = Date.now() + 5 * 60_000;
+  const fullFutureNotes = { '二头弯举': { text: 'older active curl', updatedAt: 100 } };
+  for (let i = 1; i <= EX_NOTE_MAX_TOMBSTONES; i++) {
+    fullFutureNotes[`ft_${i}`] = { text: '', updatedAt: futureTs + i };
+  }
+  const seedCarol = await carol.req(carolProfileUrl, {
+    data: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: fullFutureNotes
+    }
+  }, carol.cookie, 'PUT');
+  assert.equal(seedCarol.status, 200);
+
+  // Wire a VM client directly to Carol's real HTTP /api/doc + /api/doc-commit endpoints!
+  const httpStore = {
+    async get(relPath) {
+      const r = await carol.req(`/api/doc?path=${encodeURIComponent(`data/users/${carol.userId}/app/${relPath}`)}`, undefined, carol.cookie, 'GET');
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      return j.exists ? j.data : null;
+    },
+    async set(relPath, data) {
+      const r = await carol.req(`/api/doc?path=${encodeURIComponent(`data/users/${carol.userId}/app/${relPath}`)}`, { data }, carol.cookie, 'PUT');
+      assert.equal(r.status, 200);
+    },
+    async commit(changes) {
+      const payload = {
+        changes: changes.map(c => ({ ...c, path: `data/users/${carol.userId}/app/${c.path}` }))
+      };
+      const r = await carol.req('/api/doc-commit', payload, carol.cookie, 'POST');
+      const j = await r.json();
+      if (!r.ok) { const err = new Error(j.message || j.error); err.code = j.error; throw err; }
+      const docs = {};
+      if (j.docs) {
+        for (const c of changes) {
+          const full = `data/users/${carol.userId}/app/${c.path}`;
+          if (Object.prototype.hasOwnProperty.call(j.docs, full)) docs[c.path] = j.docs[full];
+        }
+      }
+      return { ...j, docs };
+    },
+    async list() { return []; }
+  };
+  const carolProfileInitial = await httpStore.get('app/profile');
+  const carolApp = createVmApp({
+    uid: carol.userId,
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: carolProfileInitial,
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    store: httpStore
+  });
+  const carolCurlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', carolApp.ctx);
+  await carolApp.clickAct('ex-note-open', carolCurlIdx);
+  await carolApp.clickAct('ex-note-del', carolCurlIdx);
+  assert.equal(carolApp.toastEl.textContent, '已删除动作笔记');
+
+  // Verify directly on server via GET /api/doc that 二头弯举 is ACTUALLY deleted!
+  const carolAfterDel = await httpStore.get('app/profile');
+  const curlEntryAfter = carolAfterDel.exNotes?.['二头弯举'];
+  assert.ok(!curlEntryAfter || curlEntryAfter.text === '', 'server GET /api/doc must confirm 二头弯举 is deleted');
+
+  // Codex R2 P1 #2: 2-device offline flushPendingExNotes() HTTP regression
+  // Device B goes offline and creates a brand-new note on unrelated exercise 深蹲 (baseUpdatedAt=0, queued at T1).
+  // Device A advances global exNotesPrunedThrough to T2 > T1 via unrelated tombstones.
+  // Device B reconnects and flushes -> 深蹲 MUST commit to the server (never silently dropped)!
+  const dave = await registerUser(srv, 'notes-dave@example.com', 'dave-strong-pass-123');
+  const daveHttpStore = {
+    offline: false,
+    async get(relPath) {
+      if (this.offline) { const e = new Error('offline'); e.code = 'network'; throw e; }
+      const r = await dave.req(`/api/doc?path=${encodeURIComponent(`data/users/${dave.userId}/app/${relPath}`)}`, undefined, dave.cookie, 'GET');
+      const j = await r.json();
+      return j.exists ? j.data : null;
+    },
+    async commit(changes) {
+      if (this.offline) { const e = new Error('offline'); e.code = 'network'; throw e; }
+      const r = await dave.req('/api/doc-commit', {
+        changes: changes.map(c => ({ ...c, path: `data/users/${dave.userId}/app/${c.path}` }))
+      }, dave.cookie, 'POST');
+      const j = await r.json();
+      if (!r.ok) { const e = new Error(j.message || j.error); e.code = j.error; throw e; }
+      const docs = {};
+      if (j.docs) {
+        for (const c of changes) {
+          const full = `data/users/${dave.userId}/app/${c.path}`;
+          if (Object.prototype.hasOwnProperty.call(j.docs, full)) docs[c.path] = j.docs[full];
+        }
+      }
+      return { ...j, docs };
+    },
+    async list() { return []; }
+  };
+  const daveProfileUrl = `/api/doc?path=${encodeURIComponent(`data/users/${dave.userId}/app/app/profile`)}`;
+  const daveBaseProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh'
+  };
+  assert.equal((await dave.req(daveProfileUrl, { data: daveBaseProfile }, dave.cookie, 'PUT')).status, 200);
+
+  const daveDeviceB = createVmApp({
+    uid: dave.userId,
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: daveBaseProfile,
+    days: { '2026-11-18': { date: '2026-11-18', override: 'legs', meals: [] } },
+    store: daveHttpStore
+  });
+  // Disconnect Device B and create brand-new offline note on 深蹲
+  daveHttpStore.offline = true;
+  const squatIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "深蹲")', daveDeviceB.ctx);
+  assert.ok(squatIdx >= 0);
+  await daveDeviceB.clickAct('ex-note-open', squatIdx);
+  daveDeviceB.liveInputs.set(`ex-note-input-${squatIdx}`, { value: '深蹲架第6格，脚尖微外展' });
+  await daveDeviceB.clickAct('ex-note-save', squatIdx);
+  daveDeviceB.liveInputs.delete(`ex-note-input-${squatIdx}`);
+  const queuedPending = JSON.parse(daveDeviceB.localStorage.getItem(`bj-user:${dave.userId}:bj-exnotes-pending`));
+  assert.equal(queuedPending['深蹲'].text, '深蹲架第6格，脚尖微外展');
+  assert.equal(queuedPending['深蹲'].baseUpdatedAt, 0, 'brand-new offline note records baseUpdatedAt = 0');
+  const t1 = queuedPending['深蹲'].updatedAt;
+
+  // Meanwhile Device A advances global exNotesPrunedThrough to T2 > T1 via unrelated tombstones!
+  const t2Base = t1 + 60_000;
+  const unrelatedTombstones = {};
+  for (let i = 1; i <= EX_NOTE_MAX_TOMBSTONES + 20; i++) {
+    unrelatedTombstones[`other_del_${i}`] = { text: '', updatedAt: t2Base + i };
+  }
+  assert.equal((await dave.req(daveProfileUrl, { data: { ...daveBaseProfile, exNotes: unrelatedTombstones } }, dave.cookie, 'PUT')).status, 200);
+  const srvBeforeReconnect = (await (await dave.req(daveProfileUrl, undefined, dave.cookie, 'GET')).json()).data;
+  assert.ok(srvBeforeReconnect.exNotesPrunedThrough > t1, 'server watermark strictly exceeds offline note T1');
+
+  // Reconnect Device B and flush -> 深蹲 MUST be persisted on server and NOT silently dropped!
+  daveHttpStore.offline = false;
+  const flushed = await vm.runInContext('flushPendingExNotes({ silent: false })', daveDeviceB.ctx);
+  assert.equal(flushed, true, 'flushPendingExNotes succeeds');
+  assert.equal(daveDeviceB.localStorage.getItem(`bj-user:${dave.userId}:bj-exnotes-pending`), null);
+  const srvAfterReconnect = (await (await dave.req(daveProfileUrl, undefined, dave.cookie, 'GET')).json()).data;
+  assert.equal(srvAfterReconnect.exNotes['深蹲']?.text, '深蹲架第6格，脚尖微外展', 'unrelated offline Squat note persisted on server past compaction watermark');
+  assert.ok(srvAfterReconnect.exNotes['深蹲'].updatedAt > srvBeforeReconnect.exNotesPrunedThrough);
+});
+
+test('client VM (Codex R2 P1 #3): two devices with legacy same-name timed exercises of different prescriptions preserve both DOM set drafts across exId adoption & remapping', async () => {
+  // Legacy custom routine WITHOUT pre-persisted exIds containing TWO same-name timed exercises with different prescriptions!
+  const legacyProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3,
+    customRoutines: [{
+      id: 'rt_plank_pair',
+      name: '核心双组',
+      exercises: [
+        { name: '平板支撑（秒）', sets: 2, lo: 30, hi: 30, timed: true, bw: true },
+        { name: '平板支撑（秒）', sets: 3, lo: 60, hi: 60, timed: true, bw: true }
+      ]
+    }]
+  };
+
+  // Part A (Layer 1 — deterministic legacy migration IDs): shared server store, Device A & Device B hydrate independently
+  const sharedStore = makeMemoryStore({ 'app/profile': legacyProfile });
+  const deviceA = createVmApp({ uid: 'uSame', lang: 'zh', date: '2026-11-18', profile: legacyProfile, store: sharedStore });
+  const domSetElsB = [
+    { dataset: { set: '0.0.w' }, value: '12.5' },
+    { dataset: { set: '0.0.r' }, value: '41' },
+    { dataset: { set: '1.0.w' }, value: '25' },
+    { dataset: { set: '1.0.r' }, value: '52' }
+  ];
+  const deviceB = createVmApp({
+    uid: 'uSame', lang: 'zh', date: '2026-11-18', profile: legacyProfile, store: sharedStore,
+    domQueryAll: sel => (sel === 'input[data-set]' ? domSetElsB : [])
+  });
+
+  // Both devices derive identical deterministic legacy exIds!
+  const aIds = vm.runInContext('S.profile.customRoutines[0].exercises.map(e => e.exId)', deviceA.ctx);
+  const bIds = vm.runInContext('S.profile.customRoutines[0].exercises.map(e => e.exId)', deviceB.ctx);
+  assert.equal(aIds[0], bIds[0]);
+  assert.equal(aIds[1], bIds[1]);
+  assert.notEqual(aIds[0], aIds[1], 'same-name slots with different prescriptions get distinct deterministic exIds');
+
+  // Device A saves a note first, persisting A's exIds to server
+  await deviceA.clickAct('ex-note-open', 0);
+  deviceA.liveInputs.set('ex-note-input-0', { value: 'A设备备注' });
+  await deviceA.clickAct('ex-note-save', 0);
+  deviceA.liveInputs.delete('ex-note-input-0');
+
+  // Device B has 12.5 kg / 41 s and 25 kg / 52 s in DOM inputs before draft sync, then saves a note
+  await deviceB.clickAct('ex-note-open', 0);
+  deviceB.liveInputs.set('ex-note-input-0', { value: 'B设备备注' });
+  await deviceB.clickAct('ex-note-save', 0);
+  deviceB.liveInputs.delete('ex-note-input-0');
+
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].w', deviceB.ctx), '12.5');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].r', deviceB.ctx), '41');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].w', deviceB.ctx), '25');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].r', deviceB.ctx), '52');
+
+  // Part B (Layer 2 — active draft exId remapping): simulate an older client persisting DIFFERENT random exIds to server!
+  const srvDoc = sharedStore.docs.get('app/profile');
+  srvDoc.customRoutines[0].exercises[0].exId = 'ex_older_client_0';
+  srvDoc.customRoutines[0].exercises[1].exId = 'ex_older_client_1';
+  sharedStore.docs.set('app/profile', srvDoc);
+
+  // Device B edits note again -> reconciles its local exIds to ex_older_client_0 / ex_older_client_1 AND preserves BOTH drafts!
+  await deviceB.clickAct('ex-note-open', 0);
+  deviceB.liveInputs.set('ex-note-input-0', { value: 'B设备二次备注' });
+  await deviceB.clickAct('ex-note-save', 0);
+  deviceB.liveInputs.delete('ex-note-input-0');
+
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[0].exId', deviceB.ctx), 'ex_older_client_0');
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[1].exId', deviceB.ctx), 'ex_older_client_1');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].w', deviceB.ctx), '12.5');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].r', deviceB.ctx), '41');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].w', deviceB.ctx), '25');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].r', deviceB.ctx), '52');
+  assert.match(deviceB.appEl.innerHTML, /value="12\.5"/);
+  assert.match(deviceB.appEl.innerHTML, /value="41"/);
+  assert.match(deviceB.appEl.innerHTML, /value="25"/);
+  assert.match(deviceB.appEl.innerHTML, /value="52"/);
 });
 
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */

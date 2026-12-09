@@ -321,6 +321,7 @@ async function handle(req, res){
         return {...change, path: ownPath(change.path, user, true)};
       });
       if (new Set(changes.map(change => change.path)).size !== changes.length) throw httpErr(400, "bad_request");
+      const written = {};
       docQuota.transaction(() => {
         for (const {path, before} of changes) {
           if (JSON.stringify(getDoc(path)) !== JSON.stringify(before)) throw httpErr(409, "doc_conflict", "数据已在其他页面更新，请重试");
@@ -329,10 +330,11 @@ async function handle(req, res){
           if (after !== undefined) {
             const next = prepareProfileDocForWrite(path, before, after);
             putDoc(path, user.id, next, docQuota.writeInTransaction);
+            written[path] = next;
           }
         }
       });
-      return send(res, 200, {ok: true});
+      return send(res, 200, {ok: true, docs: written});
     }
     if (p === "/api/doc") {
       const dp = ownPath(url.searchParams.get("path"), user, true);

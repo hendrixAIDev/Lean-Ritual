@@ -2731,7 +2731,19 @@ function mkCloud(db, prefix){
   return {
     async get(p){ const s = await db.doc(P(p)).get(); noteCloudOk(); return s.exists ? clone(s.data()) : null; },
     async set(p, d){ await db.doc(P(p)).set(d); noteCloudOk(); },
-    async commit(changes){ const res = await db.commit(changes.map(change => ({...change, path:P(change.path)}))); noteCloudOk(); return res; },
+    async commit(changes){
+      const res = await db.commit(changes.map(change => ({...change, path:P(change.path)})));
+      noteCloudOk();
+      if (res && res.docs && typeof res.docs === "object") {
+        const docs = {};
+        for (const ch of changes) {
+          const full = P(ch.path);
+          if (hasOwn(res.docs, full)) docs[ch.path] = clone(res.docs[full]);
+        }
+        return { ...res, docs };
+      }
+      return res;
+    },
     async del(p){ await db.doc(P(p)).delete(); noteCloudOk(); },
     async list(col, opt={}){ let q = db.collection(P(col)); if (opt.order) q = q.orderBy(opt.order, "desc"); if (opt.limit) q = q.limit(opt.limit); const s = await q.get(); noteCloudOk(); return s.docs.map(d => ({id:d.id, data:clone(d.data())})); }
   };
@@ -2827,6 +2839,47 @@ function cleanRoutineText(s, max){
   if (typeof s !== "string") return "";
   return clipText(s.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " "), max);
 }
+function legacyHash12(str){
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b1;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 ^= c; h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (c + i) & 0xffff; h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(36).padStart(7, "0").slice(-7) + h2.toString(36).padStart(5, "0").slice(-5);
+}
+function makeDeterministicRoutineId(slotIdx, name, rawEx, seen = new Set()){
+  const exSig = (Array.isArray(rawEx) ? rawEx : []).map(x => [
+    typeof x?.name === "string" ? canonExName(cleanRoutineText(x.name, CUSTOM_EX_NAME_MAX)) : "",
+    x?.sets ?? null, x?.lo ?? null, x?.hi ?? null, !!x?.timed, !!x?.bw
+  ]);
+  const sig = JSON.stringify([slotIdx, String(name || ""), exSig]);
+  let id = "rt_leg_" + legacyHash12(sig);
+  let n = 2;
+  while (seen.has(id) || RESERVED_SESSION_KEYS.has(id)) {
+    id = "rt_leg_" + legacyHash12(sig + "#" + (n++));
+  }
+  seen.add(id);
+  return id;
+}
+function makeDeterministicExId(scopeKey, slotIdx, ex, seen = null){
+  const sig = JSON.stringify([
+    String(scopeKey || ""),
+    slotIdx,
+    String(ex.name || ""),
+    ex.sets, ex.lo, ex.hi,
+    !!ex.timed, !!ex.bw,
+    ex.restSec ?? null,
+    ex.inc ?? null
+  ]);
+  let id = "ex_leg_" + legacyHash12(sig);
+  let n = 2;
+  while (seen && seen.has(id)) {
+    id = "ex_leg_" + legacyHash12(sig + "#" + (n++));
+  }
+  if (seen) seen.add(id);
+  return id;
+}
 function makeRoutineId(seen = new Set()){
   let id;
   do { id = "rt_" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8); } while (seen.has(id) || RESERVED_SESSION_KEYS.has(id));
@@ -2839,7 +2892,7 @@ function makeExId(seen = null){
   if (seen) seen.add(id);
   return id;
 }
-function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null } = {}){
+function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null, deterministicSeed = null } = {}){
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   if (typeof raw.name !== "string") return null;
   const cleaned = cleanRoutineText(raw.name, CUSTOM_EX_NAME_MAX);
@@ -2879,11 +2932,16 @@ function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null } = 
   const inc = bw ? 0 : (!incRes.missing && incRes.value > 0 && incRes.value <= 20 ? Math.round(incRes.value * 2) / 2 : (meta?.inc ?? (hi <= 8 ? 2.5 : 1)));
   const rawExId = typeof raw.exId === "string" ? raw.exId.trim() : "";
   let exId = /^[A-Za-z0-9_-]{3,40}$/.test(rawExId) && (!seenExIds || !seenExIds.has(rawExId)) ? rawExId : null;
-  if (!exId && generateId) exId = makeExId(seenExIds);
-  else if (exId && seenExIds) seenExIds.add(exId);
+  if (!exId && generateId) {
+    exId = deterministicSeed
+      ? makeDeterministicExId(deterministicSeed.scopeKey, deterministicSeed.slotIdx, { name, sets: setsRes.value, lo: loRes.value, hi, timed, bw, restSec, inc }, seenExIds)
+      : makeExId(seenExIds);
+  } else if (exId && seenExIds) {
+    seenExIds.add(exId);
+  }
   return { ...(exId ? { exId } : {}), name, sets: setsRes.value, lo: loRes.value, hi, timed, restSec, inc, bw };
 }
-function sanitizeCustomRoutines(list, { generateId = false } = {}){
+function sanitizeCustomRoutines(list, { generateId = false, deterministicLegacyIds = false } = {}){
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
@@ -2892,19 +2950,27 @@ function sanitizeCustomRoutines(list, { generateId = false } = {}){
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     if (item.name !== undefined && item.name !== null && typeof item.name !== "string") continue;
     const rawEx = Array.isArray(item.exercises) ? item.exercises : [];
+    const name = (typeof item.name === "string" ? cleanRoutineText(item.name, CUSTOM_ROUTINE_NAME_MAX) : "") || t("rt.defaultName", {n: out.length + 1});
+    const rawId = typeof item.id === "string" ? item.id.trim() : "";
+    const hasValidRawId = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) && !seen.has(rawId);
+    const provisionalId = hasValidRawId
+      ? rawId
+      : (deterministicLegacyIds ? makeDeterministicRoutineId(i, name, rawEx, new Set(seen)) : null);
     const exercises = [];
     const seenExIds = new Set();
     for (let j = 0; j < rawEx.length && exercises.length < CUSTOM_ROUTINE_EX_MAX; j++) {
-      const ex = sanitizeCustomExercise(rawEx[j], { generateId, seenExIds });
+      const ex = sanitizeCustomExercise(rawEx[j], {
+        generateId,
+        seenExIds,
+        deterministicSeed: deterministicLegacyIds ? { scopeKey: provisionalId || ("rt_" + i), slotIdx: j } : null
+      });
       if (ex) exercises.push(ex);
     }
     if (!exercises.length) continue;
-    const rawId = typeof item.id === "string" ? item.id.trim() : "";
-    let id = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) && !seen.has(rawId)
+    const id = hasValidRawId
       ? rawId
-      : makeRoutineId(seen);
+      : (deterministicLegacyIds ? makeDeterministicRoutineId(i, name, rawEx, seen) : makeRoutineId(seen));
     seen.add(id);
-    const name = (typeof item.name === "string" ? cleanRoutineText(item.name, CUSTOM_ROUTINE_NAME_MAX) : "") || t("rt.defaultName", {n: out.length + 1});
     out.push({ id, name, exercises });
   }
   return out;
@@ -2944,7 +3010,7 @@ function normOverrideKey(v){
 const EX_NOTE_MAX_LEN = 500;
 const EX_NOTE_KEY_MAX = 80;
 const EX_NOTE_MAX_ENTRIES = 200;
-const EX_NOTE_MAX_TOMBSTONES = 200;
+const EX_NOTE_MAX_TOMBSTONES = 2000;
 const EX_NOTE_MAX_TS = 8640000000000000;
 const EX_NOTES_PENDING_KEY = "bj-exnotes-pending";
 const EX_NOTE_NON_RETRYABLE_ERRS = new Set(["invalid_ex_notes", "bad_request", "doc_quota", "forbidden", "consent_required", "account_deleting", "session_expired"]);
@@ -3034,10 +3100,9 @@ function pruneExNotes(map, prevPrunedThrough = 0){
   }
   return { notes: out, prunedThrough };
 }
-function sanitizeExNotesState(raw, prevPrunedThrough = 0){
-  const wm = parseExNoteUpdatedAt(prevPrunedThrough);
+function parseExNotesRaw(raw){
   const out = Object.create(null);
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { notes: out, prunedThrough: wm };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const rawKey of Object.keys(raw)) {
     const key = exNoteKey(rawKey);
     if (!key) continue;
@@ -3057,18 +3122,25 @@ function sanitizeExNotesState(raw, prevPrunedThrough = 0){
     const cand = { text, updatedAt };
     out[key] = hasOwn(out, key) ? mergeExNoteEntry(out[key], cand) : cand;
   }
-  return pruneExNotes(out, wm);
+  return out;
+}
+function sanitizeExNotesState(raw, prevPrunedThrough = 0){
+  const wm = parseExNoteUpdatedAt(prevPrunedThrough);
+  return pruneExNotes(parseExNotesRaw(raw), wm);
 }
 function sanitizeExNotes(raw, prevPrunedThrough = 0){
   return sanitizeExNotesState(raw, prevPrunedThrough).notes;
 }
 function mergeExNotesState(baseState, incomingState){
   const base = sanitizeExNotesState(baseState?.notes, baseState?.prunedThrough || 0);
-  const incoming = sanitizeExNotesState(incomingState?.notes, incomingState?.prunedThrough || 0);
+  const incomingWm = parseExNoteUpdatedAt(incomingState?.prunedThrough);
+  // Parse incoming WITHOUT pre-pruning tombstones so every incoming tombstone deletes
+  // its target active note before any tombstone window compaction runs.
+  const incomingRaw = parseExNotesRaw(incomingState?.notes);
   const merged = Object.create(null);
   for (const k of Object.keys(base.notes)) merged[k] = base.notes[k];
-  for (const k of Object.keys(incoming.notes)) {
-    const inc = incoming.notes[k];
+  for (const k of Object.keys(incomingRaw)) {
+    const inc = incomingRaw[k];
     if (hasOwn(merged, k)) {
       merged[k] = mergeExNoteEntry(merged[k], inc);
     } else if (base.prunedThrough > 0 && inc.updatedAt <= base.prunedThrough) {
@@ -3077,7 +3149,7 @@ function mergeExNotesState(baseState, incomingState){
       merged[k] = inc;
     }
   }
-  return pruneExNotes(merged, Math.max(base.prunedThrough, incoming.prunedThrough));
+  return pruneExNotes(merged, Math.max(base.prunedThrough, incomingWm));
 }
 function mergeExNotes(baseRaw, incomingRaw, basePrunedThrough = 0, incomingPrunedThrough = 0){
   return mergeExNotesState(
@@ -3095,6 +3167,17 @@ function applyExNotesMerge(profile, patchNotes, patchPrunedThrough = 0){
   else delete profile.exNotes;
   if (res.prunedThrough > 0) profile.exNotesPrunedThrough = res.prunedThrough;
   else delete profile.exNotesPrunedThrough;
+}
+function maxExNoteTimestamp(p, extraMap = null){
+  let maxTs = parseExNoteUpdatedAt(p?.exNotesPrunedThrough);
+  for (const map of [p?.exNotes, extraMap]) {
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    for (const k of Object.keys(map)) {
+      const ts = parseExNoteUpdatedAt(map[k]?.updatedAt);
+      if (ts > maxTs) maxTs = ts;
+    }
+  }
+  return maxTs;
 }
 function getExNoteEntry(p, rawName){
   const k = exNoteKey(rawName);
@@ -3116,18 +3199,61 @@ function getExNoteText(p, rawName){
   const entry = getExNoteEntry(p, rawName);
   return entry ? entry.text : "";
 }
+function sanitizePendingExNotes(raw){
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const rawKey of Object.keys(raw)) {
+    const key = exNoteKey(rawKey);
+    if (!key) continue;
+    const rawVal = raw[rawKey];
+    let text = "";
+    let updatedAt = 0;
+    let baseUpdatedAt = 0;
+    if (typeof rawVal === "string") {
+      text = cleanExNoteText(rawVal);
+    } else if (rawVal && typeof rawVal === "object" && !Array.isArray(rawVal) && typeof rawVal.text === "string") {
+      text = cleanExNoteText(rawVal.text);
+      updatedAt = parseExNoteUpdatedAt(rawVal.updatedAt);
+      baseUpdatedAt = parseExNoteUpdatedAt(rawVal.baseUpdatedAt);
+    } else {
+      continue;
+    }
+    if (text === "" && updatedAt <= 0) continue;
+    const cand = { text, updatedAt, baseUpdatedAt };
+    if (hasOwn(out, key)) {
+      const winner = mergeExNoteEntry(out[key], cand);
+      out[key] = winner === cand ? cand : out[key];
+    } else {
+      out[key] = cand;
+    }
+  }
+  return out;
+}
 function readPendingExNotes(){
   if (S.signingOut || !storageUser) return Object.create(null);
-  return sanitizeExNotes(lsGet(EX_NOTES_PENDING_KEY, null));
+  return sanitizePendingExNotes(lsGet(EX_NOTES_PENDING_KEY, null));
 }
 function writePendingExNotes(map, expectedUid = S.uid || storageUser){
   if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
-  const cleaned = sanitizeExNotes(map);
+  const cleaned = sanitizePendingExNotes(map);
   if (Object.keys(cleaned).length) lsSet(EX_NOTES_PENDING_KEY, cleaned);
   else lsDel(EX_NOTES_PENDING_KEY);
 }
 function hasPendingExNotes(){
   return Object.keys(readPendingExNotes()).length > 0;
+}
+function isPendingOpSupersededByServer(op, srvEntry, srvWm){
+  if (!op) return true;
+  if (srvEntry) {
+    if (srvEntry.text === op.text && srvEntry.updatedAt >= op.updatedAt) return true;
+    if (srvEntry.updatedAt > op.baseUpdatedAt && srvEntry.updatedAt > op.updatedAt) return true;
+    return false;
+  }
+  // Absent on server: ONLY treat as superseded by compaction if this op edited a
+  // pre-existing note (baseUpdatedAt > 0) that was compacted at >= op.updatedAt.
+  // Brand-new offline notes (baseUpdatedAt === 0) are NEVER dropped by compaction!
+  if (op.baseUpdatedAt > 0 && srvWm >= op.baseUpdatedAt && op.updatedAt <= srvWm) return true;
+  return false;
 }
 function pruneSupersededPendingExNotes(serverNotes, serverPrunedThrough = 0, expectedUid = S.uid || storageUser){
   if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
@@ -3138,36 +3264,111 @@ function pruneSupersededPendingExNotes(serverNotes, serverPrunedThrough = 0, exp
   const srv = sanitizeExNotes(serverNotes, srvWm);
   let changed = false;
   for (const k of keys) {
-    if (hasOwn(srv, k)) {
-      if (sameVal(mergeExNoteEntry(srv[k], pending[k]), srv[k])) {
-        delete pending[k];
-        changed = true;
-      }
-    } else if (srvWm > 0 && pending[k].updatedAt <= srvWm) {
+    const srvEntry = hasOwn(srv, k) ? srv[k] : null;
+    if (isPendingOpSupersededByServer(pending[k], srvEntry, srvWm)) {
       delete pending[k];
       changed = true;
     }
   }
   if (changed) writePendingExNotes(pending, expectedUid);
 }
+function overlayPendingExNotesForDisplay(profile, pending){
+  if (!profile || !pending) return;
+  const keys = Object.keys(pending);
+  if (!keys.length) return;
+  const srvWm = parseExNoteUpdatedAt(profile.exNotesPrunedThrough);
+  const patch = Object.create(null);
+  let nextTs = maxExNoteTimestamp(profile, pending);
+  for (const k of keys) {
+    const op = pending[k];
+    const srvEntry = getExNoteEntry(profile, k);
+    if (isPendingOpSupersededByServer(op, srvEntry, srvWm)) continue;
+    const displayTs = (!srvEntry && srvWm > 0 && op.updatedAt <= srvWm)
+      ? (++nextTs)
+      : op.updatedAt;
+    patch[k] = { text: op.text, updatedAt: displayTs };
+  }
+  if (Object.keys(patch).length) applyExNotesMerge(profile, patch);
+}
 let flushingPendingExNotes = false;
 async function flushPendingExNotes({ silent = true } = {}){
   if (flushingPendingExNotes || S.signingOut || !S.store || !S.profile || S.consentRequired) return false;
   const reqUid = S.uid || storageUser || null;
   const reqEpoch = S.exNoteEpoch || 0;
-  const pending = readPendingExNotes();
-  const keys = Object.keys(pending);
+  const pendingSnapshot = readPendingExNotes();
+  const keys = Object.keys(pendingSnapshot);
   if (!keys.length) return true;
   flushingPendingExNotes = true;
   try {
+    let resolvedPatch = Object.create(null);
+    let supersededKeys = new Set();
+    let hadConflict = false;
     const saved = await updateProfile(p => {
-      applyExNotesMerge(p, pending);
-    }, { quiet: true, silent });
+      resolvedPatch = Object.create(null);
+      supersededKeys = new Set();
+      hadConflict = false;
+      const srvWm = parseExNoteUpdatedAt(p?.exNotesPrunedThrough);
+      let nextTs = Math.max(Date.now(), maxExNoteTimestamp(p, pendingSnapshot));
+      for (const k of keys) {
+        const op = pendingSnapshot[k];
+        const srvEntry = getExNoteEntry(p, k);
+        if (srvEntry) {
+          if (srvEntry.text === op.text && srvEntry.updatedAt >= op.updatedAt) {
+            supersededKeys.add(k);
+          } else if (srvEntry.updatedAt > op.baseUpdatedAt && srvEntry.updatedAt > op.updatedAt) {
+            supersededKeys.add(k);
+            if (srvEntry.text !== op.text) hadConflict = true;
+          } else {
+            nextTs = Math.max(nextTs + 1, op.updatedAt, srvEntry.updatedAt + 1);
+            resolvedPatch[k] = { text: op.text, updatedAt: nextTs };
+          }
+        } else if (op.baseUpdatedAt > 0 && srvWm >= op.baseUpdatedAt && op.updatedAt <= srvWm) {
+          supersededKeys.add(k);
+          if (op.text !== "") hadConflict = true;
+        } else {
+          // Brand-new offline note (baseUpdatedAt === 0) or newer-than-watermark edit:
+          // re-stamp strictly above server watermark and max server note timestamp.
+          nextTs = Math.max(nextTs + 1, op.updatedAt, srvWm + 1);
+          resolvedPatch[k] = { text: op.text, updatedAt: nextTs };
+        }
+      }
+      if (Object.keys(resolvedPatch).length) applyExNotesMerge(p, resolvedPatch);
+    }, { quiet: true, silent, authoritative: true });
     if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return false;
-    pruneSupersededPendingExNotes(saved?.exNotes, saved?.exNotesPrunedThrough || 0, reqUid);
+    // Verify each flushed key against the authoritative persisted server profile before removing from pending!
+    const curPending = readPendingExNotes();
+    const srvWm = parseExNoteUpdatedAt(saved?.exNotesPrunedThrough);
+    let pendingChanged = false;
+    for (const k of keys) {
+      if (!hasOwn(curPending, k) || curPending[k].updatedAt !== pendingSnapshot[k].updatedAt) continue;
+      const op = pendingSnapshot[k];
+      const persistedEntry = getExNoteEntry(saved, k);
+      const persistedText = persistedEntry ? persistedEntry.text : "";
+      if (hasOwn(resolvedPatch, k)) {
+        const sentTs = resolvedPatch[k].updatedAt;
+        if (persistedText === op.text) {
+          delete curPending[k];
+          pendingChanged = true;
+        } else if (persistedEntry && persistedEntry.updatedAt > sentTs) {
+          delete curPending[k];
+          pendingChanged = true;
+          hadConflict = true;
+        }
+        // Otherwise: neither persisted nor legitimately superseded -> keep in pending!
+      } else if (supersededKeys.has(k) && isPendingOpSupersededByServer(op, persistedEntry, srvWm)) {
+        delete curPending[k];
+        pendingChanged = true;
+      }
+    }
+    if (pendingChanged) writePendingExNotes(curPending, reqUid);
     const remaining = readPendingExNotes();
-    if (S.profile && Object.keys(remaining).length) applyExNotesMerge(S.profile, remaining);
+    if (S.profile && Object.keys(remaining).length) overlayPendingExNotesForDisplay(S.profile, remaining);
     if (S.profile && S.ready) render();
+    if (hadConflict && S.ready && !silent) {
+      const conflictMsg = t("exNote.toastConflict");
+      toast(conflictMsg, 4000);
+      announce(conflictMsg);
+    }
     return !hasPendingExNotes();
   } catch (e) {
     if (!S.signingOut && (S.exNoteEpoch || 0) === reqEpoch && (S.uid || storageUser || null) === reqUid) {
@@ -3272,13 +3473,14 @@ async function saveExNote(idx, { isDelete = false } = {}){
 
   const pending = readPendingExNotes();
   const prevPending = hasOwn(pending, key) ? pending[key] : null;
-  const prevTs = Math.max(prevEntry?.updatedAt || 0, prevPending?.updatedAt || 0, parseExNoteUpdatedAt(S.profile?.exNotesPrunedThrough));
+  const baseUpdatedAt = prevPending ? prevPending.baseUpdatedAt : (prevEntry?.updatedAt || 0);
+  const prevTs = Math.max(prevEntry?.updatedAt || 0, prevPending?.updatedAt || 0, maxExNoteTimestamp(S.profile, pending));
   const updatedAt = Math.max(Date.now(), prevTs + 1);
   const entry = { text, updatedAt };
   const patch = Object.create(null);
   patch[key] = entry;
 
-  pending[key] = entry;
+  pending[key] = { text, updatedAt, baseUpdatedAt };
   writePendingExNotes(pending, reqUid);
   applyExNotesMerge(S.profile, patch);
   S.exNoteOpen = null;
@@ -3294,16 +3496,26 @@ async function saveExNote(idx, { isDelete = false } = {}){
   try {
     const saved = await updateProfile(p => {
       applyExNotesMerge(p, patch);
-    }, { quiet: true, silent: true });
+    }, { quiet: true, silent: true, authoritative: true });
     if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
-    pruneSupersededPendingExNotes(saved?.exNotes, saved?.exNotesPrunedThrough || 0, reqUid);
+    // Re-verify persisted server truth strictly from authoritative response before clearing pending or toasting!
+    const persistedEntry = getExNoteEntry(saved, key);
+    const finalText = persistedEntry ? persistedEntry.text : "";
+    const won = finalText === entry.text;
+    const srvWm = parseExNoteUpdatedAt(saved?.exNotesPrunedThrough);
+    const curPending = readPendingExNotes();
+    if (hasOwn(curPending, key) && curPending[key].updatedAt === updatedAt) {
+      if (won || isPendingOpSupersededByServer(curPending[key], persistedEntry, srvWm)) {
+        delete curPending[key];
+        writePendingExNotes(curPending, reqUid);
+      }
+    }
+    pruneSupersededPendingExNotes(saved?.exNotes, srvWm, reqUid);
     const remainingPending = readPendingExNotes();
     if (S.profile && Object.keys(remainingPending).length) {
-      applyExNotesMerge(S.profile, remainingPending);
+      overlayPendingExNotesForDisplay(S.profile, remainingPending);
     }
     delete S.exNoteBusy[key];
-    const finalText = getExNoteText(saved, key);
-    const won = finalText === entry.text;
     render();
     if (!won) {
       focusExNoteBtn(idx, !!finalText);
@@ -3387,6 +3599,135 @@ function carryOverLegacyCustomRoutines(rawRoutines, refRoutines){
     return { ...raw, ...(nextId ? { id: nextId } : {}), exercises: nextExercises };
   });
 }
+function exSignatureMatch(a, b){
+  if (!a || !b) return false;
+  return canonExName(a.name || "") === canonExName(b.name || "")
+    && Number(a.sets) === Number(b.sets)
+    && Number(a.lo) === Number(b.lo)
+    && Number(a.hi) === Number(b.hi)
+    && Boolean(a.timed) === Boolean(b.timed)
+    && Boolean(a.bw) === Boolean(b.bw);
+}
+function buildExIdRemap(prevList, nextList){
+  const remap = new Map();
+  if (!Array.isArray(prevList) || !Array.isArray(nextList) || !prevList.length || !nextList.length) return remap;
+  const prevIds = new Set(prevList.map(e => e?.exId).filter(Boolean));
+  const nextIds = new Set(nextList.map(e => e?.exId).filter(Boolean));
+  const claimedNext = new Set();
+  const tryMatch = (prevEx, pred) => {
+    const j = nextList.findIndex((n, idx) => !claimedNext.has(idx) && n?.exId && !prevIds.has(n.exId) && pred(n, idx));
+    if (j < 0) return false;
+    claimedNext.add(j);
+    remap.set(prevEx.exId, nextList[j].exId);
+    return true;
+  };
+  prevList.forEach((prevEx, i) => {
+    if (!prevEx?.exId || nextIds.has(prevEx.exId)) return;
+    if (tryMatch(prevEx, (n, j) => j === i && exSignatureMatch(prevEx, n))) return;
+    if (tryMatch(prevEx, n => exSignatureMatch(prevEx, n))) return;
+    tryMatch(prevEx, (n, j) => j === i && canonExName(prevEx.name || "") === canonExName(n.name || ""));
+  });
+  return remap;
+}
+function remapExIdKeysInObj(obj, remap){
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  let changed = false;
+  for (const [oldId, newId] of remap.entries()) {
+    const oldK = "id:" + oldId, newK = "id:" + newId;
+    if (hasOwn(obj, oldK) && !hasOwn(obj, newK)) {
+      obj[newK] = obj[oldK];
+      delete obj[oldK];
+      changed = true;
+    }
+  }
+  return changed;
+}
+function remapExIdList(arr, remap){
+  if (!Array.isArray(arr)) return false;
+  let changed = false;
+  for (let i = 0; i < arr.length; i++) {
+    const v = String(arr[i] || "");
+    if (v.startsWith("id:")) {
+      const mapped = remap.get(v.slice(3));
+      if (mapped) { arr[i] = "id:" + mapped; changed = true; }
+    }
+  }
+  return changed;
+}
+function remapDraftExIds(draft, remap){
+  if (!draft || !Array.isArray(draft.exercises)) return false;
+  let changed = false;
+  for (const ex of draft.exercises) {
+    if (ex?.exId && remap.has(ex.exId)) {
+      ex.exId = remap.get(ex.exId);
+      changed = true;
+    }
+  }
+  return changed;
+}
+function reconcileProfileExIdChanges(prevProfile, nextProfile){
+  if (!prevProfile || !nextProfile) return;
+  const remapsBySession = new Map();
+  const prevRts = Array.isArray(prevProfile.customRoutines) ? prevProfile.customRoutines : [];
+  const nextRts = Array.isArray(nextProfile.customRoutines) ? nextProfile.customRoutines : [];
+  for (const prevRt of prevRts) {
+    if (!prevRt?.id) continue;
+    const nextRt = nextRts.find(r => r?.id === prevRt.id);
+    if (!nextRt) continue;
+    const rm = buildExIdRemap(prevRt.exercises, nextRt.exercises);
+    if (rm.size) remapsBySession.set(prevRt.id, rm);
+  }
+  if (prevProfile.programAdded && nextProfile.programAdded) {
+    for (const k of Object.keys(prevProfile.programAdded)) {
+      if (!hasOwn(nextProfile.programAdded, k)) continue;
+      const rm = buildExIdRemap(prevProfile.programAdded[k], nextProfile.programAdded[k]);
+      if (rm.size) remapsBySession.set(k, rm);
+    }
+  }
+  if (!remapsBySession.size) return;
+  let draftsChanged = false;
+  let baselinesChanged = false;
+  let recoveryChanged = false;
+  for (const [sessionKey, remap] of remapsBySession.entries()) {
+    for (const [dk, dr] of Object.entries(S.drafts || {})) {
+      const k = String(dr?.key || dk.split("|")[1] || "");
+      if (k === sessionKey && remapDraftExIds(dr, remap)) draftsChanged = true;
+    }
+    for (const [dk, bl] of Object.entries(S.lastSyncedDrafts || {})) {
+      const k = String(bl?.draft?.key || dk.split("|")[1] || "");
+      if (k === sessionKey && bl?.draft && remapDraftExIds(bl.draft, remap)) baselinesChanged = true;
+    }
+    for (const rec of Object.values(S.localRecoverySessions || {})) {
+      if (rec?.sessionKey === sessionKey || rec?.sourceKey === sessionKey) {
+        if (rec.snapshot?.exercises) {
+          for (const ex of rec.snapshot.exercises) {
+            if (ex?.exId && remap.has(ex.exId)) { ex.exId = remap.get(ex.exId); recoveryChanged = true; }
+          }
+        }
+        if (rec.customizations?.exEdits && remapExIdKeysInObj(rec.customizations.exEdits, remap)) recoveryChanged = true;
+        if (rec.customizations?.removedEx && remapExIdList(rec.customizations.removedEx, remap)) recoveryChanged = true;
+      }
+    }
+    for (const day of Object.values(S.days || {})) {
+      const b = day?.sessions && hasOwn(day.sessions, sessionKey) ? day.sessions[sessionKey] : null;
+      if (b) {
+        if (b.workoutDraft) remapDraftExIds(b.workoutDraft, remap);
+        if (b.exEdits) remapExIdKeysInObj(b.exEdits, remap);
+        if (b.removedEx) remapExIdList(b.removedEx, remap);
+      }
+      if (PROGRAM[sessionKey]) {
+        if (day?.exEdits) remapExIdKeysInObj(day.exEdits, remap);
+        if (day?.removedEx) remapExIdList(day.removedEx, remap);
+      }
+    }
+    if (S.ed && S.ed.planKey === sessionKey && S.ed.exId && remap.has(S.ed.exId)) {
+      S.ed.exId = remap.get(S.ed.exId);
+    }
+  }
+  if (draftsChanged) persistDrafts();
+  if (baselinesChanged) persistDraftBaselines();
+  if (recoveryChanged) persistLocalRecoverySessions();
+}
 function migrateProfile(p, refProfile = null){
   if (!p) return p;
   const out = {kcalAdjust:0, deloadEvery:9, swaps:{}, adjustLog:[], injuries:[], supps:[], trainDays:[1,3,5], slot:"eve", equipment:"gym", ...p, schema:SCHEMA_VERSION};
@@ -3395,7 +3736,7 @@ function migrateProfile(p, refProfile = null){
   if (out.planSource !== undefined && out.planSource !== "program" && out.planSource !== "custom") out.planSource = "program";
   if (Array.isArray(out.customRoutines)) {
     const carriedRoutines = refProfile?.customRoutines ? carryOverLegacyCustomRoutines(out.customRoutines, refProfile.customRoutines) : out.customRoutines;
-    out.customRoutines = sanitizeCustomRoutines(carriedRoutines, { generateId: true });
+    out.customRoutines = sanitizeCustomRoutines(carriedRoutines, { generateId: true, deterministicLegacyIds: true });
   }
   if (out.programAdded && typeof out.programAdded === "object" && !Array.isArray(out.programAdded)) {
     const normAdded = {};
@@ -3403,7 +3744,11 @@ function migrateProfile(p, refProfile = null){
       if (!Array.isArray(list)) continue;
       const seenExIds = new Set();
       const carriedList = refProfile?.programAdded?.[k] ? carryOverLegacyExIds(list, refProfile.programAdded[k]) : list;
-      const cleaned = carriedList.map(x => sanitizeCustomExercise(x, { generateId: true, seenExIds })).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
+      const cleaned = carriedList.map((x, idx) => sanitizeCustomExercise(x, {
+        generateId: true,
+        seenExIds,
+        deterministicSeed: { scopeKey: "prog:" + k, slotIdx: idx }
+      })).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
       if (cleaned.length) normAdded[k] = cleaned;
     }
     out.programAdded = normAdded;
@@ -3682,28 +4027,59 @@ function mutateDocs(paths, fn, onSaved){
       const docs = Object.fromEntries(paths.map((path, i) => [path, clone(before[i])]));
       const result = fn(docs);
       const changes = paths.map((path, i) => ({path, before:before[i], ...(sameVal(before[i], docs[path]) ? {} : {after:docs[path]})}));
+      let commitRes = null;
+      const didCommit = changes.some(change => change.after !== undefined);
       try {
-        if (changes.some(change => change.after !== undefined)) await S.store.commit(changes);
+        if (didCommit) commitRes = await S.store.commit(changes);
       } catch (e) {
         if (e.code === "doc_conflict" && attempt < 3) continue;
         throw e;
       }
-      onSaved?.(docs);
+      let fromServer = false;
+      if (commitRes && commitRes.docs && typeof commitRes.docs === "object") {
+        for (const path of paths) {
+          if (hasOwn(commitRes.docs, path) && commitRes.docs[path] !== undefined) {
+            docs[path] = clone(commitRes.docs[path]);
+            fromServer = true;
+          }
+        }
+      }
+      onSaved?.(docs, { fromServer, didCommit });
       return result;
     }
   });
 }
-function mutate(path, fn){
-  if (S.store.commit) return mutateDocs([path], docs => {
-    const next = fn(clone(docs[path]));
-    if (next != null) docs[path] = next;
-    return docs[path];
-  });
+function mutate(path, fn, { authoritative = false } = {}){
+  if (S.store.commit) {
+    let savedDoc = undefined;
+    let fromServer = false;
+    let didCommit = false;
+    return mutateDocs([path], docs => {
+      const next = fn(clone(docs[path]));
+      if (next != null) docs[path] = next;
+      return docs[path];
+    }, (docs, meta) => {
+      savedDoc = docs[path];
+      fromServer = !!meta?.fromServer;
+      didCommit = !!meta?.didCommit;
+    }).then(async res => {
+      if (fromServer && savedDoc !== undefined) return savedDoc;
+      if (authoritative && didCommit && typeof S.store?.get === "function") {
+        const fresh = await S.store.get(path);
+        if (fresh != null) return fresh;
+      }
+      return savedDoc !== undefined ? savedDoc : res;
+    });
+  }
   return withDocLocks([path], async () => {
     const cur = await S.store.get(path);
     const next = fn(cur ? clone(cur) : null);
     if (next == null) return cur;
     await S.store.set(path, next);
+    if (authoritative && typeof S.store?.get === "function") {
+      const fresh = await S.store.get(path);
+      if (fresh != null) return fresh;
+    }
     return next;
   });
 }
@@ -3780,10 +4156,12 @@ async function updateProfile(fn, opt = {}){
       const p = migrateProfile(cur || {}, refProfile);
       fn(p);
       return p;
-    });
+    }, { authoritative: !!opt.authoritative });
     if (S.signingOut || (S.uid || null) !== reqUid) return next;
     if (seq === profileSeq) {
+      const prevProfile = S.profile;
       const nextProfile = migrateProfile(next, refProfile);
+      reconcileProfileExIdChanges(prevProfile, nextProfile);
       if ((nextProfile.adjustLog || []).length > prevAdjLen) resetPage("adjust");
       S.profile = nextProfile;
       if (!opt.quiet) render();
@@ -3842,12 +4220,14 @@ async function loadAll(){
   S.qsWeightDraftSeq = 0;
   S.cWeightDraftSeq = {};
   try {
-    S.profile = migrateProfile(await S.store.get("app/profile"));
+    const prevLoadedProfile = !S.signingOut && S.profile ? S.profile : null;
+    S.profile = migrateProfile(await S.store.get("app/profile"), prevLoadedProfile);
+    if (prevLoadedProfile && S.profile) reconcileProfileExIdChanges(prevLoadedProfile, S.profile);
     if (S.profile) {
       pruneSupersededPendingExNotes(S.profile.exNotes, S.profile.exNotesPrunedThrough || 0);
       const pendingExNotes = readPendingExNotes();
       if (Object.keys(pendingExNotes).length) {
-        applyExNotesMerge(S.profile, pendingExNotes);
+        overlayPendingExNotesForDisplay(S.profile, pendingExNotes);
       }
     }
     const pendingLang = urlLangOverride || readPendingLang();
