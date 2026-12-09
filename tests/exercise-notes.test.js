@@ -747,13 +747,20 @@ test('client VM: offline edit/delete syncs on reconnect and stale localStorage n
   srvProfile.exNotes = { '二头弯举': { text: '', updatedAt: newerDeleteTs } };
   app.store.docs.set('app/profile', srvProfile);
 
-  // Back online + loadAll -> server tombstone MUST win and clear stale pending localStorage!
+  // Back online + loadAll -> server tombstone MUST win, clear stale pending localStorage,
+  // and preserve the losing offline text in the user-scoped conflict draft until dismissed!
   failCloud = false;
   await vm.runInContext('loadAll()', app.ctx);
   vm.runInContext('render()', app.ctx);
-  assert.doesNotMatch(app.appEl.innerHTML, /离线记下的座椅3格/);
+  assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', app.ctx), '', 'profile note stays deleted');
+  assert.doesNotMatch(app.appEl.innerHTML, /class="ex-note-box"/, 'deleted note must not render as saved');
   assert.equal(app.localStorage.getItem('bj-user:u1:bj-exnotes-pending'), null, 'superseded pending entry cleared');
   assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '', 'server tombstone not resurrected');
+  const conflictAfterLoad = JSON.parse(app.localStorage.getItem('bj-user:u1:bj-exnotes-conflicts'));
+  assert.equal(conflictAfterLoad['二头弯举'].text, '离线记下的座椅3格', 'losing offline text preserved for recovery');
+  await app.clickAct('ex-note-cancel', curlIdx);
+  assert.doesNotMatch(app.appEl.innerHTML, /离线记下的座椅3格/, 'dismissing conflict removes recovered draft cleanly');
+  assert.equal(app.localStorage.getItem('bj-user:u1:bj-exnotes-conflicts'), null);
 });
 
 test('client VM: logout race guard prevents post-logout state/storage writes and cross-user bleed', async () => {
@@ -942,6 +949,8 @@ test('client VM (Codex P2 #3): clock-skewed +5m note succeeds when already loade
     appB.liveInputs.delete(`ex-note-input-${curlIdxB}`);
     assert.equal(appB.toastEl.textContent, expectedConflict, `${lang}: save conflict must show honest conflict toast`);
     assert.match(appB.appEl.innerHTML, /even newer remote note/);
+    assert.match(appB.appEl.innerHTML, /local edit that loses/, `${lang}: save conflict preserves user draft in open inline editor`);
+    assert.match(appB.appEl.innerHTML, new RegExp(`id="ex-note-input-${curlIdxB}"`), `${lang}: inline editor stays open on save conflict`);
   }
 });
 
@@ -1278,6 +1287,75 @@ test('HTTP server: cookie-only persistence, validation/sanitization, prototype s
   const srvAfterReconnect = (await (await dave.req(daveProfileUrl, undefined, dave.cookie, 'GET')).json()).data;
   assert.equal(srvAfterReconnect.exNotes['深蹲']?.text, '深蹲架第6格，脚尖微外展', 'unrelated offline Squat note persisted on server past compaction watermark');
   assert.ok(srvAfterReconnect.exNotes['深蹲'].updatedAt > srvBeforeReconnect.exNotesPrunedThrough);
+
+  // Codex R3 P1 #1: Exact 2-session HTTP POST /api/doc-commit regression
+  // Device B loads active Curl (updatedAt=100) BEFORE Device A writes 2,000 unrelated +5m tombstones.
+  // Device B then immediately clicks Delete on Curl -> commitStamp is allocated INSIDE the preflight
+  // transaction against freshServerProfile (> all 2,000 +5m tombstones), deleting Curl on first click!
+  const eve = await registerUser(srv, 'notes-eve@example.com', 'eve-strong-pass-123');
+  const eveProfileUrl = `/api/doc?path=${encodeURIComponent(`data/users/${eve.userId}/app/app/profile`)}`;
+  const eveBaseProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    exNotes: { '二头弯举': { text: '初始座椅第4格', updatedAt: 100 } }
+  };
+  assert.equal((await eve.req(eveProfileUrl, { data: eveBaseProfile }, eve.cookie, 'PUT')).status, 200);
+
+  const eveHttpStore = {
+    async get(relPath) {
+      const r = await eve.req(`/api/doc?path=${encodeURIComponent(`data/users/${eve.userId}/app/${relPath}`)}`, undefined, eve.cookie, 'GET');
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      return j.exists ? j.data : null;
+    },
+    async commit(changes) {
+      const r = await eve.req('/api/doc-commit', {
+        changes: changes.map(c => ({ ...c, path: `data/users/${eve.userId}/app/${c.path}` }))
+      }, eve.cookie, 'POST');
+      const j = await r.json();
+      if (!r.ok) { const e = new Error(j.message || j.error); e.code = j.error; throw e; }
+      const docs = {};
+      if (j.docs) {
+        for (const c of changes) {
+          const full = `data/users/${eve.userId}/app/${c.path}`;
+          if (Object.prototype.hasOwnProperty.call(j.docs, full)) docs[c.path] = j.docs[full];
+        }
+      }
+      return { ...j, docs };
+    },
+    async list() { return []; }
+  };
+
+  // Device B loads Today while server ONLY has Curl (updatedAt=100)
+  const eveDeviceB = createVmApp({
+    uid: eve.userId,
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: await eveHttpStore.get('app/profile'),
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    store: eveHttpStore
+  });
+
+  // Now Device A writes EX_NOTE_MAX_TOMBSTONES (2000) unrelated tombstones at +5m WITHOUT touching Curl!
+  const eveFutureTs = Date.now() + 5 * 60_000;
+  const eveUnrelatedTombs = {};
+  for (let i = 1; i <= EX_NOTE_MAX_TOMBSTONES; i++) {
+    eveUnrelatedTombs[`unseen_tomb_${i}`] = { text: '', updatedAt: eveFutureTs + i };
+  }
+  assert.equal((await eve.req(eveProfileUrl, { data: { ...eveBaseProfile, exNotes: eveUnrelatedTombs } }, eve.cookie, 'PUT')).status, 200);
+
+  // Device B (still holding stale local profile without those 2,000 +5m tombstones!) clicks Delete on 二头弯举
+  const eveCurlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', eveDeviceB.ctx);
+  await eveDeviceB.clickAct('ex-note-open', eveCurlIdx);
+  await eveDeviceB.clickAct('ex-note-del', eveCurlIdx);
+  assert.equal(eveDeviceB.toastEl.textContent, '已删除动作笔记', 'delete succeeds honestly against unseen +5m unrelated tombstones');
+  const eveSrvAfterDel = await eveHttpStore.get('app/profile');
+  const eveCurlAfter = eveSrvAfterDel.exNotes?.['二头弯举'];
+  assert.ok(!eveCurlAfter || eveCurlAfter.text === '', 'server GET /api/doc confirms 二头弯举 is deleted');
+  assert.ok(eveCurlAfter.updatedAt > eveFutureTs + EX_NOTE_MAX_TOMBSTONES, 'commitStamp allocated inside preflight strictly exceeds all 2000 +5m tombstones');
 });
 
 test('client VM (Codex R2 P1 #3): two devices with legacy same-name timed exercises of different prescriptions preserve both DOM set drafts across exId adoption & remapping', async () => {
@@ -1359,6 +1437,219 @@ test('client VM (Codex R2 P1 #3): two devices with legacy same-name timed exerci
   assert.match(deviceB.appEl.innerHTML, /value="41"/);
   assert.match(deviceB.appEl.innerHTML, /value="25"/);
   assert.match(deviceB.appEl.innerHTML, /value="52"/);
+});
+
+test('client VM (Codex R3 P1 #2): legacy pending queue without baseUpdatedAt behind exNotesPrunedThrough never resurrects on server and keeps text recoverable locally', async () => {
+  const srvProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    exNotesPrunedThrough: 5000
+  };
+  let commitCalls = 0;
+  const app = createVmApp({
+    uid: 'uLegPending',
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: srvProfile,
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    storage: {
+      // Pre-upgrade legacy pending format: NO hasBase, NO baseUpdatedAt!
+      'bj-user:uLegPending:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': { text: '旧队列离线笔记', updatedAt: 1000 },
+        '深蹲': { text: '', updatedAt: 1000 }
+      })
+    },
+    storeHooks: {
+      commit: async () => { commitCalls++; }
+    }
+  });
+
+  // Verify missing baseUpdatedAt is NEVER coerced to 0!
+  const parsed = vm.runInContext('readPendingExNotes()', app.ctx);
+  assert.equal(parsed['二头弯举'].hasBase, false);
+  assert.equal(parsed['二头弯举'].baseUpdatedAt, null);
+
+  // Flush on reconnect -> must NOT write/resurrect compacted note on server!
+  const ok = await vm.runInContext('flushPendingExNotes()', app.ctx);
+  assert.equal(ok, true);
+  assert.equal(commitCalls, 0, 'legacy compacted pending entries must not trigger server resurrection write');
+  assert.equal(app.store.docs.get('app/profile').exNotes, undefined, 'server must not have resurrected 二头弯举');
+  assert.equal(app.localStorage.getItem('bj-user:uLegPending:bj-exnotes-pending'), null, 'pending queue cleared');
+
+  // Text is preserved locally in conflict store + open editor with visible conflict notice!
+  const conflicts = JSON.parse(app.localStorage.getItem('bj-user:uLegPending:bj-exnotes-conflicts'));
+  assert.equal(conflicts['二头弯举'].text, '旧队列离线笔记', 'non-empty legacy note preserved in recoverable conflict store');
+  assert.equal(conflicts['深蹲'], undefined, 'legacy delete behind watermark dropped without conflict');
+  assert.equal(app.toastEl.textContent, '笔记已在其他设备更新，已同步最新内容');
+  assert.match(app.appEl.innerHTML, /旧队列离线笔记/);
+  assert.match(app.appEl.innerHTML, /已在其他设备删除/);
+});
+
+test('client VM (Codex R3 P1 #3): distinct persisted exId replacing same-name slot at same index never inherits old exercise draft on note save', async () => {
+  const initialProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3,
+    customRoutines: [{
+      id: 'rt_plank_persisted',
+      name: '核心稳态',
+      exercises: [
+        { exId: 'ex_persisted_id1', name: '平板支撑（秒）', sets: 2, lo: 30, hi: 30, timed: true, bw: true }
+      ]
+    }]
+  };
+  const domSetEls = [
+    { dataset: { set: '0.0.w' }, value: '12.5' },
+    { dataset: { set: '0.0.r' }, value: '41' }
+  ];
+  const sharedStore = makeMemoryStore({ 'app/profile': initialProfile });
+  const app = createVmApp({
+    uid: 'uPersisted',
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: initialProfile,
+    store: sharedStore,
+    domQueryAll: sel => (sel === 'input[data-set]' ? domSetEls : [])
+  });
+
+  // User types 12.5 kg / 41 s into persisted id1
+  app.fireInput({ dataset: { set: '0.0.w' }, value: '12.5' });
+  app.fireInput({ dataset: { set: '0.0.r' }, value: '41' });
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].exId', app.ctx), 'ex_persisted_id1');
+
+  // Server replaces slot 0 with a genuinely new persisted exercise id2 (same name & slot 0, different prescription 3x60s)
+  const srvDoc = sharedStore.docs.get('app/profile');
+  srvDoc.customRoutines[0].exercises = [
+    { exId: 'ex_persisted_id2', name: '平板支撑（秒）', sets: 3, lo: 60, hi: 60, timed: true, bw: true }
+  ];
+  sharedStore.docs.set('app/profile', srvDoc);
+
+  // User saves a note on slot 0 -> reconciles profile to id2 without remapping persisted id1 -> id2!
+  await app.clickAct('ex-note-open', 0);
+  app.liveInputs.set('ex-note-input-0', { value: '保持呼吸节奏' });
+  await app.clickAct('ex-note-save', 0);
+  app.liveInputs.delete('ex-note-input-0');
+
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[0].exId', app.ctx), 'ex_persisted_id2');
+  const draftAfter = vm.runInContext('getDraft(S.date, planFor(S.date))', app.ctx);
+  assert.equal(draftAfter.exercises[0].exId, 'ex_persisted_id2');
+  assert.equal(draftAfter.exercises[0].sets[0].w, '', 'new persisted id2 must start blank (never inherit id1 weight)');
+  assert.equal(draftAfter.exercises[0].sets[0].r, '', 'new persisted id2 must start blank (never inherit id1 duration)');
+  assert.doesNotMatch(app.appEl.innerHTML, /value="12\.5"/);
+  assert.doesNotMatch(app.appEl.innerHTML, /value="41"/);
+});
+
+test('client VM (Codex R3 P2 #4): background online flush preserves conflicting offline text with visible notice, honors equal-timestamp tombstone tie-break, and guards logout', async () => {
+  // Repro A: offline edit vs newer remote edit on default background `online` flush + logout confirmation
+  let failNetwork = true;
+  let confirmReply = false;
+  const appA = createVmApp({
+    uid: 'uConflictA',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    confirmImpl: () => confirmReply,
+    storeHooks: {
+      commit: async () => {
+        if (failNetwork) {
+          const e = new Error('offline');
+          e.code = 'network';
+          throw e;
+        }
+      }
+    }
+  });
+  const curlIdxA = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appA.ctx);
+  await appA.clickAct('ex-note-open', curlIdxA);
+  appA.liveInputs.set(`ex-note-input-${curlIdxA}`, { value: '我的离线动作心得' });
+  await appA.clickAct('ex-note-save', curlIdxA);
+  appA.liveInputs.delete(`ex-note-input-${curlIdxA}`);
+  const pendingA = JSON.parse(appA.localStorage.getItem('bj-user:uConflictA:bj-exnotes-pending'));
+  const tLocalA = pendingA['二头弯举'].updatedAt;
+
+  // Server receives a newer remote edit on 二头弯举
+  const srvA = appA.store.docs.get('app/profile');
+  srvA.exNotes = { '二头弯举': { text: '另一台设备的新笔记', updatedAt: tLocalA + 5000 } };
+  appA.store.docs.set('app/profile', srvA);
+
+  // Trigger default background `window` online flush (no explicit options!)
+  failNetwork = false;
+  for (const fn of appA.winListeners.online || []) fn();
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.equal(appA.store.docs.get('app/profile').exNotes['二头弯举'].text, '另一台设备的新笔记', 'newer remote note stays authoritative');
+  assert.equal(appA.localStorage.getItem('bj-user:uConflictA:bj-exnotes-pending'), null, 'pending cleared after moving to conflict store');
+  const savedConflictA = JSON.parse(appA.localStorage.getItem('bj-user:uConflictA:bj-exnotes-conflicts'));
+  assert.equal(savedConflictA['二头弯举'].text, '我的离线动作心得', 'offline text preserved in recoverable conflict store');
+  assert.equal(savedConflictA['二头弯举'].serverText, '另一台设备的新笔记');
+  assert.equal(appA.toastEl.textContent, '笔记已在其他设备更新，已同步最新内容', 'background online flush must fire visible conflict notice');
+  assert.match(appA.appEl.innerHTML, /我的离线动作心得/, 'editor pre-populated with preserved draft');
+  assert.match(appA.appEl.innerHTML, /另一台设备的新笔记/, 'conflict banner shows latest server note');
+
+  // Unresolved conflict draft warns on Sign Out!
+  confirmReply = false;
+  await appA.clickAct('logout');
+  assert.equal(appA.prompts.length, 1, 'logout prompts before discarding unresolved conflict draft');
+  assert.equal(appA.getLogoutCalls(), 0);
+  assert.ok(appA.localStorage.getItem('bj-user:uConflictA:bj-exnotes-conflicts'), 'cancel keeps conflict draft intact');
+
+  // Re-saving from the open conflict editor commits cleanly on top of the synced server base and clears conflict!
+  appA.liveInputs.set(`ex-note-input-${curlIdxA}`, { value: '合并后的最终笔记' });
+  await appA.clickAct('ex-note-save', curlIdxA);
+  appA.liveInputs.delete(`ex-note-input-${curlIdxA}`);
+  assert.equal(appA.toastEl.textContent, '已保存动作笔记');
+  assert.equal(appA.localStorage.getItem('bj-user:uConflictA:bj-exnotes-conflicts'), null);
+  assert.equal(appA.store.docs.get('app/profile').exNotes['二头弯举'].text, '合并后的最终笔记');
+
+  // Repro B: offline non-empty edit at exact timestamp T vs remote tombstone { text: "", updatedAt: T }
+  // Equal-timestamp tombstone MUST win without re-stamping, leave server deleted, preserve local draft & notify!
+  let commitCallsB = 0;
+  const equalT = Date.now() + 10_000;
+  const appB = createVmApp({
+    uid: 'uConflictB',
+    lang: 'en',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'en',
+      exNotes: { '二头弯举': { text: '', updatedAt: equalT } }
+    },
+    storage: {
+      'bj-user:uConflictB:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: 'equal-ts offline edit',
+          updatedAt: equalT,
+          hasBase: true,
+          baseExists: false,
+          baseUpdatedAt: 0,
+          baseText: ''
+        }
+      })
+    },
+    storeHooks: {
+      commit: async () => { commitCallsB++; }
+    }
+  });
+
+  await vm.runInContext('flushPendingExNotes()', appB.ctx);
+  assert.equal(commitCallsB, 0, 'equal-timestamp tombstone tie-break must NOT re-stamp or revive on server');
+  assert.equal(appB.store.docs.get('app/profile').exNotes['二头弯举'].text, '', 'server note stays deleted');
+  assert.equal(appB.store.docs.get('app/profile').exNotes['二头弯举'].updatedAt, equalT);
+  const savedConflictB = JSON.parse(appB.localStorage.getItem('bj-user:uConflictB:bj-exnotes-conflicts'));
+  assert.equal(savedConflictB['二头弯举'].text, 'equal-ts offline edit', 'losing edit preserved in conflict store');
+  assert.equal(appB.toastEl.textContent, 'Note was updated on another device; synced latest version');
+  assert.match(appB.appEl.innerHTML, /equal-ts offline edit/);
+  assert.match(appB.appEl.innerHTML, /Deleted on another device/);
 });
 
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
@@ -1610,11 +1901,18 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await pageB.waitForFunction(idx => document.querySelector(`[data-ex-note-card="${idx}"] .ex-note-text`)?.textContent === '设备B修改后的笔记', curlIdx);
       await pageB.waitForTimeout(200);
 
-      // Device A (still holding older view) deletes the note -> CAS merges and commits newer tombstone!
+      // Device A (still holding older view '设备A初始笔记') clicks Delete -> MUST NOT overwrite B's unseen edit!
+      // Instead, Device A syncs '设备B修改后的笔记' and shows the honest conflict notice.
+      await pageA.locator(`#ex-note-edit-${curlIdx}`).click();
+      await pageA.locator(`[data-act="ex-note-del"][data-v="${curlIdx}"]`).click();
+      await pageA.waitForFunction(idx => document.querySelector(`[data-ex-note-card="${idx}"] .ex-note-text`)?.textContent === '设备B修改后的笔记', curlIdx);
+      await pageA.waitForFunction(() => document.querySelector('#toast')?.textContent === '笔记已在其他设备更新，已同步最新内容');
+
+      // Now that Device A has observed '设备B修改后的笔记', deleting it commits cleanly and converges on both devices!
       await pageA.locator(`#ex-note-edit-${curlIdx}`).click();
       await pageA.locator(`[data-act="ex-note-del"][data-v="${curlIdx}"]`).click();
       await pageA.locator(`#ex-note-add-${curlIdx}`).waitFor({ state: 'visible' });
-      await pageA.waitForTimeout(250);
+      await pageA.waitForFunction(() => document.querySelector('#toast')?.textContent === '已删除动作笔记');
 
       // Device B reloads -> deleted note stays deleted on both devices!
       await pageB.reload();
