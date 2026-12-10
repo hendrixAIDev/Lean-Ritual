@@ -3467,30 +3467,35 @@ function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid
   const cleanDraft = cleanExNoteText(draftText);
   const cleanSrv = cleanExNoteText(serverText);
   if (!key) return;
+  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+  const hasExistingDraft = hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string";
   if (isDeleteConflict) {
     if (!cleanSrv) return;
     setExNoteConflict(key, { text: "", isDeleteConflict: true, serverText: cleanSrv, updatedAt }, expectedUid);
-    S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
-    if (forceDraft || !hasOwn(S.exNoteDrafts, key) || !cleanExNoteText(S.exNoteDrafts[key])) {
+    if (forceDraft || !hasExistingDraft) {
       setExNoteDraft(key, typeof rawDraft === "string" && cleanExNoteText(rawDraft) ? rawDraft : cleanSrv);
     }
   } else {
     if (!cleanDraft) return;
     setExNoteConflict(key, { text: cleanDraft, serverText: cleanSrv, updatedAt }, expectedUid);
-    S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
-    if (forceDraft || !hasOwn(S.exNoteDrafts, key) || !cleanExNoteText(S.exNoteDrafts[key])) {
+    if (forceDraft || !hasExistingDraft) {
       setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft);
     }
   }
   if (S.tab === "today" && S.profile && S.date) {
     const plan = planFor(S.date);
     let idx = preferredIdx;
+    if (idx < 0 && S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.key === key && exNoteKey(plan?.ex?.[S.exNoteOpen.i]?.name || "") === key) {
+      idx = S.exNoteOpen.i;
+    }
     if (idx < 0 || exNoteKey(plan?.ex?.[idx]?.name || "") !== key) {
       idx = (plan?.ex || []).findIndex(e => exNoteKey(e?.name || "") === key);
     }
     if (idx >= 0) {
       S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
-      S.exNoteOpenTarget[key] = exCardInstanceId(S.date, plan, plan.ex[idx], idx);
+      if (preferredIdx >= 0 || !hasOwn(S.exNoteOpenTarget, key)) {
+        S.exNoteOpenTarget[key] = exCardInstanceId(S.date, plan, plan.ex[idx], idx);
+      }
       if (!S.exNoteOpen || S.exNoteOpen.key === key) {
         S.exNoteOpen = { date: S.date, i: idx, key };
       }
@@ -3687,7 +3692,7 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
             if (op.text !== "") {
               recordExNoteConflict(k, op.text, authoritativeServerText, op.updatedAt, reqUid);
             } else if (authoritativeServerText) {
-              recordExNoteConflict(k, "", authoritativeServerText, op.updatedAt, reqUid, -1, { isDeleteConflict: true, forceDraft: true });
+              recordExNoteConflict(k, "", authoritativeServerText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
             }
           }
           settledKeys.push(k);

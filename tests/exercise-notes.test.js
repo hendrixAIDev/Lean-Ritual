@@ -213,8 +213,18 @@ function createVmApp({
     console,
     URL,
     Date,
-    setTimeout,
+    setTimeout: (fn, ms, ...args) => {
+      const h = setTimeout(fn, ms, ...args);
+      if (h && typeof h.unref === 'function') h.unref();
+      return h;
+    },
     clearTimeout,
+    setInterval: (fn, ms, ...args) => {
+      const h = setInterval(fn, ms, ...args);
+      if (h && typeof h.unref === 'function') h.unref();
+      return h;
+    },
+    clearInterval,
     requestAnimationFrame: fn => fn()
   });
 
@@ -333,13 +343,19 @@ async function startTestServer(t) {
     if (child.exitCode === null) {
       const stopped = new Promise(r => child.once('exit', r));
       child.kill();
+      const killTimer = setTimeout(() => { if (child.exitCode === null) child.kill('SIGKILL'); }, 3000);
+      if (typeof killTimer.unref === 'function') killTimer.unref();
       await stopped;
+      clearTimeout(killTimer);
     }
+    child.stdout?.destroy();
+    child.stderr?.destroy();
     fs.rmSync(dir, { recursive: true, force: true });
   });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server startup timeout: ' + stderr)), 10000);
-    child.stdout.once('data', () => { clearTimeout(timer); resolve(); });
+    if (typeof timer.unref === 'function') timer.unref();
+    child.stdout.once('data', () => { clearTimeout(timer); child.stdout.resume(); resolve(); });
     child.once('error', reject);
     child.once('exit', () => { clearTimeout(timer); reject(new Error('server exited early: ' + stderr)); });
   });
@@ -2225,6 +2241,109 @@ test('client VM (Codex R7 P2 #3): offline Delete rejected with doc_quota on reco
   assert.match(app.appEl.innerHTML, /服务器上的有效笔记/);
 });
 
+test('client VM (Codex R8 P1 #1): background flush doc_quota rejection and remote conflicts never overwrite user-typed S.exNoteDrafts[k] (typed during OR before flush)', async () => {
+  // Part A: offline Delete -> paused background flush -> user opens editor & types DURING paused flush -> doc_quota rejection!
+  let failModeA = 'network';
+  let flushCommitStartedResolveA;
+  const flushCommitStartedA = new Promise(r => { flushCommitStartedResolveA = r; });
+  let releaseFlushCommitA;
+  const flushCommitGateA = new Promise(r => { releaseFlushCommitA = r; });
+
+  const appA = createVmApp({
+    uid: 'uBgDraftDuring',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器原有笔记', updatedAt: 5000 } }
+    },
+    storeHooks: {
+      commit: async () => {
+        if (failModeA === 'network') {
+          const e = new Error('offline');
+          e.code = 'network';
+          throw e;
+        }
+        flushCommitStartedResolveA();
+        await flushCommitGateA;
+        const e = new Error('doc_quota');
+        e.code = 'doc_quota';
+        throw e;
+      }
+    }
+  });
+  const curlIdxA = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appA.ctx);
+
+  // Offline Delete -> card now shows no note, delete queued
+  await appA.clickAct('ex-note-open', curlIdxA);
+  await appA.clickAct('ex-note-del', curlIdxA);
+  assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', appA.ctx), '');
+
+  // Reconnect & start background flushPendingExNotes(), pause commit after preflight read
+  failModeA = 'doc_quota';
+  const flushPromiseA = vm.runInContext('flushPendingExNotes()', appA.ctx);
+  await flushCommitStartedA;
+
+  // User opens note editor and types brand-new text WHILE background Delete flush is paused!
+  await appA.clickAct('ex-note-open', curlIdxA);
+  appA.fireInput({ dataset: { exNoteIdx: String(curlIdxA) }, value: '用户刚刚新写的重要草稿' });
+
+  // Background Delete hits doc_quota -> restores server note + stores delete conflict WITHOUT overwriting user's draft!
+  releaseFlushCommitA();
+  await flushPromiseA;
+  vm.runInContext('render();', appA.ctx);
+
+  assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', appA.ctx), '服务器原有笔记');
+  assert.equal(vm.runInContext('S.exNoteConflicts["二头弯举"]?.isDeleteConflict', appA.ctx), true);
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appA.ctx), '用户刚刚新写的重要草稿', 'doc_quota rejection must NOT overwrite newly typed draft during paused flush');
+  assert.match(appA.appEl.innerHTML, /用户刚刚新写的重要草稿/, 're-render keeps user draft intact in textarea');
+  assert.match(appA.appEl.innerHTML, /服务器原有笔记/, 'conflict banner still displays authoritative server note');
+
+  // Part B: user types unsaved draft BEFORE background flush starts, then normal remote conflict occurs (both delete-conflict & edit-conflict)!
+  const appB = createVmApp({
+    uid: 'uBgDraftBefore',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '其他设备更新的笔记', updatedAt: 9000 } }
+    },
+    storage: {
+      'bj-user:uBgDraftBefore:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: '',
+          updatedAt: 6000,
+          hasBase: true,
+          baseExists: true,
+          baseUpdatedAt: 5000,
+          baseText: '旧笔记',
+          opId: 'op_old_del_before'
+        }
+      })
+    }
+  });
+  const curlIdxB = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appB.ctx);
+  await appB.clickAct('ex-note-open', curlIdxB);
+  appB.fireInput({ dataset: { exNoteIdx: String(curlIdxB) }, value: '刷新前就写好的未保存草稿' });
+
+  await vm.runInContext('flushPendingExNotes()', appB.ctx);
+  vm.runInContext('render();', appB.ctx);
+
+  assert.equal(vm.runInContext('S.exNoteConflicts["二头弯举"]?.isDeleteConflict', appB.ctx), true);
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appB.ctx), '刷新前就写好的未保存草稿', 'remote conflict must NOT overwrite draft typed before flush started');
+  assert.match(appB.appEl.innerHTML, /刷新前就写好的未保存草稿/);
+});
+
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
 
 test('headless Chromium (390×844): unlogged & already-logged exercise notes, cookie-only hydration, two-device convergence, zh/en & light/dark axe-core', { timeout: 120000 }, async t => {
@@ -2657,6 +2776,55 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
         render();
       });
       assert.equal(await pageL.locator('[data-ex-note-card="0"] .ex-note-text').textContent(), '重载后台同步的笔记');
+
+      // Codex R8 P1 #1: real 390×844 Chromium test — offline Delete -> reconnect with paused background doc-commit ->
+      // open note editor & type new text -> return 400 doc_quota -> blur textarea & re-render -> user text MUST survive!
+      await pageL.route('**/api/doc-commit', route => route.abort('failed'));
+      await pageL.locator('#ex-note-edit-0').click();
+      await pageL.locator('[data-act="ex-note-del"][data-v="0"]').click();
+      await pageL.locator('#ex-note-add-0').waitFor({ state: 'visible' });
+      await pageL.waitForFunction(() => !S.exNoteBusy?.['平板支撑（秒）']);
+      await pageL.unroute('**/api/doc-commit');
+
+      let releaseQuotaCommit;
+      const quotaCommitHold = new Promise(r => { releaseQuotaCommit = r; });
+      let quotaCommitInterceptedResolve;
+      const quotaCommitIntercepted = new Promise(r => { quotaCommitInterceptedResolve = r; });
+      let quotaOnce = false;
+      const quotaHandler = async route => {
+        const body = route.request().postData() || '';
+        if (!quotaOnce && body.includes('/app/profile')) {
+          quotaOnce = true;
+          quotaCommitInterceptedResolve();
+          await quotaCommitHold;
+          await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'doc_quota', message: '存储空间已满' })
+          });
+          return;
+        }
+        await route.continue();
+      };
+      await pageL.route('**/api/doc-commit', quotaHandler);
+      const bgFlushEval = pageL.evaluate(() => flushPendingExNotes());
+      await quotaCommitIntercepted;
+
+      // While background Delete commit is paused, user opens editor and types brand-new text!
+      await pageL.locator('#ex-note-add-0').click();
+      await pageL.locator('#ex-note-input-0').fill('后台配额失败不能覆盖的新笔记');
+
+      // Release 400 doc_quota -> blur textarea -> trigger render() -> user's typed text MUST stay intact in textarea!
+      releaseQuotaCommit();
+      await bgFlushEval;
+      await pageL.unroute('**/api/doc-commit', quotaHandler);
+      await pageL.locator('#ex-note-input-0').blur();
+      await pageL.evaluate(() => render());
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '后台配额失败不能覆盖的新笔记', 'blur + render keeps user draft intact after background doc_quota');
+      assert.equal(await pageL.locator('.ex-note-conflict-srv').textContent(), '重载后台同步的笔记', 'conflict banner still restores authoritative server note');
+      // Cancel conflict cleanly before testing Today -> Me -> Sign out flow
+      await pageL.locator('[data-act="ex-note-cancel"][data-v="0"]').click();
+      await pageL.locator('[data-ex-note-card="0"]').waitFor({ state: 'visible' });
 
       // Codex R6 P1 #1: exact Today -> Me -> Sign out browser flow at 390×844!
       // Type an unsaved note on Today -> tap Me -> click Sign out -> cancel dialog -> return to Today -> draft intact -> confirm Sign out!
