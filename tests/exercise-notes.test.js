@@ -1415,28 +1415,35 @@ test('client VM (Codex R2 P1 #3): two devices with legacy same-name timed exerci
   assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].w', deviceB.ctx), '25');
   assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].r', deviceB.ctx), '52');
 
-  // Part B (Layer 2 — active draft exId remapping): simulate an older client persisting DIFFERENT random exIds to server!
-  const srvDoc = sharedStore.docs.get('app/profile');
+  // Part B (Layer 2 — active draft exId remapping): a fresh deviceB2 hydrates the UNMIGRATED legacyProfile
+  // (missing exIds -> runtime synthesized provenance), then an older client persists DIFFERENT random exIds
+  // (`ex_older_client_0` / `ex_older_client_1`) to the server before deviceB2 saves a note!
+  const sharedStoreB = makeMemoryStore({ 'app/profile': legacyProfile });
+  const deviceB2 = createVmApp({
+    uid: 'uSameB', lang: 'zh', date: '2026-11-18', profile: legacyProfile, store: sharedStoreB,
+    domQueryAll: sel => (sel === 'input[data-set]' ? domSetElsB : [])
+  });
+  const srvDoc = sharedStoreB.docs.get('app/profile');
   srvDoc.customRoutines[0].exercises[0].exId = 'ex_older_client_0';
   srvDoc.customRoutines[0].exercises[1].exId = 'ex_older_client_1';
-  sharedStore.docs.set('app/profile', srvDoc);
+  sharedStoreB.docs.set('app/profile', srvDoc);
 
-  // Device B edits note again -> reconciles its local exIds to ex_older_client_0 / ex_older_client_1 AND preserves BOTH drafts!
-  await deviceB.clickAct('ex-note-open', 0);
-  deviceB.liveInputs.set('ex-note-input-0', { value: 'B设备二次备注' });
-  await deviceB.clickAct('ex-note-save', 0);
-  deviceB.liveInputs.delete('ex-note-input-0');
+  // deviceB2 saves a note -> reconciles its unpersisted synthesized exIds to ex_older_client_0 / ex_older_client_1 AND preserves BOTH drafts!
+  await deviceB2.clickAct('ex-note-open', 0);
+  deviceB2.liveInputs.set('ex-note-input-0', { value: 'B设备二次备注' });
+  await deviceB2.clickAct('ex-note-save', 0);
+  deviceB2.liveInputs.delete('ex-note-input-0');
 
-  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[0].exId', deviceB.ctx), 'ex_older_client_0');
-  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[1].exId', deviceB.ctx), 'ex_older_client_1');
-  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].w', deviceB.ctx), '12.5');
-  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].r', deviceB.ctx), '41');
-  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].w', deviceB.ctx), '25');
-  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].r', deviceB.ctx), '52');
-  assert.match(deviceB.appEl.innerHTML, /value="12\.5"/);
-  assert.match(deviceB.appEl.innerHTML, /value="41"/);
-  assert.match(deviceB.appEl.innerHTML, /value="25"/);
-  assert.match(deviceB.appEl.innerHTML, /value="52"/);
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[0].exId', deviceB2.ctx), 'ex_older_client_0');
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[1].exId', deviceB2.ctx), 'ex_older_client_1');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].w', deviceB2.ctx), '12.5');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].sets[0].r', deviceB2.ctx), '41');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].w', deviceB2.ctx), '25');
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[1].sets[0].r', deviceB2.ctx), '52');
+  assert.match(deviceB2.appEl.innerHTML, /value="12\.5"/);
+  assert.match(deviceB2.appEl.innerHTML, /value="41"/);
+  assert.match(deviceB2.appEl.innerHTML, /value="25"/);
+  assert.match(deviceB2.appEl.innerHTML, /value="52"/);
 });
 
 test('client VM (Codex R3 P1 #2): legacy pending queue without baseUpdatedAt behind exNotesPrunedThrough never resurrects on server and keeps text recoverable locally', async () => {
@@ -1650,6 +1657,197 @@ test('client VM (Codex R3 P2 #4): background online flush preserves conflicting 
   assert.equal(appB.toastEl.textContent, 'Note was updated on another device; synced latest version');
   assert.match(appB.appEl.innerHTML, /equal-ts offline edit/);
   assert.match(appB.appEl.innerHTML, /Deleted on another device/);
+});
+
+test('client VM (Codex R4 P1 #1): server-rejected Save (doc_quota) preserves revised conflict draft in localStorage & editor and keeps logout unsynced guard active', async () => {
+  let rejectQuota = true;
+  let confirmReply = false;
+  const app = createVmApp({
+    uid: 'uQuota',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器最新笔记', updatedAt: 5000 } }
+    },
+    storage: {
+      'bj-user:uQuota:bj-exnotes-conflicts': JSON.stringify({
+        '二头弯举': { text: '原始离线冲突笔记', serverText: '服务器最新笔记', updatedAt: 4000 }
+      })
+    },
+    confirmImpl: () => confirmReply,
+    storeHooks: {
+      commit: async () => {
+        if (rejectQuota) {
+          const err = new Error('doc_quota');
+          err.code = 'doc_quota';
+          throw err;
+        }
+      }
+    }
+  });
+  vm.runInContext('S.exNoteConflicts = readExNoteConflicts(); render();', app.ctx);
+  const curlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', app.ctx);
+  assert.match(app.appEl.innerHTML, /原始离线冲突笔记/, 'conflict editor opens with original conflict draft');
+
+  // User revises the recovered conflict note and clicks Save -> server rejects with 4xx doc_quota!
+  app.fireInput({ dataset: { exNoteIdx: String(curlIdx) }, value: '修改后的重要冲突笔记' });
+  app.liveInputs.set(`ex-note-input-${curlIdx}`, { value: '修改后的重要冲突笔记' });
+  await app.clickAct('ex-note-save', curlIdx);
+  app.liveInputs.delete(`ex-note-input-${curlIdx}`);
+
+  // Revised draft MUST survive in both S.exNoteConflicts, localStorage, and the open inline editor!
+  const storedConflicts = JSON.parse(app.localStorage.getItem('bj-user:uQuota:bj-exnotes-conflicts'));
+  assert.equal(storedConflicts['二头弯举'].text, '修改后的重要冲突笔记', 'revised conflict text persisted in localStorage after doc_quota rejection');
+  assert.equal(vm.runInContext('S.exNoteConflicts["二头弯举"].text', app.ctx), '修改后的重要冲突笔记');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', app.ctx), '修改后的重要冲突笔记');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), true, 'logout guard still sees unsynced conflict draft');
+  assert.match(app.appEl.innerHTML, new RegExp(`id="ex-note-input-${curlIdx}"`), 'inline editor remains open after rejected Save');
+  assert.match(app.appEl.innerHTML, /修改后的重要冲突笔记/);
+  assert.equal(app.localStorage.getItem('bj-user:uQuota:bj-exnotes-pending'), null, 'non-retryable pending op cleared cleanly');
+
+  // Logout MUST still prompt user before discarding the preserved conflict draft!
+  confirmReply = false;
+  await app.clickAct('logout');
+  assert.equal(app.prompts.length, 1, 'logout prompts when revised conflict draft survived doc_quota');
+  assert.equal(app.getLogoutCalls(), 0);
+  assert.ok(app.localStorage.getItem('bj-user:uQuota:bj-exnotes-conflicts'), 'canceling logout preserves revised conflict draft');
+
+  // Once server accepts Save, conflict is confirmed and cleared cleanly!
+  rejectQuota = false;
+  app.liveInputs.set(`ex-note-input-${curlIdx}`, { value: '修改后的重要冲突笔记' });
+  await app.clickAct('ex-note-save', curlIdx);
+  app.liveInputs.delete(`ex-note-input-${curlIdx}`);
+  assert.equal(app.toastEl.textContent, '已保存动作笔记');
+  assert.equal(app.localStorage.getItem('bj-user:uQuota:bj-exnotes-conflicts'), null, 'conflict cleared only after server confirms Save');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), false);
+  assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '修改后的重要冲突笔记');
+});
+
+test('client VM (Codex R4 P1 #2): already-persisted ex_leg_ ID loaded from stored JSON never remaps to distinct replacement exId even with identical slot and full prescription', async () => {
+  // Step 1: Migrate a legacy routine to deterministic ex_leg_ ID and persist that normalized profile to server!
+  const legacyRaw = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3,
+    customRoutines: [{
+      id: 'rt_leg_persisted',
+      name: '核心稳态',
+      exercises: [
+        { name: '平板支撑（秒）', sets: 2, lo: 30, hi: 30, timed: true, bw: true, restSec: 60, inc: 0 }
+      ]
+    }]
+  };
+  const migratorApp = createVmApp({ uid: 'uMig', lang: 'zh', date: '2026-11-18', profile: legacyRaw });
+  const persistedLegProfile = JSON.parse(JSON.stringify(vm.runInContext('S.profile', migratorApp.ctx)));
+  const persistedLegId = persistedLegProfile.customRoutines[0].exercises[0].exId;
+  assert.match(persistedLegId, /^ex_leg_[a-z0-9]{12}$/, 'migrated profile carries ex_leg_ ID in stored JSON');
+
+  // Step 2: Load a FRESH client directly from that stored JSON (where ex_leg_ was ALREADY persisted!)
+  const sharedStore = makeMemoryStore({ 'app/profile': persistedLegProfile });
+  const domSetEls = [
+    { dataset: { set: '0.0.w' }, value: '12.5' },
+    { dataset: { set: '0.0.r' }, value: '41' }
+  ];
+  const freshClient = createVmApp({
+    uid: 'uFreshLeg',
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: persistedLegProfile,
+    store: sharedStore,
+    domQueryAll: sel => (sel === 'input[data-set]' ? domSetEls : [])
+  });
+  freshClient.fireInput({ dataset: { set: '0.0.w' }, value: '12.5' });
+  freshClient.fireInput({ dataset: { set: '0.0.r' }, value: '41' });
+  assert.equal(vm.runInContext('getDraft(S.date, planFor(S.date)).exercises[0].exId', freshClient.ctx), persistedLegId);
+
+  // Step 3: Server replaces slot 0 with a distinct persisted exId having the EXACT SAME slot & full prescription!
+  const srvDoc = sharedStore.docs.get('app/profile');
+  srvDoc.customRoutines[0].exercises = [
+    { exId: 'ex_brand_new_slot0', name: '平板支撑（秒）', sets: 2, lo: 30, hi: 30, timed: true, bw: true, restSec: 60, inc: 0 }
+  ];
+  sharedStore.docs.set('app/profile', srvDoc);
+
+  // Step 4: Fresh client saves a note -> MUST NOT falsely remap already-persisted ex_leg_ ID onto ex_brand_new_slot0!
+  await freshClient.clickAct('ex-note-open', 0);
+  freshClient.liveInputs.set('ex-note-input-0', { value: '收紧腹部' });
+  await freshClient.clickAct('ex-note-save', 0);
+  freshClient.liveInputs.delete('ex-note-input-0');
+
+  assert.equal(vm.runInContext('S.profile.customRoutines[0].exercises[0].exId', freshClient.ctx), 'ex_brand_new_slot0');
+  const draftAfter = vm.runInContext('getDraft(S.date, planFor(S.date))', freshClient.ctx);
+  assert.equal(draftAfter.exercises[0].exId, 'ex_brand_new_slot0');
+  assert.equal(draftAfter.exercises[0].sets[0].w, '', 'replacement exercise must start blank (never inherit retired persisted ex_leg_ weight)');
+  assert.equal(draftAfter.exercises[0].sets[0].r, '', 'replacement exercise must start blank (never inherit retired persisted ex_leg_ duration)');
+  assert.doesNotMatch(freshClient.appEl.innerHTML, /value="12\.5"/);
+  assert.doesNotMatch(freshClient.appEl.innerHTML, /value="41"/);
+});
+
+test('client VM (Codex R4 P2 #3): two same-name exercises on Today render at most one note editor per canonical key and synchronize shared draft across card switches and Save', async () => {
+  const dupProfile = {
+    sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+    steps: 8000, exp: 'mid', stage: 'maintain',
+    trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+    startDate: '2026-11-01', injuries: [], supps: [],
+    guideDismissed: true, lang: 'zh',
+    planSource: 'custom', scheduleMode: 'flexible', daysPerWeek: 3,
+    customRoutines: [{
+      id: 'rt_dup_plank',
+      name: '核心双组',
+      exercises: [
+        { exId: 'ex_plank_a', name: '平板支撑（秒）', sets: 2, lo: 30, hi: 30, timed: true, bw: true },
+        { exId: 'ex_plank_b', name: '平板支撑（秒）', sets: 3, lo: 60, hi: 60, timed: true, bw: true }
+      ]
+    }],
+    exNotes: { '平板支撑（秒）': { text: '服务器旧版笔记', updatedAt: 5000 } }
+  };
+  const app = createVmApp({
+    uid: 'uDupCards',
+    lang: 'zh',
+    date: '2026-11-18',
+    profile: dupProfile,
+    storage: {
+      'bj-user:uDupCards:bj-exnotes-conflicts': JSON.stringify({
+        '平板支撑（秒）': { text: '冲突恢复初始草稿', serverText: '服务器旧版笔记', updatedAt: 4000 }
+      })
+    }
+  });
+  vm.runInContext('S.exNoteConflicts = readExNoteConflicts(); render();', app.ctx);
+
+  // At most ONE textarea and ONE Save button render for canonical key '平板支撑（秒）' (defaulting to card 0)!
+  const taMatches1 = app.appEl.innerHTML.match(/<textarea\b[^>]*class="ex-note-ta"/g) || [];
+  const saveMatches1 = app.appEl.innerHTML.match(/data-act="ex-note-save"/g) || [];
+  assert.equal(taMatches1.length, 1, 'must render at most one note textarea per canonical key on conflict');
+  assert.equal(saveMatches1.length, 1, 'must render at most one Save button per canonical key on conflict');
+  assert.match(app.appEl.innerHTML, /id="ex-note-input-0"/, 'defaults to first matching card');
+  assert.doesNotMatch(app.appEl.innerHTML, /id="ex-note-input-1"/, 'second same-name card does not render duplicate textarea');
+
+  // Edit textarea on card 0 -> updates shared S.exNoteDrafts['平板支撑（秒）']
+  app.fireInput({ dataset: { exNoteIdx: '0' }, value: '在第一张卡编辑的新笔记' });
+  app.liveInputs.set('ex-note-input-0', { value: '在第一张卡编辑的新笔记' });
+
+  // Clicking Edit on card 1 moves the single editor to card 1 WHILE preserving the edited draft!
+  await app.clickAct('ex-note-open', 1);
+  app.liveInputs.delete('ex-note-input-0');
+  const taMatches2 = app.appEl.innerHTML.match(/<textarea\b[^>]*class="ex-note-ta"/g) || [];
+  assert.equal(taMatches2.length, 1, 'moving editor to second same-name card keeps exactly one textarea');
+  assert.doesNotMatch(app.appEl.innerHTML, /id="ex-note-input-0"/);
+  assert.match(app.appEl.innerHTML, /id="ex-note-input-1"/);
+  assert.match(app.appEl.innerHTML, /在第一张卡编辑的新笔记/, 'shared edited draft preserved when moving editor to card 1');
+
+  // Clicking Save on card 1 commits the authoritative synchronized draft (NOT stale pre-edit text!)
+  await app.clickAct('ex-note-save', 1);
+  assert.equal(app.toastEl.textContent, '已保存动作笔记');
+  assert.equal(app.store.docs.get('app/profile').exNotes['平板支撑（秒）'].text, '在第一张卡编辑的新笔记');
+  assert.equal(app.localStorage.getItem('bj-user:uDupCards:bj-exnotes-conflicts'), null);
 });
 
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
