@@ -860,6 +860,7 @@ const I18N = {
     "exNote.toastSaved":"已保存动作笔记", "exNote.toastDeleted":"已删除动作笔记",
     "exNote.toastConflict":"笔记已在其他设备更新，已同步最新内容",
     "exNote.conflictLatest":"其他设备最新内容（下方保留了你的草稿，可修改后重新保存或取消）",
+    "exNote.conflictDelete":"离线删除与其他设备的更新冲突：下方为最新内容，可点「删除笔记」确认删除，或点「取消」保留",
     "exNote.conflictDeleted":"已在其他设备删除",
     "setup.eyebrow":"薄肌日课",
     "setup.editTitle":"修改我的资料", "setup.newTitle":"先花一分钟建档",
@@ -1525,6 +1526,7 @@ const I18N = {
     "exNote.toastSaved":"Exercise note saved", "exNote.toastDeleted":"Exercise note deleted",
     "exNote.toastConflict":"Note was updated on another device; synced latest version",
     "exNote.conflictLatest":"Latest from another device (your draft is kept below — save again or cancel)",
+    "exNote.conflictDelete":"A queued deletion conflicted with an updated note: tap Delete note to confirm deletion, or Cancel to keep it",
     "exNote.conflictDeleted":"Deleted on another device",
     "setup.eyebrow":"Lean Ritual",
     "setup.editTitle":"Edit My Profile", "setup.newTitle":"1-Minute Setup",
@@ -2680,7 +2682,7 @@ function howTo(name, opts = {}){
   </details>`;
   if (!opts.showNoteAdd) return detailsHtml;
   const exLabel = opts.exLabel || exName(name);
-  return `<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}">${esc(t("exNote.add"))}</button></div>`;
+  return `<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}"${opts.noteBusy ? " disabled" : ""}>${esc(t("exNote.add"))}</button></div>`;
 }
 
 /* ============ 工具 ============ */
@@ -3343,12 +3345,18 @@ function sanitizeExNoteConflicts(raw){
     const key = exNoteKey(rawKey);
     if (!key) continue;
     const v = raw[rawKey];
-    if (!v || typeof v !== "object" || Array.isArray(v) || typeof v.text !== "string") continue;
-    const text = cleanExNoteText(v.text);
-    if (!text) continue;
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const isDeleteConflict = v.isDeleteConflict === true;
+    const text = typeof v.text === "string" ? cleanExNoteText(v.text) : "";
     const serverText = typeof v.serverText === "string" ? cleanExNoteText(v.serverText) : "";
     const updatedAt = parseExNoteUpdatedAt(v.updatedAt);
-    out[key] = { text, serverText, updatedAt };
+    if (isDeleteConflict) {
+      if (!serverText) continue;
+      out[key] = { text: "", isDeleteConflict: true, serverText, updatedAt };
+    } else {
+      if (!text) continue;
+      out[key] = { text, serverText, updatedAt };
+    }
   }
   return out;
 }
@@ -3371,14 +3379,15 @@ function getExNoteConflict(rawName){
 }
 function setExNoteConflict(rawName, info, expectedUid = S.uid || storageUser){
   const k = exNoteKey(rawName);
+  if (!k) return;
+  const isDeleteConflict = info?.isDeleteConflict === true;
   const text = cleanExNoteText(info?.text || "");
-  if (!k || !text) return;
+  const serverText = cleanExNoteText(info?.serverText || "");
+  if (isDeleteConflict ? !serverText : !text) return;
   const map = readExNoteConflicts();
-  map[k] = {
-    text,
-    serverText: cleanExNoteText(info?.serverText || ""),
-    updatedAt: parseExNoteUpdatedAt(info?.updatedAt)
-  };
+  map[k] = isDeleteConflict
+    ? { text: "", isDeleteConflict: true, serverText, updatedAt: parseExNoteUpdatedAt(info?.updatedAt) }
+    : { text, serverText, updatedAt: parseExNoteUpdatedAt(info?.updatedAt) };
   writeExNoteConflicts(map, expectedUid);
 }
 function clearExNoteConflict(rawName, expectedUid = S.uid || storageUser){
@@ -3395,22 +3404,35 @@ function clearExNoteConflict(rawName, expectedUid = S.uid || storageUser){
 function hasExNoteConflicts(){
   return Object.keys(readExNoteConflicts()).length > 0;
 }
-function hasDirtyOpenExNoteDrafts(){
+function isDirtyExNoteDraft(key){
+  if (!key || !S.exNoteDrafts || !hasOwn(S.exNoteDrafts, key)) return false;
+  const draftVal = S.exNoteDrafts[key];
+  if (typeof draftVal !== "string") return false;
+  return cleanExNoteText(draftVal) !== getExNoteText(S.profile, key);
+}
+function hasDirtyExNoteDrafts(){
   if (!S.exNoteDrafts || typeof S.exNoteDrafts !== "object") return false;
   for (const k of Object.keys(S.exNoteDrafts)) {
-    const draftVal = S.exNoteDrafts[k];
-    if (typeof draftVal !== "string") continue;
-    const isOpen = Boolean(
-      (S.exNoteOpen && S.exNoteOpen.key === k)
-      || getExNoteConflict(k)
-    );
-    if (!isOpen) continue;
-    if (cleanExNoteText(draftVal) !== getExNoteText(S.profile, k)) return true;
+    if (isDirtyExNoteDraft(k)) return true;
   }
   return false;
 }
 function hasUnsyncedExNotes(){
-  return hasPendingExNotes() || hasExNoteConflicts() || hasDirtyOpenExNoteDrafts();
+  return hasPendingExNotes() || hasExNoteConflicts() || hasDirtyExNoteDrafts();
+}
+function closeCleanExNoteEditorOnLeave(){
+  if (!S.exNoteOpen) return;
+  const openKey = S.exNoteOpen.key;
+  if (S.tab === "today" && S.profile && S.date) {
+    syncActiveExNoteDraftFromDom(S.date, planFor(S.date), openKey);
+  }
+  // Keep S.exNoteOpen & S.exNoteOpenTarget intact when there is a dirty unsaved draft or active conflict!
+  if (openKey && (isDirtyExNoteDraft(openKey) || getExNoteConflict(openKey))) return;
+  S.exNoteOpen = null;
+  if (openKey) {
+    clearExNoteDraft(openKey);
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, openKey)) delete S.exNoteOpenTarget[openKey];
+  }
 }
 function exCardInstanceId(date, plan, e, i){
   return `${date || ""}|${plan?.key || ""}|${e?.exId || i}|${i}`;
@@ -3445,14 +3467,24 @@ function syncActiveExNoteDraftFromDom(date, plan, key){
     }
   }
 }
-function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid = S.uid || storageUser, preferredIdx = -1, { forceDraft = false, rawDraft = null } = {}){
+function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid = S.uid || storageUser, preferredIdx = -1, { forceDraft = false, rawDraft = null, isDeleteConflict = false } = {}){
   const cleanDraft = cleanExNoteText(draftText);
-  if (!key || !cleanDraft) return;
   const cleanSrv = cleanExNoteText(serverText);
-  setExNoteConflict(key, { text: cleanDraft, serverText: cleanSrv, updatedAt }, expectedUid);
-  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
-  if (forceDraft || !hasOwn(S.exNoteDrafts, key) || !cleanExNoteText(S.exNoteDrafts[key])) {
-    setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft);
+  if (!key) return;
+  if (isDeleteConflict) {
+    if (!cleanSrv) return;
+    setExNoteConflict(key, { text: "", isDeleteConflict: true, serverText: cleanSrv, updatedAt }, expectedUid);
+    S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+    if (forceDraft || !hasOwn(S.exNoteDrafts, key) || !cleanExNoteText(S.exNoteDrafts[key])) {
+      setExNoteDraft(key, typeof rawDraft === "string" && cleanExNoteText(rawDraft) ? rawDraft : cleanSrv);
+    }
+  } else {
+    if (!cleanDraft) return;
+    setExNoteConflict(key, { text: cleanDraft, serverText: cleanSrv, updatedAt }, expectedUid);
+    S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+    if (forceDraft || !hasOwn(S.exNoteDrafts, key) || !cleanExNoteText(S.exNoteDrafts[key])) {
+      setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft);
+    }
   }
   if (S.tab === "today" && S.profile && S.date) {
     const plan = planFor(S.date);
@@ -3495,33 +3527,6 @@ function isPendingOpSupersededByServer(op, srvEntry, srvWm){
   if (op.updatedAt <= srvWm) return true;
   if (op.text === "") return true;
   return false;
-}
-function pruneSupersededPendingExNotes(serverNotes, serverPrunedThrough = 0, expectedUid = S.uid || storageUser){
-  const result = { changed: false, hadConflict: false };
-  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return result;
-  const pending = readPendingExNotes();
-  const keys = Object.keys(pending);
-  if (!keys.length) return result;
-  const srvWm = parseExNoteUpdatedAt(serverPrunedThrough);
-  const srv = sanitizeExNotes(serverNotes, srvWm);
-  for (const k of keys) {
-    if (S.exNoteBusy && S.exNoteBusy[k]) continue;
-    const op = pending[k];
-    const srvEntry = hasOwn(srv, k) ? srv[k] : null;
-    const srvText = srvEntry ? srvEntry.text : "";
-    if (isPendingOpSupersededByServer(op, srvEntry, srvWm)) {
-      if (op.text !== "" && op.text !== srvText) {
-        recordExNoteConflict(k, op.text, srvText, op.updatedAt, expectedUid);
-        result.hadConflict = true;
-      } else if (op.text === "" && srvText !== "") {
-        result.hadConflict = true;
-      }
-      delete pending[k];
-      result.changed = true;
-    }
-  }
-  if (result.changed) writePendingExNotes(pending, expectedUid);
-  return result;
 }
 function overlayPendingExNotesForDisplay(profile, pending){
   if (!profile || !pending) return;
@@ -3626,6 +3631,7 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
             recordExNoteConflict(k, op.text, persistedText, op.updatedAt, reqUid);
             hadConflict = true;
           } else if (op.text === "" && persistedText !== "") {
+            recordExNoteConflict(k, "", persistedText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
             hadConflict = true;
           }
         }
@@ -3636,6 +3642,7 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
           recordExNoteConflict(k, op.text, persistedText, op.updatedAt, reqUid);
           hadConflict = true;
         } else if (op.text === "" && persistedText !== "") {
+          recordExNoteConflict(k, "", persistedText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
           hadConflict = true;
         }
       } else if (convergedKeys.has(k) && isPendingOpSupersededByServer(op, persistedEntry, srvWm)) {
@@ -3660,8 +3667,13 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
         for (const k of keys) {
           if (!hasOwn(livePending, k) || !pendingEntryMatches(livePending[k], pendingSnapshot[k])) continue;
           const op = pendingSnapshot[k];
-          if (e?.code !== "session_expired" && e?.code !== "account_deleting" && op && op.text !== "") {
-            recordExNoteConflict(k, op.text, getExNoteText(S.profile, k), op.updatedAt, reqUid);
+          if (e?.code !== "session_expired" && e?.code !== "account_deleting" && op) {
+            if (op.text !== "") {
+              recordExNoteConflict(k, op.text, getExNoteText(S.profile, k), op.updatedAt, reqUid);
+            } else {
+              const curSrvText = getExNoteText(S.profile, k);
+              if (curSrvText) recordExNoteConflict(k, "", curSrvText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
+            }
           }
           settledKeys.push(k);
         }
@@ -3889,6 +3901,7 @@ async function saveExNote(idx, { isDelete = false } = {}){
     const finalText = persistedEntry ? persistedEntry.text : "";
     const won = !detectedConflict && finalText === text;
     const srvWm = parseExNoteUpdatedAt(saved?.exNotesPrunedThrough);
+    // Scope direct Save/Delete settlement strictly to its own submitted opId (never general timestamp pruning!).
     const livePending = readPendingExNotes();
     if (hasOwn(livePending, key) && pendingEntryMatches(livePending[key], submittedOp)) {
       if (won || detectedConflict || alreadyConverged || isPendingOpSupersededByServer(livePending[key], persistedEntry, srvWm)) {
@@ -3896,7 +3909,6 @@ async function saveExNote(idx, { isDelete = false } = {}){
       }
     }
     delete S.exNoteBusy[key];
-    pruneSupersededPendingExNotes(saved?.exNotes, srvWm, reqUid);
     const remainingPending = readPendingExNotes();
     if (S.profile && Object.keys(remainingPending).length) {
       overlayPendingExNotesForDisplay(S.profile, remainingPending);
@@ -3962,10 +3974,16 @@ async function saveExNote(idx, { isDelete = false } = {}){
         else delete S.profile.exNotes;
       }
       if (prevConflict || postEdit.changed) {
-        // Server rejected Save (e.g. doc_quota): preserve & update recoverable conflict draft with user's latest text!
-        const preservedText = effectiveClean || prevConflict?.text || "";
-        if (preservedText) {
-          recordExNoteConflict(key, preservedText, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+        // Server rejected Save/Delete (e.g. doc_quota): preserve & update recoverable conflict draft with user's latest text!
+        if (isDelete && prevConflict?.isDeleteConflict && !postEdit.changed) {
+          if (prevText) recordExNoteConflict(key, "", prevText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true });
+        } else {
+          const preservedText = effectiveClean || prevConflict?.text || "";
+          if (preservedText) {
+            recordExNoteConflict(key, preservedText, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+          } else if (prevConflict?.isDeleteConflict && prevText) {
+            recordExNoteConflict(key, "", prevText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true });
+          }
         }
       } else if (effectiveClean !== "") {
         setExNoteDraft(key, effectiveDraft);
@@ -4688,15 +4706,9 @@ async function loadAll(){
     S.profile = migrateProfile(await S.store.get("app/profile"), prevLoadedProfile);
     if (prevLoadedProfile && S.profile) reconcileProfileExIdChanges(prevLoadedProfile, S.profile);
     if (S.profile) {
-      const pruned = pruneSupersededPendingExNotes(S.profile.exNotes, S.profile.exNotesPrunedThrough || 0);
       const pendingExNotes = readPendingExNotes();
       if (Object.keys(pendingExNotes).length) {
         overlayPendingExNotesForDisplay(S.profile, pendingExNotes);
-      }
-      if (pruned.hadConflict && S.ready && !S.signingOut) {
-        const conflictMsg = t("exNote.toastConflict");
-        toast(conflictMsg, 4000);
-        announce(conflictMsg);
       }
     }
     const pendingLang = urlLangOverride || readPendingLang();
@@ -4748,7 +4760,7 @@ async function loadAll(){
       }
     }
     if (S.profile && hasPendingExNotes() && S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
-      flushPendingExNotes({ silent: true });
+      await flushPendingExNotes({ silent: true }).catch(() => {});
     }
     S.guideVeteranAutoHide = !!(S.profile && S.profile.guideDismissed === undefined && readGuidePending()?.state !== "open" && quickstartDoneCount() === 4);
   } catch (e) { console.error(e); S.loadError = true; }
@@ -6971,12 +6983,12 @@ function exCard(e, i, d, date, plan){
   const noteOpen = !!(noteKey && noteEditorIdx === i);
   const noteBusy = !!(noteKey && S.exNoteBusy && S.exNoteBusy[noteKey]);
   const noteDraft = noteOpen
-    ? (S.exNoteDrafts && hasOwn(S.exNoteDrafts, noteKey) ? S.exNoteDrafts[noteKey] : (noteConflict ? noteConflict.text : savedNote))
+    ? (S.exNoteDrafts && hasOwn(S.exNoteDrafts, noteKey) ? S.exNoteDrafts[noteKey] : (noteConflict ? (noteConflict.isDeleteConflict ? savedNote : noteConflict.text) : savedNote))
     : "";
   const noteHtml = noteOpen
     ? `<div class="ex-note-ed" role="group" aria-label="${esc(t("exNote.editorAria", {ex:exLabel}))}">
         <label class="ex-note-ed-lbl" for="ex-note-input-${i}">${esc(t("exNote.label"))}</label>
-        ${noteConflict ? `<div class="ex-note-conflict" role="status"><span class="ex-note-conflict-lbl">${esc(t("exNote.conflictLatest"))}</span><p class="ex-note-conflict-srv">${esc(savedNote || t("exNote.conflictDeleted"))}</p></div>` : ""}
+        ${noteConflict ? `<div class="ex-note-conflict" role="status"><span class="ex-note-conflict-lbl">${esc(noteConflict.isDeleteConflict ? t("exNote.conflictDelete") : t("exNote.conflictLatest"))}</span><p class="ex-note-conflict-srv">${esc(savedNote || t("exNote.conflictDeleted"))}</p></div>` : ""}
         <textarea id="ex-note-input-${i}" class="ex-note-ta" rows="2" maxlength="${EX_NOTE_MAX_LEN}" data-ex-note-idx="${i}" aria-label="${esc(t("exNote.inputAria", {ex:exLabel}))}" placeholder="${esc(t("exNote.placeholder"))}"${noteBusy ? ' disabled aria-busy="true"' : ""}>${esc(noteDraft)}</textarea>
         <div class="row ex-note-acts">
           <button type="button" class="btn small primary" data-act="ex-note-save" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.save"))}</button>
@@ -6988,7 +7000,7 @@ function exCard(e, i, d, date, plan){
       ? `<div class="ex-note-box" data-ex-note-card="${i}">
           <div class="ex-note-head">
             <span class="ex-note-lbl">${esc(t("exNote.label"))}</span>
-            <button type="button" class="link small ex-note-edit-btn" id="ex-note-edit-${i}" data-act="ex-note-open" data-v="${i}" aria-label="${esc(t("exNote.editAria", {ex:exLabel}))}">${esc(t("exNote.edit"))}</button>
+            <button type="button" class="link small ex-note-edit-btn" id="ex-note-edit-${i}" data-act="ex-note-open" data-v="${i}" aria-label="${esc(t("exNote.editAria", {ex:exLabel}))}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.edit"))}</button>
           </div>
           <p class="ex-note-text">${esc(savedNote)}</p>
         </div>`
@@ -7003,7 +7015,7 @@ function exCard(e, i, d, date, plan){
     ${s.stall ? `<p class="tip warn">${esc(t("ex.stall"))}</p>` : ""}
     ${warm}
     ${noteHtml}
-    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel })}
+    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel, noteBusy })}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${plan.custom && isTodayAiLocked(date) ? " disabled" : ""}>
@@ -10699,7 +10711,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -10720,8 +10732,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; S.exNoteOpen = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -11400,7 +11412,8 @@ document.addEventListener("click", async ev => {
       syncActiveExNoteDraftFromDom(date, plan, key);
       S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
       if (!hasOwn(S.exNoteDrafts, key)) {
-        S.exNoteDrafts[key] = getExNoteConflict(key)?.text || getExNoteText(S.profile, key);
+        const c = getExNoteConflict(key);
+        S.exNoteDrafts[key] = (c && !c.isDeleteConflict ? c.text : "") || getExNoteText(S.profile, key);
       }
       S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
       S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, ex, idx);

@@ -2039,6 +2039,90 @@ test('client VM (Codex R5 P1 #2): paused background flush doc_quota rejection se
   assert.equal(pendingAfter['深蹲']?.opId, midPending['深蹲'].opId);
 });
 
+test('client VM (Codex R6 P1 #2): direct Save never runs general timestamp pruning on distinct-opId pending Delete, and flush surfaces explicit recoverable delete conflict', async () => {
+  const futureTs = Date.now() + 5 * 60_000;
+  let releaseSave;
+  let saveCommitStartedResolve;
+  const saveCommitStarted = new Promise(r => { saveCommitStartedResolve = r; });
+  const saveGate = new Promise(r => { releaseSave = r; });
+  let commitCount = 0;
+
+  const app = createVmApp({
+    uid: 'uDelConflict',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '原始笔记', updatedAt: 100 } }
+    },
+    storeHooks: {
+      commit: async () => {
+        commitCount++;
+        if (commitCount === 1) {
+          saveCommitStartedResolve();
+          await saveGate;
+        }
+      }
+    }
+  });
+  // Seed an unseen +5m unrelated tombstone on the server so preflight advances direct Save's commitStamp to now + 5m + 1
+  const srvBefore = app.store.docs.get('app/profile');
+  srvBefore.exNotes.unrelated_del = { text: '', updatedAt: futureTs };
+  app.store.docs.set('app/profile', srvBefore);
+
+  const curlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', app.ctx);
+  await app.clickAct('ex-note-open', curlIdx);
+  app.liveInputs.set(`ex-note-input-${curlIdx}`, { value: '标签1更新的笔记' });
+  const savePromise = app.clickAct('ex-note-save', curlIdx);
+  await saveCommitStarted;
+
+  // While direct Save is paused (commitStamp = now + 5m + 1), another tab writes a newer Curl Delete with distinct opId!
+  const tab2DeleteTs = Date.now();
+  const tab2Pending = {
+    '二头弯举': {
+      text: '',
+      updatedAt: tab2DeleteTs,
+      hasBase: true,
+      baseExists: true,
+      baseUpdatedAt: 100,
+      baseText: '原始笔记',
+      opId: 'op_tab2_delete'
+    }
+  };
+  app.localStorage.setItem('bj-user:uDelConflict:bj-exnotes-pending', JSON.stringify(tab2Pending));
+
+  // Release direct Save -> completes cleanly WITHOUT pruning the distinct-opId newer Delete from pendingExNotes!
+  releaseSave();
+  await savePromise;
+  app.liveInputs.delete(`ex-note-input-${curlIdx}`);
+  assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '标签1更新的笔记');
+  assert.ok(app.store.docs.get('app/profile').exNotes['二头弯举'].updatedAt > futureTs);
+  const pendingAfterDirectSave = JSON.parse(app.localStorage.getItem('bj-user:uDelConflict:bj-exnotes-pending'));
+  assert.equal(pendingAfterDirectSave['二头弯举']?.opId, 'op_tab2_delete', 'direct Save must NOT prune newer distinct-opId pending Delete');
+
+  // Subsequent flushPendingExNotes surfaces an explicit recoverable delete conflict instead of silently dropping it!
+  await vm.runInContext('flushPendingExNotes()', app.ctx);
+  assert.equal(app.localStorage.getItem('bj-user:uDelConflict:bj-exnotes-pending'), null, 'pending delete settled into conflict store');
+  const delConflicts = JSON.parse(app.localStorage.getItem('bj-user:uDelConflict:bj-exnotes-conflicts'));
+  assert.equal(delConflicts['二头弯举']?.isDeleteConflict, true, 'explicit delete conflict recorded in localStorage');
+  assert.equal(delConflicts['二头弯举']?.serverText, '标签1更新的笔记');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), true, 'delete conflict guards logout');
+  assert.equal(app.toastEl.textContent, '笔记已在其他设备更新，已同步最新内容');
+  assert.match(app.appEl.innerHTML, /离线删除与其他设备的更新冲突/);
+  assert.match(app.appEl.innerHTML, /data-act="ex-note-del"/);
+
+  // User confirms deletion by tapping Delete note -> deletes cleanly on server and clears delete conflict!
+  await app.clickAct('ex-note-del', curlIdx);
+  assert.equal(app.toastEl.textContent, '已删除动作笔记');
+  assert.equal(app.localStorage.getItem('bj-user:uDelConflict:bj-exnotes-conflicts'), null);
+  assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '');
+});
+
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
 
 test('headless Chromium (390×844): unlogged & already-logged exercise notes, cookie-only hydration, two-device convergence, zh/en & light/dark axe-core', { timeout: 120000 }, async t => {
@@ -2219,6 +2303,7 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await ta.fill(updatedNote);
       await page.locator(`[data-act="ex-note-save"][data-v="${curlIdx}"]`).click();
       await noteBox.waitFor({ state: 'visible' });
+      await page.waitForFunction(() => !S.exNoteBusy?.['二头弯举']);
       assert.equal(await noteBox.locator('.ex-note-text').textContent(), updatedNote);
       const savedWorkoutAfter = await page.evaluate(() => JSON.stringify(S.days[todayStr()].workout));
       assert.equal(savedWorkoutAfter, savedWorkoutBefore, 'already-logged workout must remain completely untouched');
@@ -2412,6 +2497,53 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await pageL.waitForFunction(() => !S.exNoteBusy?.['平板支撑（秒）']);
       await pageL.unroute('**/api/doc-commit', docCommitHandler);
       assert.equal(await pageL.locator('[data-ex-note-card="0"] .ex-note-text').textContent(), '冲突草稿待保存');
+
+      // Codex R6 P1 #2: verify delete-conflict banner passes 390×844 layout & axe-core cleanly, then dismiss
+      await pageL.evaluate(() => {
+        recordExNoteConflict('平板支撑（秒）', '', '冲突草稿待保存', Date.now(), S.uid, 0, { isDeleteConflict: true });
+        render();
+      });
+      await pageL.locator('.ex-note-conflict').waitFor({ state: 'visible' });
+      await assertCleanMobile(ctxL, pageL, 'zh-light delete-conflict banner');
+      await pageL.locator('[data-act="ex-note-cancel"][data-v="0"]').click();
+      await pageL.locator('[data-ex-note-card="0"]').waitFor({ state: 'visible' });
+
+      // Codex R6 P1 #1: exact Today -> Me -> Sign out browser flow at 390×844!
+      // Type an unsaved note on Today -> tap Me -> click Sign out -> cancel dialog -> return to Today -> draft intact -> confirm Sign out!
+      await pageL.locator('#ex-note-edit-0').click();
+      await pageL.locator('#ex-note-input-0').fill('切页未保存的动作笔记');
+      await pageL.locator('button[data-act="tab"][data-v="me"]').click();
+      await pageL.locator('[data-act="logout"]').waitFor({ state: 'visible' });
+
+      const dialogs = [];
+      let acceptDialog = false;
+      pageL.on('dialog', async dlg => {
+        dialogs.push(dlg.message());
+        if (acceptDialog) await dlg.accept();
+        else await dlg.dismiss();
+      });
+
+      // 1. Click Sign out & DISMISS confirmation -> stays signed in, returns to Today with open editor & draft intact!
+      await pageL.locator('[data-act="logout"]').click();
+      await pageL.waitForFunction(() => !S.busy?.logout);
+      assert.equal(dialogs.length, 1, 'Sign out on Me MUST prompt confirmation for dirty note draft from Today');
+      assert.ok(!pageL.url().includes('/login.html'), 'dismissing dialog keeps user signed in');
+
+      await pageL.locator('button[data-act="tab"][data-v="today"]').click();
+      await pageL.locator('#ex-note-input-0').waitFor({ state: 'visible' });
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '切页未保存的动作笔记', 'returning to Today keeps open editor and unsaved draft intact');
+
+      // 2. Navigate back to Me, click Sign out & ACCEPT confirmation -> clean redirect to /login.html with zero localStorage leak!
+      await pageL.locator('button[data-act="tab"][data-v="me"]').click();
+      await pageL.locator('[data-act="logout"]').waitFor({ state: 'visible' });
+      acceptDialog = true;
+      await Promise.all([
+        pageL.waitForURL(/\/login\.html/),
+        pageL.locator('[data-act="logout"]').click()
+      ]);
+      assert.equal(dialogs.length, 2);
+      const leakedKeys = await pageL.evaluate(uid => Object.keys(localStorage).filter(k => k.startsWith(`bj-user:${uid}:`)), user.userId);
+      assert.deepEqual(leakedKeys, [], 'confirmed sign-out leaves zero user localStorage keys behind');
     } finally {
       await ctxL.close();
     }
