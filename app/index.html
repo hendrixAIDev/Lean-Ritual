@@ -191,6 +191,22 @@ details.how{background:var(--sunk);border-radius:8px;padding:0 10px}
 details.how summary{font-size:13px;color:var(--accent);font-weight:500;padding-block:12px}
 details.how[open]{padding-bottom:10px}
 details.how[open] > *:not(summary){margin-top:6px}
+.ex-how-wrap{position:relative;min-width:0;background:var(--sunk);border-radius:8px}
+.ex-how-wrap.has-note-add details.how>summary{padding-right:138px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex-note-add{position:absolute;top:0;right:2px;z-index:1;background:transparent;border:0;color:var(--accent);font-size:13px;font-weight:500;min-height:44px;min-width:44px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ex-note-add:hover{text-decoration:underline}
+.ex-note-box{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:6px 10px 8px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ex-note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.ex-note-lbl{font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--accent)}
+.ex-note-edit-btn{min-height:44px;min-width:44px;justify-content:flex-end;margin:-6px -4px -6px 0;padding:0 6px}
+.ex-note-text{font-size:13px;line-height:1.5;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0}
+.ex-note-ed{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.ex-note-ed-lbl{font-size:12px;font-weight:700;color:var(--ink)}
+.ex-note-conflict{background:var(--surface);border:1px solid var(--warn);border-left:3px solid var(--warn);border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ex-note-conflict-lbl{font-size:12px;font-weight:700;color:var(--warn)}
+.ex-note-conflict-srv{font-size:13px;line-height:1.45;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0}
+.ex-note-ta{min-height:60px;font-size:16px;line-height:1.45;resize:vertical}
+.ex-note-acts{gap:8px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:14px;z-index:20;pointer-events:none}
 .meal-shortcuts{display:flex;flex-direction:column;gap:8px;padding-top:2px}
 .shortcut-list{display:flex;flex-wrap:wrap;gap:8px}
@@ -836,6 +852,16 @@ const I18N = {
     "cue.lowback":"腰椎有伤：全程收紧核心，腰不塌不弓；出现向腿放射的麻痛立即停止。",
     "cue.myVideo":"我收藏的视频", "cue.bilibili":"B站教学视频", "cue.youtube":"YouTube",
     "cue.placeholder":"看到好视频？粘贴链接收藏", "cue.urlAria":"收藏教学视频链接（{ex}）", "cue.save":"收藏",
+    "exNote.label":"动作笔记", "exNote.add":"+ 动作笔记", "exNote.addAria":"给{ex}添加动作笔记",
+    "exNote.edit":"编辑", "exNote.editAria":"编辑{ex}的动作笔记", "exNote.editorAria":"编辑{ex}的动作笔记",
+    "exNote.inputAria":"{ex}动作笔记",
+    "exNote.placeholder":"记下座椅档位、握距、发力感受（下次做这个动作会自动显示）…",
+    "exNote.save":"保存笔记", "exNote.delete":"删除笔记",
+    "exNote.toastSaved":"已保存动作笔记", "exNote.toastDeleted":"已删除动作笔记",
+    "exNote.toastConflict":"笔记已在其他设备更新，已同步最新内容",
+    "exNote.conflictLatest":"其他设备最新内容（下方保留了你的草稿，可修改后重新保存或取消）",
+    "exNote.conflictDelete":"离线删除与其他设备的更新冲突：下方为最新内容，可点「删除笔记」确认删除，或点「取消」保留",
+    "exNote.conflictDeleted":"已在其他设备删除",
     "setup.eyebrow":"薄肌日课",
     "setup.editTitle":"修改我的资料", "setup.newTitle":"先花一分钟建档",
     "setup.intro":"填完后，每天按《薄肌训练与饮食纲领》给你排好训练和饮食目标。数字以后随时能改。",
@@ -1492,6 +1518,16 @@ const I18N = {
     "cue.lowback":"Lower back note: brace your core throughout without sagging or overarching; stop immediately if pain or numbness radiates down the leg.",
     "cue.myVideo":"Saved video", "cue.bilibili":"Bilibili", "cue.youtube":"YouTube",
     "cue.placeholder":"Paste a helpful video URL to save", "cue.urlAria":"Video URL to save ({ex})", "cue.save":"Save",
+    "exNote.label":"Exercise note", "exNote.add":"+ Exercise note", "exNote.addAria":"Add exercise note for {ex}",
+    "exNote.edit":"Edit", "exNote.editAria":"Edit exercise note for {ex}", "exNote.editorAria":"Edit exercise note for {ex}",
+    "exNote.inputAria":"{ex} exercise note",
+    "exNote.placeholder":"Seat/pin setting, grip, personal cues (shown every time you do this exercise)…",
+    "exNote.save":"Save note", "exNote.delete":"Delete note",
+    "exNote.toastSaved":"Exercise note saved", "exNote.toastDeleted":"Exercise note deleted",
+    "exNote.toastConflict":"Note was updated on another device; synced latest version",
+    "exNote.conflictLatest":"Latest from another device (your draft is kept below — save again or cancel)",
+    "exNote.conflictDelete":"A queued deletion conflicted with an updated note: tap Delete note to confirm deletion, or Cancel to keep it",
+    "exNote.conflictDeleted":"Deleted on another device",
     "setup.eyebrow":"Lean Ritual",
     "setup.editTitle":"Edit My Profile", "setup.newTitle":"1-Minute Setup",
     "setup.intro":"Enter your baseline once to generate daily workouts and macro targets. You can adjust anything later.",
@@ -2120,6 +2156,7 @@ const API_ERR_EN = {
   doc_conflict:"Updated in another tab. Please retry.",
   doc_rate_limited:"Saving too fast. Please wait a moment.",
   doc_quota:"Document storage limit reached. Delete old records or contact admin.",
+  invalid_ex_notes:"Invalid exercise note format.",
   too_large:"Payload is too large.",
   bad_json:"Invalid data format.",
   bad_path:"Invalid document path.",
@@ -2188,6 +2225,7 @@ const API_ERR_ZH = {
   doc_conflict:"数据已在其他页面更新，请重试",
   doc_rate_limited:"保存过于频繁，请稍后重试",
   doc_quota:"文档存储已达上限，请删除不需要的记录或联系管理员",
+  invalid_ex_notes:"动作笔记格式有误",
   too_large:"内容太大",
   bad_json:"数据格式无效",
   bad_path:"路径无效",
@@ -2624,23 +2662,27 @@ function fmtLabelCalc(s, by){
   return m ? `${m[1] === "每100g" ? "Per 100g" : "Per serving"} ${m[2]}${m[3] ? ` (${m[3]} kcal)` : ""}, Protein ${m[4]}g, Fat ${m[5]}g, Carbs ${m[6]}g, × ${m[7]}` : raw;
 }
 
-function howTo(name){
+function howTo(name, opts = {}){
   const b = baseName(name), cueDict = getLang() === "en" ? CUES_EN : CUES;
   const cues = (hasOwn(cueDict, name) ? cueDict[name] : null) || (hasOwn(cueDict, b) ? cueDict[b] : null) || (hasOwn(CUES, name) ? CUES[name] : null) || (hasOwn(CUES, b) ? CUES[b] : null) || [];
   const kw = hasOwn(SEARCH_KW, b) ? SEARCH_KW[b] : b;
   const ytQ = getLang() === "en" ? exName(b) + " form tutorial" : kw + " 动作教学";
   const mine = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
+  const libVal = S.libDrafts && hasOwn(S.libDrafts, b) ? S.libDrafts[b] : (mine || "");
   const open = S.openCues?.has(b);
   const back = (S.profile?.injuries || []).includes("lowback") ? `<li>${esc(t("cue.lowback"))}</li>` : "";
-  return `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
+  const detailsHtml = `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
     ${cues.length ? `<ul class="clean small">${cues.map(c => `<li>${esc(c)}</li>`).join("")}${back}</ul>` : ""}
     <div class="row small">
       ${safeLink(mine) ? `<a class="chip on" href="${esc(safeLink(mine))}" target="_blank" rel="noopener">${esc(t("cue.myVideo"))}</a>` : ""}
       <a class="chip" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(kw + " 标准动作 教学")}" target="_blank" rel="noopener">${esc(t("cue.bilibili"))}</a>
       <a class="chip" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ytQ)}" target="_blank" rel="noopener">${esc(t("cue.youtube"))}</a>
     </div>
-    <div class="row" style="flex-wrap:nowrap"><input id="lib-${esc(b)}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exName(name)}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(mine||"")}"><button class="chip" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="lib-${esc(b)}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exName(name)}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(libVal)}"><button class="chip" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button></div>
   </details>`;
+  if (!opts.showNoteAdd) return detailsHtml;
+  const exLabel = opts.exLabel || exName(name);
+  return `<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}"${opts.noteBusy ? " disabled" : ""}>${esc(t("exNote.add"))}</button></div>`;
 }
 
 /* ============ 工具 ============ */
@@ -2688,7 +2730,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -2698,7 +2740,19 @@ function mkCloud(db, prefix){
   return {
     async get(p){ const s = await db.doc(P(p)).get(); noteCloudOk(); return s.exists ? clone(s.data()) : null; },
     async set(p, d){ await db.doc(P(p)).set(d); noteCloudOk(); },
-    async commit(changes){ const res = await db.commit(changes.map(change => ({...change, path:P(change.path)}))); noteCloudOk(); return res; },
+    async commit(changes){
+      const res = await db.commit(changes.map(change => ({...change, path:P(change.path)})));
+      noteCloudOk();
+      if (res && res.docs && typeof res.docs === "object") {
+        const docs = {};
+        for (const ch of changes) {
+          const full = P(ch.path);
+          if (hasOwn(res.docs, full)) docs[ch.path] = clone(res.docs[full]);
+        }
+        return { ...res, docs };
+      }
+      return res;
+    },
     async del(p){ await db.doc(P(p)).delete(); noteCloudOk(); },
     async list(col, opt={}){ let q = db.collection(P(col)); if (opt.order) q = q.orderBy(opt.order, "desc"); if (opt.limit) q = q.limit(opt.limit); const s = await q.get(); noteCloudOk(); return s.docs.map(d => ({id:d.id, data:clone(d.data())})); }
   };
@@ -2794,19 +2848,65 @@ function cleanRoutineText(s, max){
   if (typeof s !== "string") return "";
   return clipText(s.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " "), max);
 }
+function legacyHash12(str){
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b1;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 ^= c; h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (c + i) & 0xffff; h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(36).padStart(7, "0").slice(-7) + h2.toString(36).padStart(5, "0").slice(-5);
+}
+function makeDeterministicRoutineId(slotIdx, name, rawEx, seen = new Set()){
+  const exSig = (Array.isArray(rawEx) ? rawEx : []).map(x => [
+    typeof x?.name === "string" ? canonExName(cleanRoutineText(x.name, CUSTOM_EX_NAME_MAX)) : "",
+    x?.sets ?? null, x?.lo ?? null, x?.hi ?? null, !!x?.timed, !!x?.bw
+  ]);
+  const sig = JSON.stringify([slotIdx, String(name || ""), exSig]);
+  let id = "rt_leg_" + legacyHash12(sig);
+  let n = 2;
+  while (seen.has(id) || RESERVED_SESSION_KEYS.has(id)) {
+    id = "rt_leg_" + legacyHash12(sig + "#" + (n++));
+  }
+  seen.add(id);
+  return id;
+}
+function makeDeterministicExId(scopeKey, slotIdx, ex, seen = null){
+  const sig = JSON.stringify([
+    String(scopeKey || ""),
+    slotIdx,
+    String(ex.name || ""),
+    ex.sets, ex.lo, ex.hi,
+    !!ex.timed, !!ex.bw,
+    ex.restSec ?? null,
+    ex.inc ?? null
+  ]);
+  let id = "ex_leg_" + legacyHash12(sig);
+  let n = 2;
+  while (seen && seen.has(id)) {
+    id = "ex_leg_" + legacyHash12(sig + "#" + (n++));
+  }
+  if (seen) seen.add(id);
+  return id;
+}
 function makeRoutineId(seen = new Set()){
   let id;
   do { id = "rt_" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8); } while (seen.has(id) || RESERVED_SESSION_KEYS.has(id));
   seen.add(id);
   return id;
 }
+const SYNTH_EXID_PROVENANCE = new WeakMap();
+const MISSING_EXID_SYM = Symbol("synthesizedFromMissingExId");
+function isSyntheticLegacyExId(id){
+  return typeof id === "string" && /^ex_leg_[a-z0-9]{12}$/.test(id);
+}
 function makeExId(seen = null){
   let id;
-  do { id = "ex_" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8); } while (seen && seen.has(id));
+  do { id = "ex_" + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8); } while ((seen && seen.has(id)) || isSyntheticLegacyExId(id));
   if (seen) seen.add(id);
   return id;
 }
-function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null } = {}){
+function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null, deterministicSeed = null, trackSynthesized = null } = {}){
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   if (typeof raw.name !== "string") return null;
   const cleaned = cleanRoutineText(raw.name, CUSTOM_EX_NAME_MAX);
@@ -2846,11 +2946,22 @@ function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null } = 
   const inc = bw ? 0 : (!incRes.missing && incRes.value > 0 && incRes.value <= 20 ? Math.round(incRes.value * 2) / 2 : (meta?.inc ?? (hi <= 8 ? 2.5 : 1)));
   const rawExId = typeof raw.exId === "string" ? raw.exId.trim() : "";
   let exId = /^[A-Za-z0-9_-]{3,40}$/.test(rawExId) && (!seenExIds || !seenExIds.has(rawExId)) ? rawExId : null;
-  if (!exId && generateId) exId = makeExId(seenExIds);
-  else if (exId && seenExIds) seenExIds.add(exId);
+  let synthesized = false;
+  if (!exId && generateId) {
+    exId = deterministicSeed
+      ? makeDeterministicExId(deterministicSeed.scopeKey, deterministicSeed.slotIdx, { name, sets: setsRes.value, lo: loRes.value, hi, timed, bw, restSec, inc }, seenExIds)
+      : makeExId(seenExIds);
+    synthesized = !!deterministicSeed;
+  } else if (exId && seenExIds) {
+    seenExIds.add(exId);
+    if (raw[MISSING_EXID_SYM]) synthesized = true;
+  }
+  if (synthesized && exId && deterministicSeed && typeof trackSynthesized === "function") {
+    trackSynthesized(deterministicSeed.scopeKey, exId);
+  }
   return { ...(exId ? { exId } : {}), name, sets: setsRes.value, lo: loRes.value, hi, timed, restSec, inc, bw };
 }
-function sanitizeCustomRoutines(list, { generateId = false } = {}){
+function sanitizeCustomRoutines(list, { generateId = false, deterministicLegacyIds = false, trackSynthesized = null } = {}){
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
@@ -2859,19 +2970,28 @@ function sanitizeCustomRoutines(list, { generateId = false } = {}){
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     if (item.name !== undefined && item.name !== null && typeof item.name !== "string") continue;
     const rawEx = Array.isArray(item.exercises) ? item.exercises : [];
+    const name = (typeof item.name === "string" ? cleanRoutineText(item.name, CUSTOM_ROUTINE_NAME_MAX) : "") || t("rt.defaultName", {n: out.length + 1});
+    const rawId = typeof item.id === "string" ? item.id.trim() : "";
+    const hasValidRawId = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) && !seen.has(rawId);
+    const provisionalId = hasValidRawId
+      ? rawId
+      : (deterministicLegacyIds ? makeDeterministicRoutineId(i, name, rawEx, new Set(seen)) : null);
     const exercises = [];
     const seenExIds = new Set();
     for (let j = 0; j < rawEx.length && exercises.length < CUSTOM_ROUTINE_EX_MAX; j++) {
-      const ex = sanitizeCustomExercise(rawEx[j], { generateId, seenExIds });
+      const ex = sanitizeCustomExercise(rawEx[j], {
+        generateId,
+        seenExIds,
+        deterministicSeed: deterministicLegacyIds ? { scopeKey: provisionalId || ("rt_" + i), slotIdx: j } : null,
+        trackSynthesized
+      });
       if (ex) exercises.push(ex);
     }
     if (!exercises.length) continue;
-    const rawId = typeof item.id === "string" ? item.id.trim() : "";
-    let id = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) && !seen.has(rawId)
+    const id = hasValidRawId
       ? rawId
-      : makeRoutineId(seen);
+      : (deterministicLegacyIds ? makeDeterministicRoutineId(i, name, rawEx, seen) : makeRoutineId(seen));
     seen.add(id);
-    const name = (typeof item.name === "string" ? cleanRoutineText(item.name, CUSTOM_ROUTINE_NAME_MAX) : "") || t("rt.defaultName", {n: out.length + 1});
     out.push({ id, name, exercises });
   }
   return out;
@@ -2908,24 +3028,1323 @@ function normOverrideKey(v){
   if (v === "free") return "custom";
   return v;
 }
-function migrateProfile(p){
+const EX_NOTE_MAX_LEN = 500;
+const EX_NOTE_KEY_MAX = 80;
+const EX_NOTE_MAX_ENTRIES = 200;
+const EX_NOTE_MAX_TOMBSTONES = 2000;
+const EX_NOTE_MAX_TS = 8640000000000000;
+const EX_NOTES_PENDING_KEY = "bj-exnotes-pending";
+const EX_NOTES_CONFLICTS_KEY = "bj-exnotes-conflicts";
+const EX_NOTE_NON_RETRYABLE_ERRS = new Set(["invalid_ex_notes", "bad_request", "doc_quota", "forbidden", "consent_required", "account_deleting", "session_expired"]);
+function ensureNullMap(obj){
+  if (obj && typeof obj === "object" && Object.getPrototypeOf(obj) === null) return obj;
+  const out = Object.create(null);
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    for (const k of Object.keys(obj)) out[k] = obj[k];
+  }
+  return out;
+}
+function trimExNoteBoundary(str){
+  let s = str.trim();
+  while (s && (/\s$/.test(s) || /[\uD800-\uDBFF]$/.test(s))) {
+    s = s.replace(/[\uD800-\uDBFF]$/, "").trim();
+  }
+  return s;
+}
+function exNoteKey(raw){
+  if (typeof raw !== "string") return "";
+  const collapsed = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  const canon = canonExName(collapsed);
+  const chars = Array.from(canon);
+  const sliced = chars.length > EX_NOTE_KEY_MAX ? chars.slice(0, EX_NOTE_KEY_MAX).join("") : canon;
+  return trimExNoteBoundary(sliced);
+}
+function cleanExNoteText(raw){
+  if (typeof raw !== "string") return "";
+  const normalized = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, " ")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
+    .trim();
+  if (!normalized) return "";
+  const chars = Array.from(normalized);
+  const sliced = chars.length > EX_NOTE_MAX_LEN ? chars.slice(0, EX_NOTE_MAX_LEN).join("") : normalized;
+  return trimExNoteBoundary(sliced);
+}
+function parseExNoteUpdatedAt(raw){
+  if (raw === undefined || raw === null) return 0;
+  if (typeof raw === "number") return Number.isSafeInteger(raw) && raw >= 0 && raw <= EX_NOTE_MAX_TS ? raw : 0;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isSafeInteger(n) && n >= 0 && n <= EX_NOTE_MAX_TS ? n : 0;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= EX_NOTE_MAX_TS ? Math.floor(parsed) : 0;
+  }
+  return 0;
+}
+function mergeExNoteEntry(a, b){
+  if (!a) return b;
+  if (!b) return a;
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
+  if (a.text === b.text) return a;
+  const aEmpty = a.text === "" ? 1 : 0;
+  const bEmpty = b.text === "" ? 1 : 0;
+  if (aEmpty !== bEmpty) return aEmpty > bEmpty ? a : b;
+  return a.text > b.text ? a : b;
+}
+function pruneExNotes(map, prevPrunedThrough = 0){
+  let prunedThrough = parseExNoteUpdatedAt(prevPrunedThrough);
+  const active = [];
+  const tombstones = [];
+  for (const key of Object.keys(map)) {
+    const entry = map[key];
+    if (!entry) continue;
+    if (entry.text !== "") active.push([key, entry]);
+    else if (entry.updatedAt > prunedThrough) tombstones.push([key, entry]);
+  }
+  const byNewest = (a, b) => (b[1].updatedAt - a[1].updatedAt) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  if (active.length > EX_NOTE_MAX_ENTRIES) { active.sort(byNewest); active.length = EX_NOTE_MAX_ENTRIES; }
+  if (tombstones.length > EX_NOTE_MAX_TOMBSTONES) {
+    tombstones.sort(byNewest);
+    for (let i = EX_NOTE_MAX_TOMBSTONES; i < tombstones.length; i++) {
+      if (tombstones[i][1].updatedAt > prunedThrough) prunedThrough = tombstones[i][1].updatedAt;
+    }
+    tombstones.length = EX_NOTE_MAX_TOMBSTONES;
+  }
+  const out = Object.create(null);
+  for (const [k, v] of active) out[k] = { text: v.text, updatedAt: v.updatedAt };
+  for (const [k, v] of tombstones) {
+    if (v.updatedAt > prunedThrough) out[k] = { text: "", updatedAt: v.updatedAt };
+  }
+  return { notes: out, prunedThrough };
+}
+function parseExNotesRaw(raw){
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const rawKey of Object.keys(raw)) {
+    const key = exNoteKey(rawKey);
+    if (!key) continue;
+    const rawVal = raw[rawKey];
+    let text = "";
+    let updatedAt = 0;
+    if (typeof rawVal === "string") {
+      text = cleanExNoteText(rawVal);
+      updatedAt = 0;
+    } else if (rawVal && typeof rawVal === "object" && !Array.isArray(rawVal) && typeof rawVal.text === "string") {
+      text = cleanExNoteText(rawVal.text);
+      updatedAt = parseExNoteUpdatedAt(rawVal.updatedAt);
+    } else {
+      continue;
+    }
+    if (text === "" && updatedAt <= 0) continue;
+    const cand = { text, updatedAt };
+    out[key] = hasOwn(out, key) ? mergeExNoteEntry(out[key], cand) : cand;
+  }
+  return out;
+}
+function sanitizeExNotesState(raw, prevPrunedThrough = 0){
+  const wm = parseExNoteUpdatedAt(prevPrunedThrough);
+  return pruneExNotes(parseExNotesRaw(raw), wm);
+}
+function sanitizeExNotes(raw, prevPrunedThrough = 0){
+  return sanitizeExNotesState(raw, prevPrunedThrough).notes;
+}
+function mergeExNotesState(baseState, incomingState){
+  const base = sanitizeExNotesState(baseState?.notes, baseState?.prunedThrough || 0);
+  const incomingWm = parseExNoteUpdatedAt(incomingState?.prunedThrough);
+  // Parse incoming WITHOUT pre-pruning tombstones so every incoming tombstone deletes
+  // its target active note before any tombstone window compaction runs.
+  const incomingRaw = parseExNotesRaw(incomingState?.notes);
+  const merged = Object.create(null);
+  for (const k of Object.keys(base.notes)) merged[k] = base.notes[k];
+  for (const k of Object.keys(incomingRaw)) {
+    const inc = incomingRaw[k];
+    if (hasOwn(merged, k)) {
+      merged[k] = mergeExNoteEntry(merged[k], inc);
+    } else if (base.prunedThrough > 0 && inc.updatedAt <= base.prunedThrough) {
+      continue;
+    } else {
+      merged[k] = inc;
+    }
+  }
+  return pruneExNotes(merged, Math.max(base.prunedThrough, incomingWm));
+}
+function mergeExNotes(baseRaw, incomingRaw, basePrunedThrough = 0, incomingPrunedThrough = 0){
+  return mergeExNotesState(
+    { notes: baseRaw, prunedThrough: basePrunedThrough },
+    { notes: incomingRaw, prunedThrough: incomingPrunedThrough }
+  ).notes;
+}
+function applyExNotesMerge(profile, patchNotes, patchPrunedThrough = 0){
+  if (!profile) return;
+  const res = mergeExNotesState(
+    { notes: profile.exNotes, prunedThrough: profile.exNotesPrunedThrough || 0 },
+    { notes: patchNotes, prunedThrough: patchPrunedThrough }
+  );
+  if (Object.keys(res.notes).length) profile.exNotes = res.notes;
+  else delete profile.exNotes;
+  if (res.prunedThrough > 0) profile.exNotesPrunedThrough = res.prunedThrough;
+  else delete profile.exNotesPrunedThrough;
+}
+function maxExNoteTimestamp(p, extraMap = null){
+  let maxTs = parseExNoteUpdatedAt(p?.exNotesPrunedThrough);
+  for (const map of [p?.exNotes, extraMap]) {
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    for (const k of Object.keys(map)) {
+      const ts = parseExNoteUpdatedAt(map[k]?.updatedAt);
+      if (ts > maxTs) maxTs = ts;
+    }
+  }
+  return maxTs;
+}
+function getExNoteEntry(p, rawName){
+  const k = exNoteKey(rawName);
+  if (!k || !p?.exNotes || typeof p.exNotes !== "object" || Array.isArray(p.exNotes)) return null;
+  if (!hasOwn(p.exNotes, k)) return null;
+  const v = p.exNotes[k];
+  if (typeof v === "string") {
+    const text = cleanExNoteText(v);
+    return text ? { text, updatedAt: 0 } : null;
+  }
+  if (v && typeof v === "object" && !Array.isArray(v) && typeof v.text === "string") {
+    const text = cleanExNoteText(v.text);
+    const updatedAt = parseExNoteUpdatedAt(v.updatedAt);
+    return (text || updatedAt > 0) ? { text, updatedAt } : null;
+  }
+  return null;
+}
+function getExNoteText(p, rawName){
+  const entry = getExNoteEntry(p, rawName);
+  return entry ? entry.text : "";
+}
+let exNoteOpSeq = 0;
+function makeExNoteOpId(){
+  return "op_" + Date.now().toString(36) + "_" + (++exNoteOpSeq).toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+}
+function getExNoteDraftSeq(key){
+  return key && S.exNoteDraftSeq && hasOwn(S.exNoteDraftSeq, key) ? (S.exNoteDraftSeq[key] || 0) : 0;
+}
+function initExNoteDraft(key, val){
+  if (!key) return;
+  const s = String(val ?? "");
+  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+  S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
+  S.exNoteDraftInit = ensureNullMap(S.exNoteDraftInit);
+  S.exNoteDrafts[key] = s;
+  S.exNoteDraftInit[key] = s;
+  S.exNoteDraftTouched[key] = false;
+}
+function setExNoteDraft(key, val, { touched = true } = {}){
+  if (!key) return 0;
+  const s = String(val ?? "");
+  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+  S.exNoteDraftSeq = ensureNullMap(S.exNoteDraftSeq);
+  S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
+  S.exNoteDraftInit = ensureNullMap(S.exNoteDraftInit);
+  S.exNoteDrafts[key] = s;
+  if (touched) {
+    S.exNoteDraftTouched[key] = true;
+  } else {
+    S.exNoteDraftTouched[key] = false;
+    S.exNoteDraftInit[key] = s;
+  }
+  S.exNoteDraftSeq[key] = (S.exNoteDraftSeq[key] || 0) + 1;
+  return S.exNoteDraftSeq[key];
+}
+function clearExNoteDraft(key){
+  if (!key) return;
+  if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+  if (S.exNoteDraftTouched && hasOwn(S.exNoteDraftTouched, key)) delete S.exNoteDraftTouched[key];
+  if (S.exNoteDraftInit && hasOwn(S.exNoteDraftInit, key)) delete S.exNoteDraftInit[key];
+}
+function isUserEditedExNoteDraft(key){
+  if (!key || !S.exNoteDrafts || !hasOwn(S.exNoteDrafts, key) || typeof S.exNoteDrafts[key] !== "string") return false;
+  if (S.exNoteDraftTouched && hasOwn(S.exNoteDraftTouched, key) && S.exNoteDraftTouched[key]) return true;
+  if (S.exNoteDraftInit && hasOwn(S.exNoteDraftInit, key)) {
+    return S.exNoteDrafts[key] !== S.exNoteDraftInit[key];
+  }
+  return false;
+}
+function getPostSubmitDraftChange(key, seqAtSubmit, submittedEditorDraft){
+  const curSeq = getExNoteDraftSeq(key);
+  const hasCur = !!(S.exNoteDrafts && hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string");
+  if (curSeq !== seqAtSubmit && hasCur && S.exNoteDrafts[key] !== submittedEditorDraft) {
+    return { changed: true, value: S.exNoteDrafts[key] };
+  }
+  return { changed: false, value: submittedEditorDraft };
+}
+function sanitizePendingExNotes(raw){
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const rawKey of Object.keys(raw)) {
+    const key = exNoteKey(rawKey);
+    if (!key) continue;
+    const rawVal = raw[rawKey];
+    let text = "";
+    let updatedAt = 0;
+    let hasBase = false;
+    let baseExists = false;
+    let baseUpdatedAt = null;
+    let baseText = "";
+    let opId = "";
+    if (typeof rawVal === "string") {
+      text = cleanExNoteText(rawVal);
+    } else if (rawVal && typeof rawVal === "object" && !Array.isArray(rawVal) && typeof rawVal.text === "string") {
+      text = cleanExNoteText(rawVal.text);
+      updatedAt = parseExNoteUpdatedAt(rawVal.updatedAt);
+      const validBaseTs = rawVal.hasBase === true
+        && typeof rawVal.baseUpdatedAt === "number"
+        && Number.isSafeInteger(rawVal.baseUpdatedAt)
+        && rawVal.baseUpdatedAt >= 0
+        && rawVal.baseUpdatedAt <= EX_NOTE_MAX_TS;
+      if (validBaseTs) {
+        hasBase = true;
+        baseExists = typeof rawVal.baseExists === "boolean" ? rawVal.baseExists : rawVal.baseUpdatedAt > 0;
+        baseUpdatedAt = rawVal.baseUpdatedAt;
+        baseText = typeof rawVal.baseText === "string" ? cleanExNoteText(rawVal.baseText) : "";
+      }
+      if (typeof rawVal.opId === "string" && /^[A-Za-z0-9_-]{3,64}$/.test(rawVal.opId.trim())) {
+        opId = rawVal.opId.trim();
+      }
+    } else {
+      continue;
+    }
+    if (text === "" && updatedAt <= 0) continue;
+    const cand = { text, updatedAt, hasBase, baseExists, baseUpdatedAt, baseText, ...(opId ? { opId } : {}) };
+    if (hasOwn(out, key)) {
+      const winner = mergeExNoteEntry(out[key], cand);
+      out[key] = winner === cand ? cand : out[key];
+    } else {
+      out[key] = cand;
+    }
+  }
+  return out;
+}
+function pendingEntryMatches(liveOp, snapOp){
+  if (!liveOp || !snapOp) return false;
+  if (snapOp.opId || liveOp.opId) {
+    if (liveOp.opId !== snapOp.opId) return false;
+  }
+  return liveOp.updatedAt === snapOp.updatedAt
+    && liveOp.text === snapOp.text
+    && liveOp.hasBase === snapOp.hasBase
+    && liveOp.baseUpdatedAt === snapOp.baseUpdatedAt;
+}
+function settlePendingExNoteKeys(snapshotMap, keysToRemove, expectedUid = S.uid || storageUser){
+  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return false;
+  const list = Array.from(keysToRemove || []);
+  if (!list.length) return false;
+  const livePending = readPendingExNotes();
+  let changed = false;
+  for (const k of list) {
+    if (!hasOwn(livePending, k) || !hasOwn(snapshotMap, k)) continue;
+    if (pendingEntryMatches(livePending[k], snapshotMap[k])) {
+      delete livePending[k];
+      changed = true;
+    }
+  }
+  if (changed) writePendingExNotes(livePending, expectedUid);
+  return changed;
+}
+function readPendingExNotes(){
+  if (S.signingOut || !storageUser) return Object.create(null);
+  return sanitizePendingExNotes(lsGet(EX_NOTES_PENDING_KEY, null));
+}
+function writePendingExNotes(map, expectedUid = S.uid || storageUser){
+  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
+  const cleaned = sanitizePendingExNotes(map);
+  if (Object.keys(cleaned).length) lsSet(EX_NOTES_PENDING_KEY, cleaned);
+  else lsDel(EX_NOTES_PENDING_KEY);
+}
+function hasPendingExNotes(){
+  return Object.keys(readPendingExNotes()).length > 0;
+}
+function sanitizeExNoteConflicts(raw){
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const rawKey of Object.keys(raw)) {
+    const key = exNoteKey(rawKey);
+    if (!key) continue;
+    const v = raw[rawKey];
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const isDeleteConflict = v.isDeleteConflict === true;
+    const text = typeof v.text === "string" ? cleanExNoteText(v.text) : "";
+    const serverText = typeof v.serverText === "string" ? cleanExNoteText(v.serverText) : "";
+    const updatedAt = parseExNoteUpdatedAt(v.updatedAt);
+    if (isDeleteConflict) {
+      if (!serverText) continue;
+      out[key] = { text: "", isDeleteConflict: true, serverText, updatedAt };
+    } else {
+      if (!text) continue;
+      out[key] = { text, serverText, updatedAt };
+    }
+  }
+  return out;
+}
+function readExNoteConflicts(){
+  if (S.signingOut || !storageUser) return Object.create(null);
+  return sanitizeExNoteConflicts(lsGet(EX_NOTES_CONFLICTS_KEY, null));
+}
+function writeExNoteConflicts(map, expectedUid = S.uid || storageUser){
+  if (S.signingOut || !storageUser || (expectedUid && storageUser !== expectedUid)) return;
+  const cleaned = sanitizeExNoteConflicts(map);
+  S.exNoteConflicts = cleaned;
+  if (Object.keys(cleaned).length) lsSet(EX_NOTES_CONFLICTS_KEY, cleaned);
+  else lsDel(EX_NOTES_CONFLICTS_KEY);
+}
+function getExNoteConflict(rawName){
+  const k = exNoteKey(rawName);
+  if (!k) return null;
+  if (S.exNoteConflicts && hasOwn(S.exNoteConflicts, k)) return S.exNoteConflicts[k];
+  return null;
+}
+function setExNoteConflict(rawName, info, expectedUid = S.uid || storageUser){
+  const k = exNoteKey(rawName);
+  if (!k) return;
+  const isDeleteConflict = info?.isDeleteConflict === true;
+  const text = cleanExNoteText(info?.text || "");
+  const serverText = cleanExNoteText(info?.serverText || "");
+  if (isDeleteConflict ? !serverText : !text) return;
+  const map = readExNoteConflicts();
+  map[k] = isDeleteConflict
+    ? { text: "", isDeleteConflict: true, serverText, updatedAt: parseExNoteUpdatedAt(info?.updatedAt) }
+    : { text, serverText, updatedAt: parseExNoteUpdatedAt(info?.updatedAt) };
+  writeExNoteConflicts(map, expectedUid);
+}
+function clearExNoteConflict(rawName, expectedUid = S.uid || storageUser){
+  const k = exNoteKey(rawName);
+  if (!k) return;
+  const map = readExNoteConflicts();
+  if (hasOwn(map, k)) {
+    delete map[k];
+    writeExNoteConflicts(map, expectedUid);
+  } else if (S.exNoteConflicts && hasOwn(S.exNoteConflicts, k)) {
+    delete S.exNoteConflicts[k];
+  }
+}
+function hasExNoteConflicts(){
+  return Object.keys(readExNoteConflicts()).length > 0;
+}
+function isDirtyExNoteDraft(key){
+  if (!key || !S.exNoteDrafts || !hasOwn(S.exNoteDrafts, key)) return false;
+  const draftVal = S.exNoteDrafts[key];
+  if (typeof draftVal !== "string") return false;
+  return cleanExNoteText(draftVal) !== getExNoteText(S.profile, key);
+}
+function hasDirtyExNoteDrafts(){
+  if (!S.exNoteDrafts || typeof S.exNoteDrafts !== "object") return false;
+  for (const k of Object.keys(S.exNoteDrafts)) {
+    if (isDirtyExNoteDraft(k)) return true;
+  }
+  return false;
+}
+function hasUnsyncedExNotes(){
+  return hasPendingExNotes() || hasExNoteConflicts() || hasDirtyExNoteDrafts();
+}
+function closeCleanExNoteEditorOnLeave(){
+  if (!S.exNoteOpen) return;
+  const openKey = S.exNoteOpen.key;
+  if (S.tab === "today" && S.profile && S.date) {
+    syncActiveExNoteDraftFromDom(S.date, planFor(S.date), openKey);
+  }
+  // Keep S.exNoteOpen & S.exNoteOpenTarget intact when there is a dirty unsaved draft or active conflict!
+  if (openKey && (isDirtyExNoteDraft(openKey) || getExNoteConflict(openKey))) return;
+  S.exNoteOpen = null;
+  if (openKey) {
+    clearExNoteDraft(openKey);
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, openKey)) delete S.exNoteOpenTarget[openKey];
+  }
+}
+function exCardInstanceId(date, plan, e, i){
+  return `${date || ""}|${plan?.key || ""}|${e?.exId || i}|${i}`;
+}
+function resolveExNoteEditorIdx(date, plan, noteKey){
+  if (!noteKey || !plan || !Array.isArray(plan.ex)) return -1;
+  const matching = [];
+  for (let k = 0; k < plan.ex.length; k++) {
+    if (exNoteKey(plan.ex[k]?.name || "") === noteKey) matching.push(k);
+  }
+  if (!matching.length) return -1;
+  const manualOpen = !!(S.exNoteOpen && S.exNoteOpen.date === date && S.exNoteOpen.key === noteKey);
+  const hasConflict = !!getExNoteConflict(noteKey);
+  if (!manualOpen && !hasConflict) return -1;
+  const targetId = S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, noteKey) ? S.exNoteOpenTarget[noteKey] : "";
+  if (targetId) {
+    const hit = matching.find(k => exCardInstanceId(date, plan, plan.ex[k], k) === targetId);
+    if (hit !== undefined) return hit;
+  }
+  if (manualOpen && matching.includes(S.exNoteOpen.i)) return S.exNoteOpen.i;
+  return matching[0];
+}
+function syncActiveExNoteDraftFromDom(date, plan, key){
+  if (!key || !plan) return;
+  const editorIdx = resolveExNoteEditorIdx(date, plan, key);
+  if (editorIdx < 0) return;
+  const ta = $(`#ex-note-input-${editorIdx}`);
+  if (ta && ta.value !== undefined) {
+    const hasDraft = !!(S.exNoteDrafts && hasOwn(S.exNoteDrafts, key));
+    if (hasDraft) {
+      if (ta.value !== S.exNoteDrafts[key] && (ta.value !== "" || isUserEditedExNoteDraft(key))) {
+        setExNoteDraft(key, ta.value, { touched: true });
+      }
+    } else if (ta.value !== "") {
+      const base = getExNoteText(S.profile, key);
+      const c = getExNoteConflict(key);
+      const conflictBase = c ? (c.isDeleteConflict ? c.serverText : c.text) : base;
+      setExNoteDraft(key, ta.value, { touched: ta.value !== base && ta.value !== conflictBase });
+    }
+  }
+}
+function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid = S.uid || storageUser, preferredIdx = -1, { forceDraft = false, rawDraft = null, isDeleteConflict = false, touchedDraft = false } = {}){
+  const cleanDraft = cleanExNoteText(draftText);
+  const cleanSrv = cleanExNoteText(serverText);
+  if (!key) return;
+  const userEdited = isUserEditedExNoteDraft(key);
+  if (isDeleteConflict) {
+    if (!cleanSrv) return;
+    setExNoteConflict(key, { text: "", isDeleteConflict: true, serverText: cleanSrv, updatedAt }, expectedUid);
+    if (forceDraft || !userEdited) {
+      setExNoteDraft(key, typeof rawDraft === "string" && cleanExNoteText(rawDraft) ? rawDraft : cleanSrv, { touched: Boolean(touchedDraft) });
+    }
+  } else {
+    if (!cleanDraft) return;
+    setExNoteConflict(key, { text: cleanDraft, serverText: cleanSrv, updatedAt }, expectedUid);
+    if (forceDraft || !userEdited) {
+      setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft, { touched: Boolean(touchedDraft) });
+    }
+  }
+  if (S.tab === "today" && S.profile && S.date) {
+    const plan = planFor(S.date);
+    let idx = preferredIdx;
+    if (idx < 0 && S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.key === key && exNoteKey(plan?.ex?.[S.exNoteOpen.i]?.name || "") === key) {
+      idx = S.exNoteOpen.i;
+    }
+    if (idx < 0 || exNoteKey(plan?.ex?.[idx]?.name || "") !== key) {
+      idx = (plan?.ex || []).findIndex(e => exNoteKey(e?.name || "") === key);
+    }
+    if (idx >= 0) {
+      S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+      if (preferredIdx >= 0 || !hasOwn(S.exNoteOpenTarget, key)) {
+        S.exNoteOpenTarget[key] = exCardInstanceId(S.date, plan, plan.ex[idx], idx);
+      }
+      if (!S.exNoteOpen || S.exNoteOpen.key === key) {
+        S.exNoteOpen = { date: S.date, i: idx, key };
+      }
+    }
+  }
+}
+function matchesObservedBase(op, srvEntry, srvWm){
+  if (!op || op.hasBase !== true) return false;
+  if (!op.baseExists) return !srvEntry;
+  if (srvEntry) {
+    return srvEntry.updatedAt === op.baseUpdatedAt && (srvEntry.text || "") === (op.baseText || "");
+  }
+  // Absent on server while op observed an entry:
+  // If local already observed an empty tombstone (baseText === ""), compaction of that
+  // deleted tombstone is not a concurrent remote edit to a live note.
+  // If local observed an active note (baseText !== ""), server absence means remote deletion + compaction.
+  return op.baseText === "";
+}
+function isPendingOpSupersededByServer(op, srvEntry, srvWm){
+  if (!op) return true;
+  const srvText = srvEntry ? srvEntry.text : "";
+  if (matchesObservedBase(op, srvEntry, srvWm)) {
+    return op.text === "" && srvText === "";
+  }
+  if (srvEntry) {
+    if (srvText === op.text && srvEntry.updatedAt >= op.updatedAt) return true;
+    const winner = mergeExNoteEntry(srvEntry, { text: op.text, updatedAt: op.updatedAt });
+    return winner === srvEntry;
+  }
+  if (op.updatedAt <= srvWm) return true;
+  if (op.text === "") return true;
+  return false;
+}
+function overlayPendingExNotesForDisplay(profile, pending){
+  if (!profile || !pending) return;
+  const keys = Object.keys(pending);
+  if (!keys.length) return;
+  const srvWm = parseExNoteUpdatedAt(profile.exNotesPrunedThrough);
+  const patch = Object.create(null);
+  let nextTs = maxExNoteTimestamp(profile, pending);
+  for (const k of keys) {
+    const op = pending[k];
+    const srvEntry = getExNoteEntry(profile, k);
+    if (isPendingOpSupersededByServer(op, srvEntry, srvWm)) continue;
+    const canBump = matchesObservedBase(op, srvEntry, srvWm);
+    const displayTs = (canBump && !srvEntry && srvWm > 0 && op.updatedAt <= srvWm)
+      ? (++nextTs)
+      : op.updatedAt;
+    patch[k] = { text: op.text, updatedAt: displayTs };
+  }
+  if (Object.keys(patch).length) applyExNotesMerge(profile, patch);
+}
+let flushingPendingExNotes = false;
+async function flushPendingExNotes({ silent = true, suppressConflictToast = false } = {}){
+  if (flushingPendingExNotes || S.signingOut || !S.store || !S.profile || S.consentRequired) return false;
+  const reqUid = S.uid || storageUser || null;
+  const reqEpoch = S.exNoteEpoch || 0;
+  const pendingSnapshot = readPendingExNotes();
+  const keys = Object.keys(pendingSnapshot).filter(k => !S.exNoteBusy?.[k]);
+  if (!keys.length) return !hasPendingExNotes();
+  flushingPendingExNotes = true;
+  let preflightServerProfile = null;
+  try {
+    let resolvedPatch = Object.create(null);
+    let convergedKeys = new Set();
+    let conflictMap = new Map();
+    const saved = await updateProfile(p => {
+      preflightServerProfile = clone(p);
+      resolvedPatch = Object.create(null);
+      convergedKeys = new Set();
+      conflictMap = new Map();
+      const srvWm = parseExNoteUpdatedAt(p?.exNotesPrunedThrough);
+      let nextTs = Math.max(Date.now(), maxExNoteTimestamp(p, pendingSnapshot));
+      for (const k of keys) {
+        const op = pendingSnapshot[k];
+        const srvEntry = getExNoteEntry(p, k);
+        const srvText = srvEntry ? srvEntry.text : "";
+        if (matchesObservedBase(op, srvEntry, srvWm)) {
+          // Verified unchanged observed base (including brand-new offline notes with hasBase=true, baseExists=false):
+          // safe to re-stamp strictly above server watermark and max server timestamp.
+          if (op.text === "" && srvText === "" && !srvEntry) {
+            convergedKeys.add(k);
+          } else {
+            nextTs = Math.max(nextTs + 1, op.updatedAt, srvWm + 1, (srvEntry?.updatedAt || 0) + 1);
+            resolvedPatch[k] = { text: op.text, updatedAt: nextTs };
+          }
+          continue;
+        }
+        // Unknown base (!op.hasBase) OR concurrent remote change on this same key:
+        // NEVER re-stamp op.updatedAt! Evaluate strictly with CRDT & watermark rules.
+        if (srvEntry) {
+          if (srvText === op.text) {
+            convergedKeys.add(k);
+          } else {
+            const winner = mergeExNoteEntry(srvEntry, { text: op.text, updatedAt: op.updatedAt });
+            if (winner === srvEntry) {
+              conflictMap.set(k, { op, serverText: srvText });
+            } else {
+              resolvedPatch[k] = { text: op.text, updatedAt: op.updatedAt };
+            }
+          }
+        } else {
+          // Absent on server, without a matching observed base (legacy !hasBase or remotely deleted+compacted active note):
+          if (op.updatedAt <= srvWm) {
+            if (op.text === "") convergedKeys.add(k);
+            else conflictMap.set(k, { op, serverText: "" });
+          } else if (op.text === "") {
+            convergedKeys.add(k);
+          } else {
+            resolvedPatch[k] = { text: op.text, updatedAt: op.updatedAt };
+          }
+        }
+      }
+      if (!Object.keys(resolvedPatch).length) return false;
+      applyExNotesMerge(p, resolvedPatch);
+    }, { quiet: true, silent, authoritative: true, skipAutoRecover: true });
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return false;
+    // Verify each flushed key against the authoritative persisted server profile and live storage
+    // using compare-and-delete so concurrent writes on other keys or newer edits are never clobbered!
+    const livePending = readPendingExNotes();
+    const srvWm = parseExNoteUpdatedAt(saved?.exNotesPrunedThrough);
+    const settledKeys = [];
+    let hadConflict = false;
+    for (const k of keys) {
+      if (!hasOwn(livePending, k) || !pendingEntryMatches(livePending[k], pendingSnapshot[k])) continue;
+      const op = pendingSnapshot[k];
+      const persistedEntry = getExNoteEntry(saved, k);
+      const persistedText = persistedEntry ? persistedEntry.text : "";
+      if (hasOwn(resolvedPatch, k)) {
+        const sentTs = resolvedPatch[k].updatedAt;
+        if (persistedText === op.text) {
+          settledKeys.push(k);
+        } else if (persistedEntry && mergeExNoteEntry(persistedEntry, { text: op.text, updatedAt: sentTs }) === persistedEntry) {
+          settledKeys.push(k);
+          if (op.text !== "" && op.text !== persistedText) {
+            recordExNoteConflict(k, op.text, persistedText, op.updatedAt, reqUid);
+            hadConflict = true;
+          } else if (op.text === "" && persistedText !== "") {
+            recordExNoteConflict(k, "", persistedText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
+            hadConflict = true;
+          }
+        }
+        // Otherwise: neither persisted nor legitimately superseded -> keep in pending!
+      } else if (conflictMap.has(k)) {
+        settledKeys.push(k);
+        if (op.text !== "" && op.text !== persistedText) {
+          recordExNoteConflict(k, op.text, persistedText, op.updatedAt, reqUid);
+          hadConflict = true;
+        } else if (op.text === "" && persistedText !== "") {
+          recordExNoteConflict(k, "", persistedText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
+          hadConflict = true;
+        }
+      } else if (convergedKeys.has(k) && isPendingOpSupersededByServer(op, persistedEntry, srvWm)) {
+        settledKeys.push(k);
+      }
+    }
+    settlePendingExNoteKeys(pendingSnapshot, settledKeys, reqUid);
+    const remaining = readPendingExNotes();
+    if (S.profile && Object.keys(remaining).length) overlayPendingExNotesForDisplay(S.profile, remaining);
+    if (S.profile && S.ready) render();
+    if (hadConflict && S.ready && !S.signingOut && !suppressConflictToast) {
+      const conflictMsg = t("exNote.toastConflict");
+      toast(conflictMsg, 4000);
+      announce(conflictMsg);
+    }
+    return !hasPendingExNotes();
+  } catch (e) {
+    if (!S.signingOut && (S.exNoteEpoch || 0) === reqEpoch && (S.uid || storageUser || null) === reqUid) {
+      if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
+        const isTerminalAuth = e?.code === "session_expired" || e?.code === "account_deleting";
+        if (!preflightServerProfile && !isTerminalAuth) {
+          // Preflight server state was never fetched: keep queued operations intact rather than guessing from optimistic S.profile!
+          return false;
+        }
+        if (S.profile && preflightServerProfile) {
+          if (preflightServerProfile.exNotes && Object.keys(preflightServerProfile.exNotes).length) {
+            S.profile.exNotes = clone(preflightServerProfile.exNotes);
+          } else {
+            delete S.profile.exNotes;
+          }
+          if (preflightServerProfile.exNotesPrunedThrough > 0) {
+            S.profile.exNotesPrunedThrough = preflightServerProfile.exNotesPrunedThrough;
+          } else {
+            delete S.profile.exNotesPrunedThrough;
+          }
+        }
+        const livePending = readPendingExNotes();
+        const settledKeys = [];
+        for (const k of keys) {
+          if (!hasOwn(livePending, k) || !pendingEntryMatches(livePending[k], pendingSnapshot[k])) continue;
+          const op = pendingSnapshot[k];
+          if (!isTerminalAuth && op) {
+            const authoritativeServerText = getExNoteText(preflightServerProfile, k);
+            if (op.text !== "") {
+              recordExNoteConflict(k, op.text, authoritativeServerText, op.updatedAt, reqUid);
+            } else if (authoritativeServerText) {
+              recordExNoteConflict(k, "", authoritativeServerText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
+            }
+          }
+          settledKeys.push(k);
+        }
+        settlePendingExNoteKeys(pendingSnapshot, settledKeys, reqUid);
+        const remaining = readPendingExNotes();
+        if (S.profile && Object.keys(remaining).length) overlayPendingExNotesForDisplay(S.profile, remaining);
+        if (S.profile && S.ready) render();
+      }
+    }
+    return false;
+  } finally {
+    flushingPendingExNotes = false;
+  }
+}
+function flushTodayDomInputs(){
+  if (typeof document === "undefined" || !S.profile || S.tab !== "today") return;
+  syncCardioInputsFromDom(S.date);
+  syncQuickstartWeightFromDom();
+  const plan = planFor(S.date);
+  if (plan?.key && typeof document.querySelectorAll === "function") {
+    let draftChanged = false;
+    const setEls = document.querySelectorAll("input[data-set]");
+    if (setEls && setEls.length) {
+      const d = getDraft(S.date, plan);
+      for (const el of setEls) {
+        const parts = String(el.dataset?.set || "").split(".");
+        if (parts.length !== 3) continue;
+        const i = +parts[0], j = +parts[1], k = parts[2];
+        const cell = d?.exercises?.[i]?.sets?.[j];
+        if (cell && (k === "w" || k === "r") && el.value !== undefined && String(cell[k] ?? "") !== String(el.value)) {
+          cell[k] = el.value;
+          draftChanged = true;
+        }
+      }
+    }
+    const fieldEls = document.querySelectorAll("[data-f]");
+    if (fieldEls && fieldEls.length) {
+      const d = getDraft(S.date, plan);
+      for (const el of fieldEls) {
+        const f = el.dataset?.f;
+        if (f && el.value !== undefined && String(d?.[f] ?? "") !== String(el.value)) {
+          d[f] = el.value;
+          draftChanged = true;
+        }
+      }
+    }
+    if (draftChanged) {
+      persistDrafts();
+      syncDraft(S.date, plan.key);
+    }
+    const libEls = document.querySelectorAll("input[data-lib]");
+    if (libEls && libEls.length) {
+      for (const el of libEls) {
+        const b = el.dataset?.lib;
+        if (!b || el.value === undefined) continue;
+        const savedUrl = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
+        if (el.value !== savedUrl || (S.libDrafts && hasOwn(S.libDrafts, b))) {
+          S.libDrafts = ensureNullMap(S.libDrafts);
+          S.libDrafts[b] = el.value;
+        }
+      }
+    }
+  }
+  const aiEl = $("#today-ai-text");
+  if (aiEl && aiEl.value !== undefined && S.todayAiByDate?.[S.date]) {
+    S.todayAiByDate[S.date].text = aiEl.value;
+  }
+}
+function focusExNoteBtn(idx, hasSaved){
+  const target = hasSaved ? $(`#ex-note-edit-${idx}`) : $(`#ex-note-add-${idx}`);
+  focusEl(target || $(`#ex-h-${idx}`));
+}
+function closeExNoteEditor(restoreFocus = false){
+  const cur = S.exNoteOpen;
+  if (!cur) return;
+  flushTodayDomInputs();
+  const idx = cur.i, key = cur.key;
+  S.exNoteOpen = null;
+  if (key) {
+    clearExNoteConflict(key);
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+    clearExNoteDraft(key);
+  }
+  render();
+  if (restoreFocus) focusExNoteBtn(idx, !!getExNoteText(S.profile, key));
+}
+async function saveExNote(idx, { isDelete = false } = {}){
+  if (S.signingOut || !S.profile) return;
+  flushTodayDomInputs();
+  const date = S.date, plan = planFor(date), ex = plan?.ex?.[idx];
+  const openKey = S.exNoteOpen && S.exNoteOpen.date === date && S.exNoteOpen.i === idx ? S.exNoteOpen.key : "";
+  const key = exNoteKey(ex?.name || openKey);
+  if (!key) return;
+  S.exNoteBusy = ensureNullMap(S.exNoteBusy);
+  if (S.exNoteBusy[key]) return;
+  const editorIdx = resolveExNoteEditorIdx(date, plan, key);
+  const focusIdx = editorIdx >= 0 ? editorIdx : idx;
+  const activeTa = editorIdx >= 0 ? $(`#ex-note-input-${editorIdx}`) : null;
+  const clickedTa = idx === editorIdx ? activeTa : $(`#ex-note-input-${idx}`);
+  const hasDraft = !!(S.exNoteDrafts && hasOwn(S.exNoteDrafts, key));
+  const rawText = isDelete
+    ? ""
+    : (activeTa && activeTa.value !== undefined && (!hasDraft || activeTa.value !== "")
+        ? activeTa.value
+        : (hasDraft
+            ? S.exNoteDrafts[key]
+            : (clickedTa && clickedTa.value !== undefined
+                ? clickedTa.value
+                : (getExNoteConflict(key)?.text || ""))));
+  const text = cleanExNoteText(rawText);
+  const prevEntry = getExNoteEntry(S.profile, key);
+  const prevText = prevEntry ? prevEntry.text : "";
+  const prevConflict = getExNoteConflict(key);
+  const reqUid = S.uid || storageUser || null;
+  const reqEpoch = S.exNoteEpoch || 0;
+
+  if (!text && !prevText) {
+    clearExNoteConflict(key, reqUid);
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+    if (S.exNoteOpen && S.exNoteOpen.key === key) closeExNoteEditor(true);
+    else {
+      clearExNoteDraft(key);
+      render();
+      focusExNoteBtn(focusIdx, false);
+    }
+    return;
+  }
+
+  const pending = readPendingExNotes();
+  const prevPending = hasOwn(pending, key) ? pending[key] : null;
+  const observed = prevPending && prevPending.hasBase
+    ? {
+        hasBase: true,
+        baseExists: prevPending.baseExists,
+        baseUpdatedAt: prevPending.baseUpdatedAt,
+        baseText: prevPending.baseText
+      }
+    : {
+        hasBase: true,
+        baseExists: Boolean(prevEntry),
+        baseUpdatedAt: prevEntry ? prevEntry.updatedAt : 0,
+        baseText: prevEntry ? prevEntry.text : ""
+      };
+  const prevTs = Math.max(prevEntry?.updatedAt || 0, prevPending?.updatedAt || 0, maxExNoteTimestamp(S.profile, pending));
+  const optimisticTs = Math.max(Date.now(), prevTs + 1);
+  const optimisticPatch = Object.create(null);
+  optimisticPatch[key] = { text, updatedAt: optimisticTs };
+
+  const submittedOp = {
+    text,
+    updatedAt: optimisticTs,
+    hasBase: observed.hasBase,
+    baseExists: observed.baseExists,
+    baseUpdatedAt: observed.baseUpdatedAt,
+    baseText: observed.baseText,
+    opId: makeExNoteOpId()
+  };
+  const submittedSnap = Object.create(null);
+  submittedSnap[key] = submittedOp;
+
+  S.exNoteBusy[key] = true;
+  pending[key] = submittedOp;
+  writePendingExNotes(pending, reqUid);
+  if (!S.store) {
+    clearExNoteConflict(key, reqUid);
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+    applyExNotesMerge(S.profile, optimisticPatch);
+    S.exNoteOpen = null;
+    clearExNoteDraft(key);
+    delete S.exNoteBusy[key];
+    render();
+    focusExNoteBtn(focusIdx, !!text);
+    return;
+  }
+
+  // Keep any existing recoverable conflict intact until server confirms Save/Delete
+  // (or until transient network error atomically hands it off to pendingExNotes).
+  const isDeleteOp = isDelete || text === "";
+  const wasTouchedAtSubmit = !isDelete && (isUserEditedExNoteDraft(key) || (hasDraft && rawText !== S.exNoteDrafts[key]));
+  if (prevConflict) {
+    if (!isDelete) setExNoteDraft(key, rawText, { touched: wasTouchedAtSubmit });
+  } else {
+    applyExNotesMerge(S.profile, optimisticPatch);
+    S.exNoteOpen = null;
+    if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+    clearExNoteDraft(key);
+  }
+  const editorDraftAtSubmit = S.exNoteDrafts && hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string"
+    ? S.exNoteDrafts[key]
+    : null;
+  const seqAtSubmit = getExNoteDraftSeq(key);
+  render();
+  if (!prevConflict) focusExNoteBtn(focusIdx, !!text);
+
+  let preflightServerProfile = null;
+  try {
+    let commitStamp = optimisticTs;
+    let detectedConflict = false;
+    let alreadyConverged = false;
+    const saved = await updateProfile(p => {
+      preflightServerProfile = clone(p);
+      detectedConflict = false;
+      alreadyConverged = false;
+      const freshEntry = getExNoteEntry(p, key);
+      const freshText = freshEntry ? freshEntry.text : "";
+      const freshWm = parseExNoteUpdatedAt(p?.exNotesPrunedThrough);
+      if (!matchesObservedBase(observed, freshEntry, freshWm)) {
+        // key itself changed concurrently on the server: never overwrite freshEntry!
+        if (freshText === text) {
+          alreadyConverged = true;
+        } else {
+          detectedConflict = true;
+        }
+        return false;
+      }
+      // key did NOT change concurrently on the server: allocate commitStamp right here
+      // against freshServerProfile so it is strictly newer than all unseen tombstones & watermark!
+      commitStamp = Math.max(
+        Date.now(),
+        observed.baseUpdatedAt + 1,
+        freshWm + 1,
+        maxExNoteTimestamp(p) + 1
+      );
+      const freshPatch = Object.create(null);
+      freshPatch[key] = { text, updatedAt: commitStamp };
+      applyExNotesMerge(p, freshPatch);
+    }, { quiet: true, silent: true, authoritative: true, skipAutoRecover: true });
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
+    // Re-verify persisted server truth strictly from authoritative response before clearing pending/conflict or toasting!
+    const persistedEntry = getExNoteEntry(saved, key);
+    const finalText = persistedEntry ? persistedEntry.text : "";
+    const won = !detectedConflict && finalText === text;
+    const srvWm = parseExNoteUpdatedAt(saved?.exNotesPrunedThrough);
+    // Scope direct Save/Delete settlement strictly to its own submitted opId (never general timestamp pruning!).
+    const livePending = readPendingExNotes();
+    if (hasOwn(livePending, key) && pendingEntryMatches(livePending[key], submittedOp)) {
+      if (won || detectedConflict || alreadyConverged || isPendingOpSupersededByServer(livePending[key], persistedEntry, srvWm)) {
+        settlePendingExNoteKeys(submittedSnap, [key], reqUid);
+      }
+    }
+    delete S.exNoteBusy[key];
+    const remainingPending = readPendingExNotes();
+    if (S.profile && Object.keys(remainingPending).length) {
+      overlayPendingExNotesForDisplay(S.profile, remainingPending);
+    }
+    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, editorDraftAtSubmit);
+    if (!won) {
+      if (isDeleteOp && !postEdit.changed) {
+        if (finalText !== "") {
+          recordExNoteConflict(key, "", finalText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+        } else {
+          clearExNoteConflict(key, reqUid);
+          if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+          if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+          clearExNoteDraft(key);
+        }
+        render();
+        if (finalText !== "") focusEl($(`#ex-note-input-${focusIdx}`));
+        else focusExNoteBtn(focusIdx, false);
+        const conflictMsg = t("exNote.toastConflict");
+        toast(conflictMsg, 4000);
+        announce(conflictMsg);
+        return;
+      }
+      const effectiveDraft = postEdit.changed ? postEdit.value : rawText;
+      const effectiveClean = cleanExNoteText(effectiveDraft);
+      if (effectiveClean !== "" && effectiveClean !== finalText) {
+        recordExNoteConflict(key, effectiveClean, finalText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: postEdit.changed || wasTouchedAtSubmit });
+      } else {
+        clearExNoteConflict(key, reqUid);
+        if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+        if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+        clearExNoteDraft(key);
+      }
+      render();
+      if (effectiveClean !== "" && effectiveClean !== finalText) {
+        focusEl($(`#ex-note-input-${focusIdx}`));
+      } else {
+        focusExNoteBtn(focusIdx, !!finalText);
+      }
+      const conflictMsg = t("exNote.toastConflict");
+      toast(conflictMsg, 4000);
+      announce(conflictMsg);
+      return;
+    }
+    // Server confirmed persistence: only close editor & clear draft if no newer post-submit edit occurred!
+    clearExNoteConflict(key, reqUid);
+    if (postEdit.changed) {
+      S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+      S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
+      S.exNoteDrafts[key] = postEdit.value;
+      S.exNoteDraftTouched[key] = true;
+      if (S.tab === "today" && plan?.ex?.[focusIdx]) {
+        S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+        S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
+        S.exNoteOpen = { date, i: focusIdx, key };
+      }
+      render();
+      focusEl($(`#ex-note-input-${focusIdx}`));
+    } else {
+      if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+      if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+      clearExNoteDraft(key);
+      render();
+      focusExNoteBtn(focusIdx, !!text);
+    }
+    const msg = text ? t("exNote.toastSaved") : t("exNote.toastDeleted");
+    toast(msg);
+    announce(msg);
+  } catch (e) {
+    if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
+    delete S.exNoteBusy[key];
+    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, editorDraftAtSubmit);
+    const effectiveDraft = postEdit.changed ? postEdit.value : rawText;
+    const effectiveClean = cleanExNoteText(effectiveDraft);
+    if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
+      const isTerminalAuth = e?.code === "session_expired" || e?.code === "account_deleting";
+      if (preflightServerProfile || isTerminalAuth) {
+        settlePendingExNoteKeys(submittedSnap, [key], reqUid);
+      }
+      const authEntry = preflightServerProfile ? getExNoteEntry(preflightServerProfile, key) : prevEntry;
+      const authServerText = authEntry ? authEntry.text : "";
+      if (S.profile && preflightServerProfile) {
+        if (preflightServerProfile.exNotes && Object.keys(preflightServerProfile.exNotes).length) {
+          S.profile.exNotes = clone(preflightServerProfile.exNotes);
+        } else {
+          delete S.profile.exNotes;
+        }
+        if (preflightServerProfile.exNotesPrunedThrough > 0) {
+          S.profile.exNotesPrunedThrough = preflightServerProfile.exNotesPrunedThrough;
+        } else {
+          delete S.profile.exNotesPrunedThrough;
+        }
+      } else if (S.profile && S.profile.exNotes && hasOwn(S.profile.exNotes, key) && S.profile.exNotes[key]?.updatedAt === optimisticTs) {
+        const nextMap = sanitizeExNotes(S.profile.exNotes, S.profile.exNotesPrunedThrough || 0);
+        if (prevEntry) nextMap[key] = prevEntry;
+        else delete nextMap[key];
+        if (Object.keys(nextMap).length) S.profile.exNotes = nextMap;
+        else delete S.profile.exNotes;
+      }
+      if (!isTerminalAuth) {
+        if (isDeleteOp && !postEdit.changed) {
+          if (authServerText) {
+            recordExNoteConflict(key, "", authServerText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+          }
+        } else if (prevConflict || postEdit.changed) {
+          const preservedText = effectiveClean || prevConflict?.text || "";
+          if (preservedText) {
+            recordExNoteConflict(key, preservedText, authServerText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: postEdit.changed || wasTouchedAtSubmit });
+          } else if (prevConflict?.isDeleteConflict && authServerText) {
+            recordExNoteConflict(key, "", authServerText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+          }
+        } else if (effectiveClean !== "") {
+          setExNoteDraft(key, effectiveDraft);
+          if (S.tab === "today" && plan?.ex?.[focusIdx]) {
+            S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+            S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
+            S.exNoteOpen = { date, i: focusIdx, key };
+          }
+        }
+      }
+      const remainingAfterErr = readPendingExNotes();
+      if (S.profile && Object.keys(remainingAfterErr).length) {
+        overlayPendingExNotesForDisplay(S.profile, remainingAfterErr);
+      }
+    } else if (postEdit.changed) {
+      // Transient retryable failure with newer mid-flight draft: keep newer draft open & recoverable!
+      if (effectiveClean) {
+        recordExNoteConflict(key, effectiveClean, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: true });
+      } else {
+        setExNoteDraft(key, effectiveDraft);
+        if (S.tab === "today" && plan?.ex?.[focusIdx]) {
+          S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+          S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
+          S.exNoteOpen = { date, i: focusIdx, key };
+        }
+      }
+    } else if (prevConflict) {
+      // Transient retryable network failure: pendingExNotes now durably holds the user's revised text for offline retry.
+      clearExNoteConflict(key, reqUid);
+      applyExNotesMerge(S.profile, optimisticPatch);
+      if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+      if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+      clearExNoteDraft(key);
+    }
+    render();
+    saveErr(e);
+  }
+}
+function carryOverLegacyExIds(rawList, refList){
+  if (!Array.isArray(rawList) || !Array.isArray(refList) || !refList.length) return rawList;
+  const usedRef = new Set();
+  const existingIds = new Set(rawList.map(x => (typeof x?.exId === "string" ? x.exId.trim() : "")).filter(id => /^[A-Za-z0-9_-]{3,40}$/.test(id)));
+  return rawList.map((raw, idx) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const rawId = typeof raw.exId === "string" ? raw.exId.trim() : "";
+    if (/^[A-Za-z0-9_-]{3,40}$/.test(rawId)) return raw;
+    const rawName = typeof raw.name === "string" ? canonExName(cleanRoutineText(raw.name, CUSTOM_EX_NAME_MAX)) : "";
+    if (!rawName) return raw;
+    let hitIdx = -1;
+    const sameIdxRef = refList[idx];
+    if (sameIdxRef && !usedRef.has(idx) && typeof sameIdxRef.exId === "string" && /^[A-Za-z0-9_-]{3,40}$/.test(sameIdxRef.exId) && !existingIds.has(sameIdxRef.exId) && canonExName(sameIdxRef.name || "") === rawName) {
+      hitIdx = idx;
+    } else {
+      hitIdx = refList.findIndex((r, j) => !usedRef.has(j) && typeof r?.exId === "string" && /^[A-Za-z0-9_-]{3,40}$/.test(r.exId) && !existingIds.has(r.exId) && canonExName(r.name || "") === rawName);
+    }
+    if (hitIdx < 0) return raw;
+    usedRef.add(hitIdx);
+    const carriedId = refList[hitIdx].exId;
+    existingIds.add(carriedId);
+    return { ...raw, exId: carriedId, [MISSING_EXID_SYM]: true };
+  });
+}
+function carryOverLegacyCustomRoutines(rawRoutines, refRoutines){
+  if (!Array.isArray(rawRoutines) || !Array.isArray(refRoutines) || !refRoutines.length) return rawRoutines;
+  const usedRef = new Set();
+  const existingIds = new Set(rawRoutines.map(r => (typeof r?.id === "string" ? r.id.trim() : "")).filter(id => /^[A-Za-z0-9_-]{3,40}$/.test(id) && !RESERVED_SESSION_KEYS.has(id)));
+  return rawRoutines.map((raw, idx) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+    const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
+    const validId = /^[A-Za-z0-9_-]{3,40}$/.test(rawId) && !RESERVED_SESSION_KEYS.has(rawId) ? rawId : "";
+    let refIdx = validId ? refRoutines.findIndex((r, j) => !usedRef.has(j) && r?.id === validId) : -1;
+    if (refIdx < 0 && !validId) {
+      const cleanName = typeof raw.name === "string" ? cleanRoutineText(raw.name, CUSTOM_ROUTINE_NAME_MAX) : "";
+      const sameIdx = refRoutines[idx];
+      if (sameIdx && !usedRef.has(idx) && sameIdx.id && !existingIds.has(sameIdx.id) && (!cleanName || sameIdx.name === cleanName)) {
+        refIdx = idx;
+      } else if (cleanName) {
+        refIdx = refRoutines.findIndex((r, j) => !usedRef.has(j) && r?.id && !existingIds.has(r.id) && r.name === cleanName);
+      }
+    }
+    if (refIdx < 0) return raw;
+    usedRef.add(refIdx);
+    const refRt = refRoutines[refIdx];
+    const nextId = validId || (refRt.id && !existingIds.has(refRt.id) ? refRt.id : undefined);
+    if (nextId && !validId) existingIds.add(nextId);
+    const nextExercises = Array.isArray(raw.exercises) ? carryOverLegacyExIds(raw.exercises, refRt.exercises) : raw.exercises;
+    return { ...raw, ...(nextId ? { id: nextId } : {}), exercises: nextExercises };
+  });
+}
+function exSignatureMatch(a, b){
+  if (!a || !b) return false;
+  return canonExName(a.name || "") === canonExName(b.name || "")
+    && Number(a.sets) === Number(b.sets)
+    && Number(a.lo) === Number(b.lo)
+    && Number(a.hi) === Number(b.hi)
+    && Boolean(a.timed) === Boolean(b.timed)
+    && Boolean(a.bw) === Boolean(b.bw)
+    && Number(a.restSec ?? 0) === Number(b.restSec ?? 0)
+    && Number(a.inc ?? 0) === Number(b.inc ?? 0);
+}
+function buildExIdRemap(prevList, nextList, scopeKey = "", synthesizedSet = null){
+  const remap = new Map();
+  if (!Array.isArray(prevList) || !Array.isArray(nextList) || !prevList.length || !nextList.length) return remap;
+  if (!synthesizedSet || !synthesizedSet.size) return remap;
+  const prevIds = new Set(prevList.map(e => e?.exId).filter(Boolean));
+  const nextIds = new Set(nextList.map(e => e?.exId).filter(Boolean));
+  const claimedNext = new Set();
+  prevList.forEach((prevEx, i) => {
+    if (!prevEx?.exId || nextIds.has(prevEx.exId)) return;
+    // ONLY remap exercises whose exId was genuinely synthesized from a missing persisted exId
+    // on this client's unpersisted hydration (never infer from string prefix alone!).
+    if (!synthesizedSet.has(scopeKey + "\0" + prevEx.exId)) return;
+    const nextEx = nextList[i];
+    if (!nextEx?.exId || claimedNext.has(i) || prevIds.has(nextEx.exId)) return;
+    if (!exSignatureMatch(prevEx, nextEx)) return;
+    claimedNext.add(i);
+    remap.set(prevEx.exId, nextEx.exId);
+  });
+  return remap;
+}
+function remapExIdKeysInObj(obj, remap){
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  let changed = false;
+  for (const [oldId, newId] of remap.entries()) {
+    const oldK = "id:" + oldId, newK = "id:" + newId;
+    if (hasOwn(obj, oldK) && !hasOwn(obj, newK)) {
+      obj[newK] = obj[oldK];
+      delete obj[oldK];
+      changed = true;
+    }
+  }
+  return changed;
+}
+function remapExIdList(arr, remap){
+  if (!Array.isArray(arr)) return false;
+  let changed = false;
+  for (let i = 0; i < arr.length; i++) {
+    const v = String(arr[i] || "");
+    if (v.startsWith("id:")) {
+      const mapped = remap.get(v.slice(3));
+      if (mapped) { arr[i] = "id:" + mapped; changed = true; }
+    }
+  }
+  return changed;
+}
+function remapDraftExIds(draft, remap){
+  if (!draft || !Array.isArray(draft.exercises)) return false;
+  let changed = false;
+  for (const ex of draft.exercises) {
+    if (ex?.exId && remap.has(ex.exId)) {
+      ex.exId = remap.get(ex.exId);
+      changed = true;
+    }
+  }
+  return changed;
+}
+function reconcileProfileExIdChanges(prevProfile, nextProfile){
+  if (!prevProfile || !nextProfile) return;
+  const prevSynth = SYNTH_EXID_PROVENANCE.get(prevProfile);
+  if (!prevSynth || !prevSynth.size) return;
+  const remapsBySession = new Map();
+  const prevRts = Array.isArray(prevProfile.customRoutines) ? prevProfile.customRoutines : [];
+  const nextRts = Array.isArray(nextProfile.customRoutines) ? nextProfile.customRoutines : [];
+  for (const prevRt of prevRts) {
+    if (!prevRt?.id) continue;
+    const nextRt = nextRts.find(r => r?.id === prevRt.id);
+    if (!nextRt) continue;
+    const rm = buildExIdRemap(prevRt.exercises, nextRt.exercises, prevRt.id, prevSynth);
+    if (rm.size) remapsBySession.set(prevRt.id, rm);
+  }
+  if (prevProfile.programAdded && nextProfile.programAdded) {
+    for (const k of Object.keys(prevProfile.programAdded)) {
+      if (!hasOwn(nextProfile.programAdded, k)) continue;
+      const rm = buildExIdRemap(prevProfile.programAdded[k], nextProfile.programAdded[k], "prog:" + k, prevSynth);
+      if (rm.size) remapsBySession.set(k, rm);
+    }
+  }
+  if (!remapsBySession.size) return;
+  let draftsChanged = false;
+  let baselinesChanged = false;
+  let recoveryChanged = false;
+  for (const [sessionKey, remap] of remapsBySession.entries()) {
+    for (const [dk, dr] of Object.entries(S.drafts || {})) {
+      const k = String(dr?.key || dk.split("|")[1] || "");
+      if (k === sessionKey && remapDraftExIds(dr, remap)) draftsChanged = true;
+    }
+    for (const [dk, bl] of Object.entries(S.lastSyncedDrafts || {})) {
+      const k = String(bl?.draft?.key || dk.split("|")[1] || "");
+      if (k === sessionKey && bl?.draft && remapDraftExIds(bl.draft, remap)) baselinesChanged = true;
+    }
+    for (const rec of Object.values(S.localRecoverySessions || {})) {
+      if (rec?.sessionKey === sessionKey || rec?.sourceKey === sessionKey) {
+        if (rec.snapshot?.exercises) {
+          for (const ex of rec.snapshot.exercises) {
+            if (ex?.exId && remap.has(ex.exId)) { ex.exId = remap.get(ex.exId); recoveryChanged = true; }
+          }
+        }
+        if (rec.customizations?.exEdits && remapExIdKeysInObj(rec.customizations.exEdits, remap)) recoveryChanged = true;
+        if (rec.customizations?.removedEx && remapExIdList(rec.customizations.removedEx, remap)) recoveryChanged = true;
+      }
+    }
+    for (const day of Object.values(S.days || {})) {
+      const b = day?.sessions && hasOwn(day.sessions, sessionKey) ? day.sessions[sessionKey] : null;
+      if (b) {
+        if (b.workoutDraft) remapDraftExIds(b.workoutDraft, remap);
+        if (b.exEdits) remapExIdKeysInObj(b.exEdits, remap);
+        if (b.removedEx) remapExIdList(b.removedEx, remap);
+      }
+      if (PROGRAM[sessionKey]) {
+        if (day?.exEdits) remapExIdKeysInObj(day.exEdits, remap);
+        if (day?.removedEx) remapExIdList(day.removedEx, remap);
+      }
+    }
+    if (S.ed && S.ed.planKey === sessionKey && S.ed.exId && remap.has(S.ed.exId)) {
+      S.ed.exId = remap.get(S.ed.exId);
+    }
+  }
+  if (draftsChanged) persistDrafts();
+  if (baselinesChanged) persistDraftBaselines();
+  if (recoveryChanged) persistLocalRecoverySessions();
+}
+function migrateProfile(p, refProfile = null){
   if (!p) return p;
   const out = {kcalAdjust:0, deloadEvery:9, swaps:{}, adjustLog:[], injuries:[], supps:[], trainDays:[1,3,5], slot:"eve", equipment:"gym", ...p, schema:SCHEMA_VERSION};
+  const synthesizedIds = new Set();
+  const recordSynthesized = (scopeKey, exId) => {
+    if (scopeKey && exId) synthesizedIds.add(scopeKey + "\0" + exId);
+  };
   if (typeof out.guideDismissed !== "boolean") delete out.guideDismissed;
   if (out.scheduleMode !== undefined && out.scheduleMode !== "fixed" && out.scheduleMode !== "flexible") out.scheduleMode = "fixed";
   if (out.planSource !== undefined && out.planSource !== "program" && out.planSource !== "custom") out.planSource = "program";
-  if (Array.isArray(out.customRoutines)) out.customRoutines = sanitizeCustomRoutines(out.customRoutines, { generateId: true });
+  if (Array.isArray(out.customRoutines)) {
+    const carriedRoutines = refProfile?.customRoutines ? carryOverLegacyCustomRoutines(out.customRoutines, refProfile.customRoutines) : out.customRoutines;
+    out.customRoutines = sanitizeCustomRoutines(carriedRoutines, { generateId: true, deterministicLegacyIds: true, trackSynthesized: recordSynthesized });
+  }
   if (out.programAdded && typeof out.programAdded === "object" && !Array.isArray(out.programAdded)) {
     const normAdded = {};
     for (const [k, list] of Object.entries(out.programAdded)) {
       if (!Array.isArray(list)) continue;
       const seenExIds = new Set();
-      const cleaned = list.map(x => sanitizeCustomExercise(x, { generateId: true, seenExIds })).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
+      const carriedList = refProfile?.programAdded?.[k] ? carryOverLegacyExIds(list, refProfile.programAdded[k]) : list;
+      const cleaned = carriedList.map((x, idx) => sanitizeCustomExercise(x, {
+        generateId: true,
+        seenExIds,
+        deterministicSeed: { scopeKey: "prog:" + k, slotIdx: idx },
+        trackSynthesized: recordSynthesized
+      })).filter(Boolean).slice(0, CUSTOM_ROUTINE_EX_MAX);
       if (cleaned.length) normAdded[k] = cleaned;
     }
     out.programAdded = normAdded;
   }
+  const wm = hasOwn(out, "exNotesPrunedThrough") ? parseExNoteUpdatedAt(out.exNotesPrunedThrough) : 0;
+  if (hasOwn(out, "exNotes") && out.exNotes !== undefined) {
+    const state = sanitizeExNotesState(out.exNotes, wm);
+    if (Object.keys(state.notes).length) out.exNotes = state.notes;
+    else delete out.exNotes;
+    if (state.prunedThrough > 0) out.exNotesPrunedThrough = state.prunedThrough;
+    else delete out.exNotesPrunedThrough;
+  } else if (wm > 0) {
+    out.exNotesPrunedThrough = wm;
+  } else {
+    delete out.exNotesPrunedThrough;
+  }
   if (out.daysPerWeek !== undefined) out.daysPerWeek = clampIntVal(out.daysPerWeek, 2, 6, 3);
+  if (synthesizedIds.size) SYNTH_EXID_PROVENANCE.set(out, synthesizedIds);
   return out;
 }
 const CARDIO_TYPES = ["incline_walk", "run", "bike", "stairmaster", "elliptical", "row", "swim", "jump_rope", "hiit", "other"];
@@ -3187,28 +4606,59 @@ function mutateDocs(paths, fn, onSaved){
       const docs = Object.fromEntries(paths.map((path, i) => [path, clone(before[i])]));
       const result = fn(docs);
       const changes = paths.map((path, i) => ({path, before:before[i], ...(sameVal(before[i], docs[path]) ? {} : {after:docs[path]})}));
+      let commitRes = null;
+      const didCommit = changes.some(change => change.after !== undefined);
       try {
-        if (changes.some(change => change.after !== undefined)) await S.store.commit(changes);
+        if (didCommit) commitRes = await S.store.commit(changes);
       } catch (e) {
         if (e.code === "doc_conflict" && attempt < 3) continue;
         throw e;
       }
-      onSaved?.(docs);
+      let fromServer = false;
+      if (commitRes && commitRes.docs && typeof commitRes.docs === "object") {
+        for (const path of paths) {
+          if (hasOwn(commitRes.docs, path) && commitRes.docs[path] !== undefined) {
+            docs[path] = clone(commitRes.docs[path]);
+            fromServer = true;
+          }
+        }
+      }
+      onSaved?.(docs, { fromServer, didCommit });
       return result;
     }
   });
 }
-function mutate(path, fn){
-  if (S.store.commit) return mutateDocs([path], docs => {
-    const next = fn(clone(docs[path]));
-    if (next != null) docs[path] = next;
-    return docs[path];
-  });
+function mutate(path, fn, { authoritative = false } = {}){
+  if (S.store.commit) {
+    let savedDoc = undefined;
+    let fromServer = false;
+    let didCommit = false;
+    return mutateDocs([path], docs => {
+      const next = fn(clone(docs[path]));
+      if (next != null) docs[path] = next;
+      return docs[path];
+    }, (docs, meta) => {
+      savedDoc = docs[path];
+      fromServer = !!meta?.fromServer;
+      didCommit = !!meta?.didCommit;
+    }).then(async res => {
+      if (fromServer && savedDoc !== undefined) return savedDoc;
+      if (authoritative && didCommit && typeof S.store?.get === "function") {
+        const fresh = await S.store.get(path);
+        if (fresh != null) return fresh;
+      }
+      return savedDoc !== undefined ? savedDoc : res;
+    });
+  }
   return withDocLocks([path], async () => {
     const cur = await S.store.get(path);
     const next = fn(cur ? clone(cur) : null);
     if (next == null) return cur;
     await S.store.set(path, next);
+    if (authoritative && typeof S.store?.get === "function") {
+      const fresh = await S.store.get(path);
+      if (fresh != null) return fresh;
+    }
     return next;
   });
 }
@@ -3276,18 +4726,34 @@ async function updateDay(date, fn, opt = {}){
 let profileSeq = 0;
 async function updateProfile(fn, opt = {}){
   const seq = ++profileSeq;
+  const reqUid = S.uid || null;
+  const refProfile = !S.signingOut && S.profile ? S.profile : null;
   const prevAdjLen = (S.profile?.adjustLog || []).length;
   try {
-    const next = await mutate("app/profile", cur => { const p = migrateProfile(cur || {}); fn(p); return p; });
+    const next = await mutate("app/profile", cur => {
+      if (S.signingOut || (S.uid || null) !== reqUid) return null;
+      const p = migrateProfile(cur || {}, refProfile);
+      const res = fn(p);
+      if (res === false) return null;
+      return p;
+    }, { authoritative: !!opt.authoritative });
+    if (S.signingOut || (S.uid || null) !== reqUid) return next;
     if (seq === profileSeq) {
-      const nextProfile = migrateProfile(next);
+      const prevProfile = S.profile;
+      const nextProfile = migrateProfile(next, refProfile);
+      reconcileProfileExIdChanges(prevProfile, nextProfile);
       if ((nextProfile.adjustLog || []).length > prevAdjLen) resetPage("adjust");
       S.profile = nextProfile;
       if (!opt.quiet) render();
     }
-    maybeRecoverAfterCloudSuccess();
+    if (!opt.skipAutoRecover) maybeRecoverAfterCloudSuccess();
     return next;
-  } catch (e) { console.warn("profile write failed", e); if (!opt.silent) saveErr(e); throw e; }
+  } catch (e) {
+    if (S.signingOut || (S.uid || null) !== reqUid) return null;
+    console.warn("profile write failed", e);
+    if (!opt.silent) saveErr(e);
+    throw e;
+  }
 }
 /* 训练记录另存一份只增不改的备份：即使某天的记录被覆盖，也能从这里恢复 */
 function backupWorkout(date, w){
@@ -3322,6 +4788,15 @@ const dayTargets = date => S.days[date]?.targets || targets();
 async function loadAll(){
   S.pages = {};
   S.cardioDraft = {};
+  S.exNoteOpen = null;
+  S.exNoteOpenTarget = Object.create(null);
+  S.exNoteDrafts = Object.create(null);
+  S.exNoteDraftSeq = Object.create(null);
+  S.exNoteDraftTouched = Object.create(null);
+  S.exNoteDraftInit = Object.create(null);
+  S.exNoteConflicts = readExNoteConflicts();
+  S.exNoteBusy = Object.create(null);
+  S.libDrafts = Object.create(null);
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
   S.returnDismissedDate = null;
@@ -3330,7 +4805,15 @@ async function loadAll(){
   S.qsWeightDraftSeq = 0;
   S.cWeightDraftSeq = {};
   try {
-    S.profile = migrateProfile(await S.store.get("app/profile"));
+    const prevLoadedProfile = !S.signingOut && S.profile ? S.profile : null;
+    S.profile = migrateProfile(await S.store.get("app/profile"), prevLoadedProfile);
+    if (prevLoadedProfile && S.profile) reconcileProfileExIdChanges(prevLoadedProfile, S.profile);
+    if (S.profile) {
+      const pendingExNotes = readPendingExNotes();
+      if (Object.keys(pendingExNotes).length) {
+        overlayPendingExNotesForDisplay(S.profile, pendingExNotes);
+      }
+    }
     const pendingLang = urlLangOverride || readPendingLang();
     if (pendingLang) {
       S.explicitLang = pendingLang;
@@ -3378,6 +4861,9 @@ async function loadAll(){
       } else if (S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
         flushGuidePending(pendingGuide);
       }
+    }
+    if (S.profile && hasPendingExNotes() && S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+      flushPendingExNotes({ silent: true }).catch(() => {});
     }
     S.guideVeteranAutoHide = !!(S.profile && S.profile.guideDismissed === undefined && readGuidePending()?.state !== "open" && quickstartDoneCount() === 4);
   } catch (e) { console.error(e); S.loadError = true; }
@@ -3666,12 +5152,12 @@ function resolveExForProfile(ex, p){
     const s = subs[k];
     if (s) { Object.assign(o, typeof s === "string" ? {name:s} : s, {why: INJ[k] + "有伤，已替换"}); break; }
   }
-  const sw = (p?.swaps || {})[ex.name];
+  const sw = p?.swaps && hasOwn(p.swaps, ex.name) ? p.swaps[ex.name] : null;
   if (sw) {
     const sm = exMeta(sw);
     Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc} : {name:sw}, {why:"根据反馈调整"});
   }
-  const pe = (p?.exEdits || {})[ex.name];
+  const pe = p?.exEdits && hasOwn(p.exEdits, ex.name) ? p.exEdits[ex.name] : null;
   if (pe) Object.assign(o, pe, {why:"你设定的长期调整"});
   return o;
 }
@@ -3797,12 +5283,12 @@ function resolveCustomRoutineEx(ex, p, { sessionKey = null, applyProfileEdits = 
         Object.assign(o, peById, applyRestOverride(peById), {timed: peById.timed !== undefined ? !!peById.timed : isTimed(peById.name), why:"你设定的长期调整"});
       }
     } else if (allowLegacyNameEdits) {
-      const sw = (p?.swaps || {})[ex.name];
+      const sw = p?.swaps && hasOwn(p.swaps, ex.name) ? p.swaps[ex.name] : null;
       if (sw) {
         const sm = exMeta(sw);
         Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc, timed:isTimed(sw)} : {name:sw, timed:isTimed(sw)}, applyRestOverride(sm), {why:"根据反馈调整"});
       }
-      const pe = (p?.exEdits || {})[ex.name];
+      const pe = p?.exEdits && hasOwn(p.exEdits, ex.name) ? p.exEdits[ex.name] : null;
       if (pe && pe.__reset !== true) Object.assign(o, pe, applyRestOverride(pe), {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
     }
   }
@@ -3846,7 +5332,7 @@ function fullBaselineSetsForSlot(orig, p = S.profile, key = null, exId = null){
       return resolveCustomRoutineEx(re, p, { sessionKey: rt.id, applyProfileEdits: true, allowLegacyNameEdits: true }).sets;
     }
   }
-  const pe = (p?.exEdits || {})[orig];
+  const pe = p?.exEdits && hasOwn(p.exEdits, orig) ? p.exEdits[orig] : null;
   if (pe && pe.__reset !== true && pe.sets != null) return pe.sets;
   const list = key && PROGRAM[key] ? PROGRAM[key].ex : ORDER.flatMap(k => PROGRAM[k].ex);
   const progEx = list.find(x => x.name === orig);
@@ -3887,7 +5373,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
   const checkLong = de => {
     if (!de) return null;
     if (de.fromLong) {
-      const pe = (p?.exEdits || {})[orig];
+      const pe = p?.exEdits && hasOwn(p.exEdits, orig) ? p.exEdits[orig] : null;
       const ref = typeof de.fromLong === "object" ? de.fromLong : de;
       if (!pe || pe.name !== ref.name || pe.sets !== ref.sets || pe.lo !== ref.lo || pe.hi !== ref.hi) return null;
     }
@@ -3895,7 +5381,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
   };
   if (exId) {
     const idKey = exEditKeyFor(orig, exId);
-    const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : ((day?.exEdits || {})[idKey] || null);
+    const byId = sessionKey ? getSessionExEditRaw(day, sessionKey, idKey) : (day?.exEdits && hasOwn(day.exEdits, idKey) ? day.exEdits[idKey] : null);
     if (byId) return checkLong(byId);
     if (isProgramAdded) {
       if (!isProgramAddedNameUnambiguous(sessionKey, orig, p)) return null;
@@ -3903,7 +5389,7 @@ function resolveDayExEdit(day, orig, p = S.profile, sessionKey = null, exId = nu
       return null;
     }
   }
-  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : ((day?.exEdits || {})[orig] || null);
+  const de = sessionKey ? getSessionExEditRaw(day, sessionKey, orig) : (day?.exEdits && hasOwn(day.exEdits, orig) ? day.exEdits[orig] : null);
   return checkLong(de);
 }
 function applyDayEditAndDeload(e, day, p, deload, sessionKey = null){
@@ -4155,7 +5641,7 @@ function render(){
       suppressEdFocusOpen = true;
       try { nextEl.focus({preventScroll: true}); } catch { try { nextEl.focus(); } catch {} }
       suppressEdFocusOpen = prevSup;
-      if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" && keepFocus.id !== "addex-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
+      if (keepFocus.start != null && keepFocus.end != null && ((keepFocus.id !== "ed-name" && keepFocus.id !== "addex-name" && !keepFocus.id.startsWith("ex-note-input-")) || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
     }
   }
   if (S.ed?.ddOpen || S.addEx?.ddOpen) positionExComboList({ allowScroll: false });
@@ -5593,6 +7079,36 @@ function exCard(e, i, d, date, plan){
     const btnAria = t("rest.startAria", { btn: btnText, ex: exLabel });
     exBtns.push(`<button type="button" class="chip rest-btn" data-act="rest-start" data-v="${i}" data-sec="${restSec}" aria-label="${esc(btnAria)}">${esc(btnText)}</button>`);
   }
+  const noteKey = exNoteKey(e.name);
+  const savedNote = noteKey ? getExNoteText(S.profile, noteKey) : "";
+  const noteConflict = noteKey ? getExNoteConflict(noteKey) : null;
+  const noteEditorIdx = noteKey ? resolveExNoteEditorIdx(date, plan, noteKey) : -1;
+  const noteOpen = !!(noteKey && noteEditorIdx === i);
+  const noteBusy = !!(noteKey && S.exNoteBusy && S.exNoteBusy[noteKey]);
+  const noteDraft = noteOpen
+    ? (S.exNoteDrafts && hasOwn(S.exNoteDrafts, noteKey) ? S.exNoteDrafts[noteKey] : (noteConflict ? (noteConflict.isDeleteConflict ? savedNote : noteConflict.text) : savedNote))
+    : "";
+  const noteHtml = noteOpen
+    ? `<div class="ex-note-ed" role="group" aria-label="${esc(t("exNote.editorAria", {ex:exLabel}))}">
+        <label class="ex-note-ed-lbl" for="ex-note-input-${i}">${esc(t("exNote.label"))}</label>
+        ${noteConflict ? `<div class="ex-note-conflict" role="status"><span class="ex-note-conflict-lbl">${esc(noteConflict.isDeleteConflict ? t("exNote.conflictDelete") : t("exNote.conflictLatest"))}</span><p class="ex-note-conflict-srv">${esc(savedNote || t("exNote.conflictDeleted"))}</p></div>` : ""}
+        <textarea id="ex-note-input-${i}" class="ex-note-ta" rows="2" maxlength="${EX_NOTE_MAX_LEN}" data-ex-note-idx="${i}" aria-label="${esc(t("exNote.inputAria", {ex:exLabel}))}" placeholder="${esc(t("exNote.placeholder"))}"${noteBusy ? ' disabled aria-busy="true"' : ""}>\n${esc(noteDraft)}</textarea>
+        <div class="row ex-note-acts">
+          <button type="button" class="btn small primary" data-act="ex-note-save" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.save"))}</button>
+          <button type="button" class="btn small" data-act="ex-note-cancel" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("common.cancel"))}</button>
+          ${savedNote ? `<button type="button" class="btn small danger" data-act="ex-note-del" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.delete"))}</button>` : ""}
+        </div>
+      </div>`
+    : savedNote
+      ? `<div class="ex-note-box" data-ex-note-card="${i}">
+          <div class="ex-note-head">
+            <span class="ex-note-lbl">${esc(t("exNote.label"))}</span>
+            <button type="button" class="link small ex-note-edit-btn" id="ex-note-edit-${i}" data-act="ex-note-open" data-v="${i}" aria-label="${esc(t("exNote.editAria", {ex:exLabel}))}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.edit"))}</button>
+          </div>
+          <p class="ex-note-text">${esc(savedNote)}</p>
+        </div>`
+      : "";
+  const showAddOnHowBar = !!(noteKey && !savedNote && !noteOpen);
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
     <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, tm))}</span></div>
     ${e.why ? `<span class="small muted">${e.name !== e.orig ? esc(t("ex.swappedFrom", {orig:exName(e.orig)})) : ""}${esc(fmtWhy(e.why))}</span>` : ""}
@@ -5601,7 +7117,8 @@ function exCard(e, i, d, date, plan){
     <p class="small">${esc(s.text)} <span class="muted">${esc(t("ex.restBetween", {rest:fmtRest(e.rest)}))}</span></p>
     ${s.stall ? `<p class="tip warn">${esc(t("ex.stall"))}</p>` : ""}
     ${warm}
-    ${howTo(e.name)}
+    ${noteHtml}
+    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel, noteBusy })}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${plan.custom && isTodayAiLocked(date) ? " disabled" : ""}>
@@ -9244,6 +10761,10 @@ document.addEventListener("keydown", ev => {
   else if (S.label) { S.label = null; render(); ev.preventDefault(); }
   else if (S.pwEdit && !S.pwEdit.busy) { S.pwEdit = null; render(); focusEl($('[data-act="pw-edit"]')); ev.preventDefault(); }
   else if (S.ufb && !S.ufb.busy) { closeTesterFeedback(true); ev.preventDefault(); }
+  else if (S.tab === "today" && S.exNoteOpen && S.exNoteOpen.date === S.date && !S.exNoteBusy?.[S.exNoteOpen.key]) {
+    closeExNoteEditor(true);
+    ev.preventDefault();
+  }
   else if (S.tab === "today" && S.cardioDraft?.[S.date]?.open && !S.busy.cardio) {
     const editId = S.cardioDraft[S.date].editId;
     delete S.cardioDraft[S.date];
@@ -9293,7 +10814,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -9314,8 +10835,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -9620,14 +11141,14 @@ document.addEventListener("click", async ev => {
         focusEl($("#switch-confirm-box button"));
         break;
       }
-      S.ed = null; S.addEx = null; resetTodayAiForDate(date); S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.exNoteOpen = null; resetTodayAiForDate(date); S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(date, plan.key, nextVal); } catch {}
       break;
     }
     case "override-confirm": {
       const sc = S.switchConfirm;
       if (!sc) break;
-      S.ed = null; S.addEx = null; resetTodayAiForDate(sc.date); S.switchConfirm = null;
+      S.ed = null; S.addEx = null; S.exNoteOpen = null; resetTodayAiForDate(sc.date); S.switchConfirm = null;
       try { await commitSwitchWithOutgoingDraft(sc.date, sc.fromKey, sc.toKey || null); } catch { render(); }
       break;
     }
@@ -9981,10 +11502,50 @@ document.addEventListener("click", async ev => {
       if (url && !/^https:\/\/\S+$/.test(url)) { toast(t("toast.httpsOnly")); return; }
       S.library = S.library || {links:{}}; S.library.links = {...(S.library.links||{})};
       if (url) S.library.links[v] = url; else delete S.library.links[v];
+      if (S.libDrafts && hasOwn(S.libDrafts, v)) delete S.libDrafts[v];
       render();
       try { S.library = await mutate("app/library", cur => { const l = cur || {links:{}}; l.links = {...(l.links||{})}; if (url) l.links[v] = url; else delete l.links[v]; return l; }); render(); toast(url ? t("toast.favSaved") : t("toast.favRemoved")); } catch (e) { saveErr(e); }
       break;
     }
+    case "ex-note-open": {
+      flushTodayDomInputs();
+      const idx = +v, date = S.date, plan = planFor(date), ex = plan?.ex?.[idx];
+      const key = exNoteKey(ex?.name || "");
+      if (!key || (S.exNoteBusy && S.exNoteBusy[key])) break;
+      syncActiveExNoteDraftFromDom(date, plan, key);
+      S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+      if (!hasOwn(S.exNoteDrafts, key) || !isUserEditedExNoteDraft(key)) {
+        const c = getExNoteConflict(key);
+        const initVal = (c ? (c.isDeleteConflict ? c.serverText : c.text) : "") || getExNoteText(S.profile, key);
+        initExNoteDraft(key, initVal);
+      }
+      S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+      S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, ex, idx);
+      S.exNoteOpen = { date, i: idx, key };
+      render();
+      focusEl($(`#ex-note-input-${idx}`));
+      break;
+    }
+    case "ex-note-cancel": {
+      const idx = +v;
+      const plan = planFor(S.date), ex = plan?.ex?.[idx];
+      const key = (S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx ? S.exNoteOpen.key : "") || exNoteKey(ex?.name || "");
+      if (key && S.exNoteBusy && S.exNoteBusy[key]) break;
+      if (key && getExNoteConflict(key)) {
+        flushTodayDomInputs();
+        clearExNoteConflict(key);
+        if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+        if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+        clearExNoteDraft(key);
+        render();
+        focusExNoteBtn(idx, !!getExNoteText(S.profile, key));
+      } else if (S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx) {
+        closeExNoteEditor(true);
+      }
+      break;
+    }
+    case "ex-note-save": await saveExNote(+v, { isDelete: false }); break;
+    case "ex-note-del": await saveExNote(+v, { isDelete: true }); break;
     case "label-open": { const m = (S.days[S.date]?.meals||[]).find(x => x.id === v); S.label = {id:v, base:"100", u:"kJ", e:"", p:"", f:"", c:"", amt:guessAmount(m?.text)}; render(); focusEl($("#lb-e")); break; }
     case "label-close": S.label = null; render(); break;
     case "label-base": S.label.base = v; render(); break;
@@ -11560,7 +13121,8 @@ function recoverPendingDrafts({ immediate = false, force = false, onlyRecoverabl
   }
 }
 function maybeRecoverAfterCloudSuccess(){
-  if (S.rescuingDrafts || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || !S.ready) return;
+  if (S.signingOut || S.rescuingDrafts || S.busy?.logout || S.busy?.saveWorkout || S.consentRequired || !S.ready) return;
+  if (hasPendingExNotes() && !Object.keys(S.exNoteBusy || {}).length) flushPendingExNotes({ silent: true });
   if ((S.suspendAutoDraftRecovery || 0) > 0) return;
   if (S.inFlightDraftSyncKeys && S.inFlightDraftSyncKeys.size > 0) return;
   const useAll = !!S.hasUnsyncedDraftFailure;
@@ -11606,6 +13168,7 @@ let logoutSyncMs = 5000;
 function clearUserLocal(id = S.uid || storageUser){
   clearSyncDraftTimers();
   S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+  S.exNoteEpoch = (S.exNoteEpoch || 0) + 1;
   abortTodayAiRequests();
   S.lastSyncedDrafts = {};
   S.localRecoverySessions = {};
@@ -11616,6 +13179,16 @@ function clearUserLocal(id = S.uid || storageUser){
   if (S.inFlightDraftSyncKeys) S.inFlightDraftSyncKeys.clear();
   S.cardioDraft = {};
   S.addEx = null;
+  S.exNoteOpen = null;
+  S.exNoteOpenTarget = Object.create(null);
+  S.exNoteDrafts = Object.create(null);
+  S.exNoteDraftSeq = Object.create(null);
+  S.exNoteDraftTouched = Object.create(null);
+  S.exNoteDraftInit = Object.create(null);
+  S.exNoteConflicts = Object.create(null);
+  S.exNoteBusy = Object.create(null);
+  S.libDrafts = Object.create(null);
+  S.openCues = new Set();
   S.todayAiByDate = {};
   S.todayAiCommitLocks = {};
   S.switchConfirm = null;
@@ -11902,6 +13475,30 @@ async function runBoundedVerify(entries){
     clearTimeout(timer);
   }
 }
+async function runBoundedExNoteFlush(){
+  if (!hasPendingExNotes()) return true;
+  let timer;
+  try {
+    const attempt = async () => {
+      if (locks["app/profile"]) {
+        try { await locks["app/profile"]; } catch {}
+      }
+      if (!hasPendingExNotes()) return true;
+      return await flushPendingExNotes({ silent: true, suppressConflictToast: true });
+    };
+    return await Promise.race([
+      attempt(),
+      new Promise(r => {
+        timer = setTimeout(() => r(false), logoutSyncMs);
+        if (timer && typeof timer.unref === "function") timer.unref();
+      })
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function logout(btn){
   if (S.busy.logout) return;
   S.busy.logout = true;
@@ -11919,25 +13516,36 @@ async function logout(btn){
       normalizeLegacyDateOnlyDrafts({ daysMap: S.days, profile: S.profile });
     }
     let entries = localDraftEntries(id);
-    if (entries.length) {
+    if (entries.length || hasUnsyncedExNotes()) {
       if (S.consentRequired) {
         const ask = typeof confirm === "function" ? confirm : window?.confirm;
         if (!(typeof ask === "function" && ask(t("account.unsyncedLogoutGatedConfirm")))) return;
       } else {
-        let verified = await runBoundedVerify(entries);
-        if (verified) {
-          cancelTimersForLogout();
-          const afterFirst = localDraftEntries(id);
-          if (snapshotSig(afterFirst) !== snapshotSig(entries)) {
-            entries = afterFirst;
-            verified = entries.length ? await runBoundedVerify(entries) : true;
-            if (verified) {
-              cancelTimersForLogout();
-              if (snapshotSig(localDraftEntries(id)) !== snapshotSig(entries)) verified = false;
+        let verified = true;
+        if (entries.length) {
+          verified = await runBoundedVerify(entries);
+          if (verified) {
+            cancelTimersForLogout();
+            const afterFirst = localDraftEntries(id);
+            if (snapshotSig(afterFirst) !== snapshotSig(entries)) {
+              entries = afterFirst;
+              verified = entries.length ? await runBoundedVerify(entries) : true;
+              if (verified) {
+                cancelTimersForLogout();
+                if (snapshotSig(localDraftEntries(id)) !== snapshotSig(entries)) verified = false;
+              }
             }
           }
         }
-        if (!verified) {
+        let notesVerified = true;
+        if (hasUnsyncedExNotes()) {
+          if (hasPendingExNotes()) {
+            notesVerified = await runBoundedExNoteFlush();
+          }
+          if (notesVerified && hasUnsyncedExNotes()) notesVerified = false;
+        }
+        if (verified && entries.length && snapshotSig(localDraftEntries(id)) !== snapshotSig(entries)) verified = false;
+        if (!verified || !notesVerified) {
           const ask = typeof confirm === "function" ? confirm : window?.confirm;
           if (!(typeof ask === "function" && ask(t("account.unsyncedLogoutConfirm")))) return;
         }
@@ -11946,9 +13554,20 @@ async function logout(btn){
     loggedOut = true;
     S.signingOut = true;
     S.todayAiEpoch = (S.todayAiEpoch || 0) + 1;
+    S.exNoteEpoch = (S.exNoteEpoch || 0) + 1;
     abortTodayAiRequests();
     clearSyncDraftTimers();
     storageUser = null;
+    S.exNoteOpen = null;
+    S.exNoteOpenTarget = Object.create(null);
+    S.exNoteDrafts = Object.create(null);
+    S.exNoteDraftSeq = Object.create(null);
+    S.exNoteDraftTouched = Object.create(null);
+    S.exNoteDraftInit = Object.create(null);
+    S.exNoteConflicts = Object.create(null);
+    S.exNoteBusy = Object.create(null);
+    S.libDrafts = Object.create(null);
+    S.openCues = new Set();
     S.drafts = {};
     S.lastSyncedDrafts = {};
     S.localRecoverySessions = {};
@@ -12156,6 +13775,29 @@ document.addEventListener("input", ev => {
     if (st.pending) st.pending = null;
     return;
   }
+  if (el.dataset?.exNoteIdx !== undefined) {
+    const idx = +el.dataset.exNoteIdx;
+    const key = S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx
+      ? S.exNoteOpen.key
+      : exNoteKey(planFor(S.date)?.ex?.[idx]?.name || "");
+    if (key) {
+      if (S.exNoteBusy && S.exNoteBusy[key]) return;
+      setExNoteDraft(key, el.value);
+      if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+        for (const other of document.querySelectorAll("textarea[data-ex-note-idx]")) {
+          if (other !== el && exNoteKey(planFor(S.date)?.ex?.[+other.dataset.exNoteIdx]?.name || "") === key && other.value !== el.value) {
+            other.value = el.value;
+          }
+        }
+      }
+    }
+    return;
+  }
+  if (el.dataset?.lib) {
+    S.libDrafts = ensureNullMap(S.libDrafts);
+    S.libDrafts[el.dataset.lib] = el.value;
+    return;
+  }
   if (el.dataset?.rtImportText) {
     const st = el.dataset.rtImportText === "setup" ? ensureSetupUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
     st.importText = el.value;
@@ -12304,6 +13946,13 @@ document.addEventListener("toggle", ev => {
   S.openCues = S.openCues || new Set();
   el.open ? S.openCues.add(el.dataset.cue) : S.openCues.delete(el.dataset.cue);
 }, true);
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => {
+    if (!S.signingOut && S.ready && S.cloud && S.store && S.profile && !S.consentRequired && hasPendingExNotes()) {
+      flushPendingExNotes();
+    }
+  });
+}
 document.addEventListener("submit", ev => { if (ev.target.id === "setup") { ev.preventDefault(); submitSetup(ev.target); } });
 if (typeof window !== "undefined" && window.ritualErrorReporter) {
   window.ritualErrorReporter.configure({

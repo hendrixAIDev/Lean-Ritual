@@ -813,3 +813,46 @@ test('sign-out while updateDay inner days/${date} read is paused aborts mutate s
     assert.equal(location.href, '/login.html');
   }
 });
+
+test('queued offline exercise note prompts on failed logout flush; cancel preserves note and confirm wipes cleanly', async () => {
+  let failCommit = true;
+  let confirmReply = false;
+  const pendingPayload = JSON.stringify({ '二头弯举': { text: '离线座椅第4格', updatedAt: Date.now() } });
+  const { ctx, localStorage, location, events, prompts, clickLogout } = createPage({
+    storage: {
+      'bj-user:u1:bj-exnotes-pending': pendingPayload
+    },
+    confirmImpl: () => confirmReply,
+    storeImpl: {
+      async get(p) {
+        if (p === 'app/profile') return { weight: 72.5 };
+        return null;
+      },
+      async commit() {
+        if (failCommit) {
+          const err = new Error('network');
+          err.code = 'network';
+          throw err;
+        }
+      }
+    }
+  });
+  vm.runInContext('S.profile.exNotes = sanitizeExNotes(lsGet(EX_NOTES_PENDING_KEY, null));', ctx);
+
+  // Cancel sign-out when offline flush fails -> stays signed in with queued note intact
+  confirmReply = false;
+  await clickLogout();
+  assert.equal(prompts.length, 1);
+  assert.equal(events.filter(e => e === 'signout').length, 0);
+  assert.equal(location.href, '/');
+  assert.equal(vm.runInContext('S.signingOut', ctx), false);
+  assert.equal(localStorage.getItem('bj-user:u1:bj-exnotes-pending'), pendingPayload);
+
+  // Confirm sign-out -> wipes queued note & signs out cleanly
+  confirmReply = true;
+  await clickLogout();
+  assert.equal(prompts.length, 2);
+  assert.equal(events.filter(e => e === 'signout').length, 1);
+  assert.equal(location.href, '/login.html');
+  assert.equal(localStorage.getItem('bj-user:u1:bj-exnotes-pending'), null);
+});

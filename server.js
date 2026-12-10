@@ -121,7 +121,16 @@ function putDoc(p, uid, data, write = docQuota.write){
     .run(p, uid, parentOf(p), serialized, new Date().toISOString()));
 }
 // 和 Firestore 一样的 update：顶层字段合并，值为 {"__delete__":true} 时删掉
-function mergeDoc(old, patch){ const o = { ...(old || {}) }; for (const [k, v] of Object.entries(patch || {})) { if (v && typeof v === "object" && v.__delete__ === true) delete o[k]; else o[k] = v; } return o; }
+function mergeDoc(old, patch){
+  const o = {};
+  for (const [k, v] of Object.entries(old || {})) Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (v && typeof v === "object" && v.__delete__ === true) delete o[k];
+    else Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  }
+  return o;
+}
+const { prepareProfileDocForWrite } = require("./lib/exercise-notes");
 
 /* ---------- AI 代理 ---------- */
 const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.id}/app/app/profile`)?.lang : null; } catch { return null; } };
@@ -312,22 +321,50 @@ async function handle(req, res){
         return {...change, path: ownPath(change.path, user, true)};
       });
       if (new Set(changes.map(change => change.path)).size !== changes.length) throw httpErr(400, "bad_request");
+      const written = {};
       docQuota.transaction(() => {
         for (const {path, before} of changes) {
           if (JSON.stringify(getDoc(path)) !== JSON.stringify(before)) throw httpErr(409, "doc_conflict", "数据已在其他页面更新，请重试");
         }
-        for (const {path, after} of changes) {
-          if (after !== undefined) putDoc(path, user.id, after, docQuota.writeInTransaction);
+        for (const {path, before, after} of changes) {
+          if (after !== undefined) {
+            const next = prepareProfileDocForWrite(path, before, after);
+            putDoc(path, user.id, next, docQuota.writeInTransaction);
+            written[path] = next;
+          }
         }
       });
-      return send(res, 200, {ok: true});
+      return send(res, 200, {ok: true, docs: written});
     }
     if (p === "/api/doc") {
       const dp = ownPath(url.searchParams.get("path"), user, true);
       if (["PUT", "PATCH", "DELETE"].includes(m)) docQuota.throttle(user.id, res);
       if (m === "GET") { const d = getDoc(dp); return send(res, 200, { exists: !!d, data: d }); }
-      if (m === "PUT") { const b = await readJSON(req); accountData.ensureActive(user.id); if (!b || typeof b.data !== "object" || Array.isArray(b.data)) throw httpErr(400, "bad_request"); putDoc(dp, user.id, b.data); return send(res, 200, { ok: true }); }
-      if (m === "PATCH") { const b = await readJSON(req); accountData.ensureActive(user.id); const old = getDoc(dp); if (!old) throw httpErr(404, "not_found"); putDoc(dp, user.id, mergeDoc(old, b.data)); return send(res, 200, { ok: true }); }
+      if (m === "PUT") {
+        const b = await readJSON(req);
+        accountData.ensureActive(user.id);
+        if (!b || !b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw httpErr(400, "bad_request");
+        docQuota.transaction(() => {
+          const old = getDoc(dp);
+          const next = prepareProfileDocForWrite(dp, old, b.data);
+          putDoc(dp, user.id, next, docQuota.writeInTransaction);
+        });
+        return send(res, 200, { ok: true });
+      }
+      if (m === "PATCH") {
+        const b = await readJSON(req);
+        accountData.ensureActive(user.id);
+        if (!b || !b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw httpErr(400, "bad_request");
+        docQuota.transaction(() => {
+          const old = getDoc(dp);
+          if (!old) throw httpErr(404, "not_found");
+          const deletedExNotes = !!(Object.prototype.hasOwnProperty.call(b.data, "exNotes") && b.data.exNotes && typeof b.data.exNotes === "object" && b.data.exNotes.__delete__ === true);
+          const merged = mergeDoc(old, b.data);
+          const next = prepareProfileDocForWrite(dp, old, merged, { deletedExNotes });
+          putDoc(dp, user.id, next, docQuota.writeInTransaction);
+        });
+        return send(res, 200, { ok: true });
+      }
       if (m === "DELETE") { db.prepare("DELETE FROM docs WHERE path = ?").run(dp); return send(res, 200, { ok: true }); }
     }
     if (p === "/api/list" && m === "GET") {
