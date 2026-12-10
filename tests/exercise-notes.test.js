@@ -2950,17 +2950,25 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       const bgFlushEval = pageL.evaluate(() => flushPendingExNotes());
       await quotaCommitIntercepted;
 
-      // While background Delete commit is paused, user opens editor and types brand-new text!
+      // While background Delete commit is paused, user opens editor, types leading-newline text "\nseat 4", and selects [2, 5] while focused!
       await pageL.locator('#ex-note-add-0').click();
-      await pageL.locator('#ex-note-input-0').fill('后台配额失败不能覆盖的新笔记');
+      await pageL.locator('#ex-note-input-0').fill('\nseat 4');
+      await pageL.locator('#ex-note-input-0').evaluate(el => {
+        el.focus();
+        el.setSelectionRange(2, 5);
+      });
 
-      // Release 400 doc_quota -> blur textarea -> trigger render() -> user's typed text MUST stay intact in textarea!
+      // Release 400 doc_quota while textarea stays focused -> leading "\n" AND selection [2, 5] MUST survive render()!
       releaseQuotaCommit();
       await bgFlushEval;
       await pageL.unroute('**/api/doc-commit', quotaHandler);
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '\nseat 4', 'focused textarea preserves leading newline on background doc_quota re-render');
+      const selAfterQuota = await pageL.locator('#ex-note-input-0').evaluate(el => [el.selectionStart, el.selectionEnd]);
+      assert.deepEqual(selAfterQuota, [2, 5], 'focused textarea preserves selection range [2, 5] across leading-newline re-render');
+      // Blur + trigger render() -> leading newline draft STILL survives!
       await pageL.locator('#ex-note-input-0').blur();
       await pageL.evaluate(() => render());
-      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '后台配额失败不能覆盖的新笔记', 'blur + render keeps user draft intact after background doc_quota');
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '\nseat 4', 'blur + render keeps leading-newline user draft intact after background doc_quota');
       assert.equal(await pageL.locator('.ex-note-conflict-srv').textContent(), '重载后台同步的笔记', 'conflict banner still restores authoritative server note');
       // Cancel conflict cleanly before testing R9 untouched + Add note conflict recovery
       await pageL.locator('[data-act="ex-note-cancel"][data-v="0"]').click();

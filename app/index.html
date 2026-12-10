@@ -7092,7 +7092,7 @@ function exCard(e, i, d, date, plan){
     ? `<div class="ex-note-ed" role="group" aria-label="${esc(t("exNote.editorAria", {ex:exLabel}))}">
         <label class="ex-note-ed-lbl" for="ex-note-input-${i}">${esc(t("exNote.label"))}</label>
         ${noteConflict ? `<div class="ex-note-conflict" role="status"><span class="ex-note-conflict-lbl">${esc(noteConflict.isDeleteConflict ? t("exNote.conflictDelete") : t("exNote.conflictLatest"))}</span><p class="ex-note-conflict-srv">${esc(savedNote || t("exNote.conflictDeleted"))}</p></div>` : ""}
-        <textarea id="ex-note-input-${i}" class="ex-note-ta" rows="2" maxlength="${EX_NOTE_MAX_LEN}" data-ex-note-idx="${i}" aria-label="${esc(t("exNote.inputAria", {ex:exLabel}))}" placeholder="${esc(t("exNote.placeholder"))}"${noteBusy ? ' disabled aria-busy="true"' : ""}>${esc(noteDraft)}</textarea>
+        <textarea id="ex-note-input-${i}" class="ex-note-ta" rows="2" maxlength="${EX_NOTE_MAX_LEN}" data-ex-note-idx="${i}" aria-label="${esc(t("exNote.inputAria", {ex:exLabel}))}" placeholder="${esc(t("exNote.placeholder"))}"${noteBusy ? ' disabled aria-busy="true"' : ""}>\n${esc(noteDraft)}</textarea>
         <div class="row ex-note-acts">
           <button type="button" class="btn small primary" data-act="ex-note-save" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("exNote.save"))}</button>
           <button type="button" class="btn small" data-act="ex-note-cancel" data-v="${i}"${noteBusy ? " disabled" : ""}>${esc(t("common.cancel"))}</button>
