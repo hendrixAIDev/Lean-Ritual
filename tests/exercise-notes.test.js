@@ -747,10 +747,11 @@ test('client VM: offline edit/delete syncs on reconnect and stale localStorage n
   srvProfile.exNotes = { '二头弯举': { text: '', updatedAt: newerDeleteTs } };
   app.store.docs.set('app/profile', srvProfile);
 
-  // Back online + loadAll -> server tombstone MUST win, clear stale pending localStorage,
-  // and preserve the losing offline text in the user-scoped conflict draft until dismissed!
+  // Back online + loadAll -> returns immediately without blocking startup, while background
+  // flushPendingExNotes resolves server tombstone win, clears stale pending, and preserves conflict draft!
   failCloud = false;
   await vm.runInContext('loadAll()', app.ctx);
+  await new Promise(r => setTimeout(r, 30));
   vm.runInContext('render()', app.ctx);
   assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', app.ctx), '', 'profile note stays deleted');
   assert.doesNotMatch(app.appEl.innerHTML, /class="ex-note-box"/, 'deleted note must not render as saved');
@@ -2121,6 +2122,107 @@ test('client VM (Codex R6 P1 #2): direct Save never runs general timestamp pruni
   assert.equal(app.toastEl.textContent, '已删除动作笔记');
   assert.equal(app.localStorage.getItem('bj-user:uDelConflict:bj-exnotes-conflicts'), null);
   assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), false, 'confirmed delete conflict closes cleanly with zero leftover dirty draft');
+  assert.doesNotMatch(app.appEl.innerHTML, new RegExp(`id="ex-note-input-${curlIdx}"`), 'editor stays closed after confirmed delete');
+});
+
+test('client VM (Codex R7 P1 #2): renewed remote edit during delete-conflict confirmation keeps isDeleteConflict with latest serverText instead of converting to stale text-edit conflict', async () => {
+  const app = createVmApp({
+    uid: 'uRenewDel',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '旧版服务器笔记', updatedAt: 5000 } }
+    },
+    storage: {
+      'bj-user:uRenewDel:bj-exnotes-conflicts': JSON.stringify({
+        '二头弯举': { text: '', isDeleteConflict: true, serverText: '旧版服务器笔记', updatedAt: 4000 }
+      })
+    }
+  });
+  vm.runInContext('S.exNoteConflicts = readExNoteConflicts(); setExNoteDraft("二头弯举", "旧版服务器笔记"); render();', app.ctx);
+  const curlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', app.ctx);
+
+  // Another device updates the note on the server RIGHT BEFORE the user clicks Delete note!
+  const srv = app.store.docs.get('app/profile');
+  srv.exNotes['二头弯举'] = { text: '另一设备刚写的新笔记', updatedAt: 9000 };
+  app.store.docs.set('app/profile', srv);
+
+  // User clicks Delete note to confirm the delete conflict without typing anything
+  await app.clickAct('ex-note-del', curlIdx);
+
+  assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '另一设备刚写的新笔记', 'newer remote edit preserved on server');
+  const storedConflict = JSON.parse(app.localStorage.getItem('bj-user:uRenewDel:bj-exnotes-conflicts'));
+  assert.equal(storedConflict['二头弯举']?.isDeleteConflict, true, 'must stay an explicit delete conflict (never convert to stale text-edit conflict)');
+  assert.equal(storedConflict['二头弯举']?.text, '', 'delete conflict text stays empty');
+  assert.equal(storedConflict['二头弯举']?.serverText, '另一设备刚写的新笔记', 'delete conflict tracks newest authoritative serverText');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', app.ctx), '另一设备刚写的新笔记', 'displayed draft synced to newest serverText');
+  assert.equal(vm.runInContext('isDirtyExNoteDraft("二头弯举")', app.ctx), false, 'no false user text-edit dirty flag');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), true, 'active delete conflict still guards logout');
+  assert.equal(app.toastEl.textContent, '笔记已在其他设备更新，已同步最新内容');
+  assert.match(app.appEl.innerHTML, /离线删除与其他设备的更新冲突/);
+  assert.match(app.appEl.innerHTML, /另一设备刚写的新笔记/);
+});
+
+test('client VM (Codex R7 P2 #3): offline Delete rejected with doc_quota on reconnect reconciles authoritative preflight server note and preserves delete conflict', async () => {
+  let failMode = 'network';
+  const app = createVmApp({
+    uid: 'uOfflineDelQuota',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器上的有效笔记', updatedAt: 5000 } }
+    },
+    storeHooks: {
+      commit: async () => {
+        if (failMode === 'network') {
+          const e = new Error('offline');
+          e.code = 'network';
+          throw e;
+        }
+        if (failMode === 'doc_quota') {
+          const e = new Error('doc_quota');
+          e.code = 'doc_quota';
+          throw e;
+        }
+      }
+    }
+  });
+  const curlIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', app.ctx);
+
+  // Step 1: Delete active note while offline -> optimistic S.profile locally clears it while server still holds it!
+  await app.clickAct('ex-note-open', curlIdx);
+  await app.clickAct('ex-note-del', curlIdx);
+  assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', app.ctx), '', 'optimistic local profile cleared note while offline');
+  assert.equal(app.store.docs.get('app/profile').exNotes['二头弯举'].text, '服务器上的有效笔记', 'server still holds active note');
+  assert.ok(app.localStorage.getItem('bj-user:uOfflineDelQuota:bj-exnotes-pending'), 'offline delete queued in pendingExNotes');
+
+  // Step 2: Reconnect and inject doc_quota on POST /api/doc-commit during flushPendingExNotes()
+  failMode = 'doc_quota';
+  const ok = await vm.runInContext('flushPendingExNotes()', app.ctx);
+  assert.equal(ok, false);
+
+  // S.profile MUST reconcile back to authoritative preflight server note, and delete conflict MUST be recorded!
+  assert.equal(vm.runInContext('getExNoteText(S.profile, "二头弯举")', app.ctx), '服务器上的有效笔记', 'S.profile reconciled from authoritative preflight server state');
+  const conflicts = JSON.parse(app.localStorage.getItem('bj-user:uOfflineDelQuota:bj-exnotes-conflicts'));
+  assert.equal(conflicts['二头弯举']?.isDeleteConflict, true, 'delete conflict preserved from authoritative server state');
+  assert.equal(conflicts['二头弯举']?.serverText, '服务器上的有效笔记');
+  assert.equal(app.localStorage.getItem('bj-user:uOfflineDelQuota:bj-exnotes-pending'), null, 'rejected op settled from pendingExNotes after recording conflict');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', app.ctx), true, 'logout guard stays active for rejected offline delete');
+  assert.match(app.appEl.innerHTML, /离线删除与其他设备的更新冲突/);
+  assert.match(app.appEl.innerHTML, /服务器上的有效笔记/);
 });
 
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
@@ -2374,17 +2476,19 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await pageB.waitForTimeout(200);
 
       // Device A (still holding older view '设备A初始笔记') clicks Delete -> MUST NOT overwrite B's unseen edit!
-      // Instead, Device A syncs '设备B修改后的笔记' and shows the honest conflict notice.
+      // Instead, Device A syncs '设备B修改后的笔记', opens the delete-conflict banner, and shows the honest conflict notice.
       await pageA.locator(`#ex-note-edit-${curlIdx}`).click();
       await pageA.locator(`[data-act="ex-note-del"][data-v="${curlIdx}"]`).click();
-      await pageA.waitForFunction(idx => document.querySelector(`[data-ex-note-card="${idx}"] .ex-note-text`)?.textContent === '设备B修改后的笔记', curlIdx);
+      await pageA.waitForFunction(() => document.querySelector('.ex-note-conflict-srv')?.textContent === '设备B修改后的笔记');
       await pageA.waitForFunction(() => document.querySelector('#toast')?.textContent === '笔记已在其他设备更新，已同步最新内容');
 
-      // Now that Device A has observed '设备B修改后的笔记', deleting it commits cleanly and converges on both devices!
-      await pageA.locator(`#ex-note-edit-${curlIdx}`).click();
+      // Now that Device A has observed '设备B修改后的笔记', confirming Delete note deletes cleanly,
+      // closes the editor without reopening a stale dirty draft, and converges on both devices!
       await pageA.locator(`[data-act="ex-note-del"][data-v="${curlIdx}"]`).click();
       await pageA.locator(`#ex-note-add-${curlIdx}`).waitFor({ state: 'visible' });
       await pageA.waitForFunction(() => document.querySelector('#toast')?.textContent === '已删除动作笔记');
+      assert.equal(await pageA.locator(`#ex-note-input-${curlIdx}`).count(), 0, 'confirmed delete conflict must close editor cleanly');
+      assert.equal(await pageA.evaluate(() => hasUnsyncedExNotes()), false, 'confirmed delete conflict leaves zero unsynced state');
 
       // Device B reloads -> deleted note stays deleted on both devices!
       await pageB.reload();
@@ -2507,6 +2611,52 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await assertCleanMobile(ctxL, pageL, 'zh-light delete-conflict banner');
       await pageL.locator('[data-act="ex-note-cancel"][data-v="0"]').click();
       await pageL.locator('[data-ex-note-card="0"]').waitFor({ state: 'visible' });
+
+      // Codex R7 P1 #1: reload with a queued offline note while holding POST /api/doc-commit ->
+      // app & bottom navigation MUST render immediately (S.ready === true) without blocking on flushPendingExNotes!
+      await pageL.evaluate(() => {
+        const uid = S.uid;
+        localStorage.setItem(`bj-user:${uid}:bj-exnotes-pending`, JSON.stringify({
+          '平板支撑（秒）': {
+            text: '重载后台同步的笔记',
+            updatedAt: Date.now() + 1000,
+            hasBase: true,
+            baseExists: true,
+            baseUpdatedAt: S.profile?.exNotes?.['平板支撑（秒）']?.updatedAt || 0,
+            baseText: '冲突草稿待保存',
+            opId: 'op_reload_bg_flush'
+          }
+        }));
+      });
+      let releaseReloadCommit;
+      const reloadCommitHold = new Promise(r => { releaseReloadCommit = r; });
+      let reloadCommitInterceptedResolve;
+      const reloadCommitIntercepted = new Promise(r => { reloadCommitInterceptedResolve = r; });
+      let reloadInterceptedOnce = false;
+      const reloadCommitHandler = async route => {
+        const body = route.request().postData() || '';
+        if (!reloadInterceptedOnce && body.includes('/app/profile')) {
+          reloadInterceptedOnce = true;
+          reloadCommitInterceptedResolve();
+          await reloadCommitHold;
+        }
+        await route.continue();
+      };
+      await pageL.route('**/api/doc-commit', reloadCommitHandler);
+      await pageL.reload();
+      // Nav and S.ready MUST become visible immediately even while POST /api/doc-commit is still held!
+      await pageL.locator('nav#tabs').waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await pageL.evaluate(() => S.ready === true), true, 'startup must not block S.ready on background flushPendingExNotes');
+      await reloadCommitIntercepted;
+      assert.equal(await pageL.locator('nav#tabs').isVisible(), true, 'navigation remains visible while background flush commit is held');
+      releaseReloadCommit();
+      await pageL.waitForFunction(() => !hasPendingExNotes());
+      await pageL.unroute('**/api/doc-commit', reloadCommitHandler);
+      await pageL.evaluate(async () => {
+        await updateDay(todayStr(), d => { delete d.workout; delete d.sessions; delete d.workoutDraft; d.override = 'rt_legacy_plank'; }, { quiet: true });
+        render();
+      });
+      assert.equal(await pageL.locator('[data-ex-note-card="0"] .ex-note-text').textContent(), '重载后台同步的笔记');
 
       // Codex R6 P1 #1: exact Today -> Me -> Sign out browser flow at 390×844!
       // Type an unsaved note on Today -> tap Me -> click Sign out -> cancel dialog -> return to Today -> draft intact -> confirm Sign out!

@@ -3240,17 +3240,13 @@ function clearExNoteDraft(key){
   if (!key) return;
   if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
 }
-function getPostSubmitDraftChange(key, seqAtSubmit, draftAtSubmit, clearedBeforeAwait){
+function getPostSubmitDraftChange(key, seqAtSubmit, submittedEditorDraft){
   const curSeq = getExNoteDraftSeq(key);
   const hasCur = !!(S.exNoteDrafts && hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string");
-  if (curSeq !== seqAtSubmit && hasCur) {
+  if (curSeq !== seqAtSubmit && hasCur && S.exNoteDrafts[key] !== submittedEditorDraft) {
     return { changed: true, value: S.exNoteDrafts[key] };
   }
-  if (hasCur) {
-    if (clearedBeforeAwait) return { changed: true, value: S.exNoteDrafts[key] };
-    if (S.exNoteDrafts[key] !== draftAtSubmit) return { changed: true, value: S.exNoteDrafts[key] };
-  }
-  return { changed: false, value: draftAtSubmit };
+  return { changed: false, value: submittedEditorDraft };
 }
 function sanitizePendingExNotes(raw){
   const out = Object.create(null);
@@ -3556,11 +3552,13 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
   const keys = Object.keys(pendingSnapshot).filter(k => !S.exNoteBusy?.[k]);
   if (!keys.length) return !hasPendingExNotes();
   flushingPendingExNotes = true;
+  let preflightServerProfile = null;
   try {
     let resolvedPatch = Object.create(null);
     let convergedKeys = new Set();
     let conflictMap = new Map();
     const saved = await updateProfile(p => {
+      preflightServerProfile = clone(p);
       resolvedPatch = Object.create(null);
       convergedKeys = new Set();
       conflictMap = new Map();
@@ -3662,22 +3660,41 @@ async function flushPendingExNotes({ silent = true, suppressConflictToast = fals
   } catch (e) {
     if (!S.signingOut && (S.exNoteEpoch || 0) === reqEpoch && (S.uid || storageUser || null) === reqUid) {
       if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
+        const isTerminalAuth = e?.code === "session_expired" || e?.code === "account_deleting";
+        if (!preflightServerProfile && !isTerminalAuth) {
+          // Preflight server state was never fetched: keep queued operations intact rather than guessing from optimistic S.profile!
+          return false;
+        }
+        if (S.profile && preflightServerProfile) {
+          if (preflightServerProfile.exNotes && Object.keys(preflightServerProfile.exNotes).length) {
+            S.profile.exNotes = clone(preflightServerProfile.exNotes);
+          } else {
+            delete S.profile.exNotes;
+          }
+          if (preflightServerProfile.exNotesPrunedThrough > 0) {
+            S.profile.exNotesPrunedThrough = preflightServerProfile.exNotesPrunedThrough;
+          } else {
+            delete S.profile.exNotesPrunedThrough;
+          }
+        }
         const livePending = readPendingExNotes();
         const settledKeys = [];
         for (const k of keys) {
           if (!hasOwn(livePending, k) || !pendingEntryMatches(livePending[k], pendingSnapshot[k])) continue;
           const op = pendingSnapshot[k];
-          if (e?.code !== "session_expired" && e?.code !== "account_deleting" && op) {
+          if (!isTerminalAuth && op) {
+            const authoritativeServerText = getExNoteText(preflightServerProfile, k);
             if (op.text !== "") {
-              recordExNoteConflict(k, op.text, getExNoteText(S.profile, k), op.updatedAt, reqUid);
-            } else {
-              const curSrvText = getExNoteText(S.profile, k);
-              if (curSrvText) recordExNoteConflict(k, "", curSrvText, op.updatedAt, reqUid, -1, { isDeleteConflict: true });
+              recordExNoteConflict(k, op.text, authoritativeServerText, op.updatedAt, reqUid);
+            } else if (authoritativeServerText) {
+              recordExNoteConflict(k, "", authoritativeServerText, op.updatedAt, reqUid, -1, { isDeleteConflict: true, forceDraft: true });
             }
           }
           settledKeys.push(k);
         }
         settlePendingExNoteKeys(pendingSnapshot, settledKeys, reqUid);
+        const remaining = readPendingExNotes();
+        if (S.profile && Object.keys(remaining).length) overlayPendingExNotesForDisplay(S.profile, remaining);
         if (S.profile && S.ready) render();
       }
     }
@@ -3847,28 +3864,31 @@ async function saveExNote(idx, { isDelete = false } = {}){
     return;
   }
 
-  // Keep any existing recoverable conflict intact until server confirms Save
+  // Keep any existing recoverable conflict intact until server confirms Save/Delete
   // (or until transient network error atomically hands it off to pendingExNotes).
-  const draftAtSubmit = isDelete ? "" : rawText;
-  let clearedDraftBeforeAwait = false;
+  const isDeleteOp = isDelete || text === "";
   if (prevConflict) {
-    if (!isDelete) setExNoteDraft(key, draftAtSubmit);
+    if (!isDelete) setExNoteDraft(key, rawText);
   } else {
     applyExNotesMerge(S.profile, optimisticPatch);
     S.exNoteOpen = null;
     if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
     clearExNoteDraft(key);
-    clearedDraftBeforeAwait = true;
   }
+  const editorDraftAtSubmit = S.exNoteDrafts && hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string"
+    ? S.exNoteDrafts[key]
+    : null;
   const seqAtSubmit = getExNoteDraftSeq(key);
   render();
   if (!prevConflict) focusExNoteBtn(focusIdx, !!text);
 
+  let preflightServerProfile = null;
   try {
     let commitStamp = optimisticTs;
     let detectedConflict = false;
     let alreadyConverged = false;
     const saved = await updateProfile(p => {
+      preflightServerProfile = clone(p);
       detectedConflict = false;
       alreadyConverged = false;
       const freshEntry = getExNoteEntry(p, key);
@@ -3913,8 +3933,25 @@ async function saveExNote(idx, { isDelete = false } = {}){
     if (S.profile && Object.keys(remainingPending).length) {
       overlayPendingExNotesForDisplay(S.profile, remainingPending);
     }
-    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, draftAtSubmit, clearedDraftBeforeAwait);
+    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, editorDraftAtSubmit);
     if (!won) {
+      if (isDeleteOp && !postEdit.changed) {
+        if (finalText !== "") {
+          recordExNoteConflict(key, "", finalText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+        } else {
+          clearExNoteConflict(key, reqUid);
+          if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
+          if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+          clearExNoteDraft(key);
+        }
+        render();
+        if (finalText !== "") focusEl($(`#ex-note-input-${focusIdx}`));
+        else focusExNoteBtn(focusIdx, false);
+        const conflictMsg = t("exNote.toastConflict");
+        toast(conflictMsg, 4000);
+        announce(conflictMsg);
+        return;
+      }
       const effectiveDraft = postEdit.changed ? postEdit.value : rawText;
       const effectiveClean = cleanExNoteText(effectiveDraft);
       if (effectiveClean !== "" && effectiveClean !== finalText) {
@@ -3961,37 +3998,58 @@ async function saveExNote(idx, { isDelete = false } = {}){
   } catch (e) {
     if (S.signingOut || (S.exNoteEpoch || 0) !== reqEpoch || (S.uid || storageUser || null) !== reqUid) return;
     delete S.exNoteBusy[key];
-    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, draftAtSubmit, clearedDraftBeforeAwait);
+    const postEdit = getPostSubmitDraftChange(key, seqAtSubmit, editorDraftAtSubmit);
     const effectiveDraft = postEdit.changed ? postEdit.value : rawText;
     const effectiveClean = cleanExNoteText(effectiveDraft);
     if (EX_NOTE_NON_RETRYABLE_ERRS.has(e?.code)) {
-      settlePendingExNoteKeys(submittedSnap, [key], reqUid);
-      if (S.profile && S.profile.exNotes && hasOwn(S.profile.exNotes, key) && S.profile.exNotes[key]?.updatedAt === optimisticTs) {
+      const isTerminalAuth = e?.code === "session_expired" || e?.code === "account_deleting";
+      if (preflightServerProfile || isTerminalAuth) {
+        settlePendingExNoteKeys(submittedSnap, [key], reqUid);
+      }
+      const authEntry = preflightServerProfile ? getExNoteEntry(preflightServerProfile, key) : prevEntry;
+      const authServerText = authEntry ? authEntry.text : "";
+      if (S.profile && preflightServerProfile) {
+        if (preflightServerProfile.exNotes && Object.keys(preflightServerProfile.exNotes).length) {
+          S.profile.exNotes = clone(preflightServerProfile.exNotes);
+        } else {
+          delete S.profile.exNotes;
+        }
+        if (preflightServerProfile.exNotesPrunedThrough > 0) {
+          S.profile.exNotesPrunedThrough = preflightServerProfile.exNotesPrunedThrough;
+        } else {
+          delete S.profile.exNotesPrunedThrough;
+        }
+      } else if (S.profile && S.profile.exNotes && hasOwn(S.profile.exNotes, key) && S.profile.exNotes[key]?.updatedAt === optimisticTs) {
         const nextMap = sanitizeExNotes(S.profile.exNotes, S.profile.exNotesPrunedThrough || 0);
         if (prevEntry) nextMap[key] = prevEntry;
         else delete nextMap[key];
         if (Object.keys(nextMap).length) S.profile.exNotes = nextMap;
         else delete S.profile.exNotes;
       }
-      if (prevConflict || postEdit.changed) {
-        // Server rejected Save/Delete (e.g. doc_quota): preserve & update recoverable conflict draft with user's latest text!
-        if (isDelete && prevConflict?.isDeleteConflict && !postEdit.changed) {
-          if (prevText) recordExNoteConflict(key, "", prevText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true });
-        } else {
+      if (!isTerminalAuth) {
+        if (isDeleteOp && !postEdit.changed) {
+          if (authServerText) {
+            recordExNoteConflict(key, "", authServerText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+          }
+        } else if (prevConflict || postEdit.changed) {
           const preservedText = effectiveClean || prevConflict?.text || "";
           if (preservedText) {
-            recordExNoteConflict(key, preservedText, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
-          } else if (prevConflict?.isDeleteConflict && prevText) {
-            recordExNoteConflict(key, "", prevText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true });
+            recordExNoteConflict(key, preservedText, authServerText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+          } else if (prevConflict?.isDeleteConflict && authServerText) {
+            recordExNoteConflict(key, "", authServerText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
+          }
+        } else if (effectiveClean !== "") {
+          setExNoteDraft(key, effectiveDraft);
+          if (S.tab === "today" && plan?.ex?.[focusIdx]) {
+            S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
+            S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
+            S.exNoteOpen = { date, i: focusIdx, key };
           }
         }
-      } else if (effectiveClean !== "") {
-        setExNoteDraft(key, effectiveDraft);
-        if (S.tab === "today" && plan?.ex?.[focusIdx]) {
-          S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
-          S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
-          S.exNoteOpen = { date, i: focusIdx, key };
-        }
+      }
+      const remainingAfterErr = readPendingExNotes();
+      if (S.profile && Object.keys(remainingAfterErr).length) {
+        overlayPendingExNotesForDisplay(S.profile, remainingAfterErr);
       }
     } else if (postEdit.changed) {
       // Transient retryable failure with newer mid-flight draft: keep newer draft open & recoverable!
@@ -4760,7 +4818,7 @@ async function loadAll(){
       }
     }
     if (S.profile && hasPendingExNotes() && S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
-      await flushPendingExNotes({ silent: true }).catch(() => {});
+      flushPendingExNotes({ silent: true }).catch(() => {});
     }
     S.guideVeteranAutoHide = !!(S.profile && S.profile.guideDismissed === undefined && readGuidePending()?.state !== "open" && quickstartDoneCount() === 4);
   } catch (e) { console.error(e); S.loadError = true; }
