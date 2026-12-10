@@ -1850,6 +1850,195 @@ test('client VM (Codex R4 P2 #3): two same-name exercises on Today render at mos
   assert.equal(app.localStorage.getItem('bj-user:uDupCards:bj-exnotes-conflicts'), null);
 });
 
+test('client VM (Codex R5 P1 #1): in-flight Save locks textarea/input and preserves mid-flight draftSeq edits on both delayed success and doc_quota rejection with logout guard', async () => {
+  // Part A: delayed Save SUCCESS while mid-flight draft changes programmatically -> newer draft stays open & guards logout!
+  let releaseCommitA;
+  let commitStartedResolveA;
+  const commitStartedA = new Promise(r => { commitStartedResolveA = r; });
+  const commitGateA = new Promise(r => { releaseCommitA = r; });
+  let confirmReplyA = false;
+  const appA = createVmApp({
+    uid: 'uFlightOk',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器旧笔记', updatedAt: 5000 } }
+    },
+    storage: {
+      'bj-user:uFlightOk:bj-exnotes-conflicts': JSON.stringify({
+        '二头弯举': { text: '初始冲突草稿', serverText: '服务器旧笔记', updatedAt: 4000 }
+      })
+    },
+    confirmImpl: () => confirmReplyA,
+    storeHooks: {
+      commit: async () => {
+        commitStartedResolveA();
+        await commitGateA;
+      }
+    }
+  });
+  vm.runInContext('S.exNoteConflicts = readExNoteConflicts(); render();', appA.ctx);
+  const curlIdxA = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appA.ctx);
+
+  // Start Save on conflict draft -> commit pauses in flight
+  appA.liveInputs.set(`ex-note-input-${curlIdxA}`, { value: '提交时的草稿' });
+  const savePromiseA = appA.clickAct('ex-note-save', curlIdxA);
+  await commitStartedA;
+
+  // Layer A: textarea MUST be disabled + aria-busy="true" while Save is in flight, and input handler ignores busy key!
+  assert.match(appA.appEl.innerHTML, new RegExp(`id="ex-note-input-${curlIdxA}"[^>]*disabled[^>]*aria-busy="true"`));
+  appA.fireInput({ dataset: { exNoteIdx: String(curlIdxA) }, value: 'should be ignored while busy' });
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appA.ctx), '提交时的草稿', 'input handler ignores events while key is busy');
+
+  // Layer B: simulate a programmatic/pre-lock mid-flight draft change advancing draftSeq
+  vm.runInContext('setExNoteDraft("二头弯举", "飞行中追加的新内容");', appA.ctx);
+
+  // Now let Save succeed on the server
+  releaseCommitA();
+  await savePromiseA;
+  appA.liveInputs.delete(`ex-note-input-${curlIdxA}`);
+
+  assert.equal(appA.store.docs.get('app/profile').exNotes['二头弯举'].text, '提交时的草稿', 'server persisted submitted snapshot');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appA.ctx), '飞行中追加的新内容', 'newer post-submit draft must NOT be wiped on Save success');
+  assert.match(appA.appEl.innerHTML, new RegExp(`id="ex-note-input-${curlIdxA}"`), 'editor stays open for newer post-submit draft');
+  assert.match(appA.appEl.innerHTML, /飞行中追加的新内容/);
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', appA.ctx), true, 'dirty post-submit open draft keeps logout guard active');
+  confirmReplyA = false;
+  await appA.clickAct('logout');
+  assert.equal(appA.prompts.length, 1, 'logout prompts before discarding dirty post-submit edit');
+
+  // Part B: delayed doc_quota REJECTION while mid-flight draft changes -> conflict store preserves NEWER draft (not older submit snapshot)!
+  let releaseCommitB;
+  let commitStartedResolveB;
+  const commitStartedB = new Promise(r => { commitStartedResolveB = r; });
+  const commitGateB = new Promise(r => { releaseCommitB = r; });
+  const appB = createVmApp({
+    uid: 'uFlightQuota',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器旧笔记', updatedAt: 5000 } }
+    },
+    storage: {
+      'bj-user:uFlightQuota:bj-exnotes-conflicts': JSON.stringify({
+        '二头弯举': { text: '初始冲突草稿', serverText: '服务器旧笔记', updatedAt: 4000 }
+      })
+    },
+    storeHooks: {
+      commit: async () => {
+        commitStartedResolveB();
+        await commitGateB;
+        const err = new Error('doc_quota');
+        err.code = 'doc_quota';
+        throw err;
+      }
+    }
+  });
+  vm.runInContext('S.exNoteConflicts = readExNoteConflicts(); render();', appB.ctx);
+  const curlIdxB = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appB.ctx);
+
+  appB.liveInputs.set(`ex-note-input-${curlIdxB}`, { value: '提交时旧版' });
+  const savePromiseB = appB.clickAct('ex-note-save', curlIdxB);
+  await commitStartedB;
+
+  vm.runInContext('setExNoteDraft("二头弯举", "配额失败时保留的新版草稿");', appB.ctx);
+  releaseCommitB();
+  await savePromiseB;
+  appB.liveInputs.delete(`ex-note-input-${curlIdxB}`);
+
+  const conflictsB = JSON.parse(appB.localStorage.getItem('bj-user:uFlightQuota:bj-exnotes-conflicts'));
+  assert.equal(conflictsB['二头弯举'].text, '配额失败时保留的新版草稿', 'doc_quota rejection preserves newer mid-flight draft in localStorage');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appB.ctx), '配额失败时保留的新版草稿');
+  assert.equal(vm.runInContext('hasUnsyncedExNotes()', appB.ctx), true);
+  assert.match(appB.appEl.innerHTML, /配额失败时保留的新版草稿/);
+});
+
+test('client VM (Codex R5 P1 #2): paused background flush doc_quota rejection settles only submitted Curl opId and preserves concurrently queued Squat pending note', async () => {
+  let commitAttempt = 0;
+  let releaseCurlFlush;
+  let curlFlushStartedResolve;
+  const curlFlushStarted = new Promise(r => { curlFlushStartedResolve = r; });
+  const curlFlushGate = new Promise(r => { releaseCurlFlush = r; });
+
+  const app = createVmApp({
+    uid: 'uConcurrentQueue',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'legs', meals: [] } },
+    storage: {
+      'bj-user:uConcurrentQueue:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: '离线弯举笔记',
+          updatedAt: Date.now() - 1000,
+          hasBase: true,
+          baseExists: false,
+          baseUpdatedAt: 0,
+          baseText: '',
+          opId: 'op_curl_initial'
+        }
+      })
+    },
+    storeHooks: {
+      commit: async () => {
+        commitAttempt++;
+        if (commitAttempt === 1) {
+          // 1st commit: Curl background flush -> pause, then fail with doc_quota!
+          curlFlushStartedResolve();
+          await curlFlushGate;
+          const err = new Error('doc_quota');
+          err.code = 'doc_quota';
+          throw err;
+        }
+        // 2nd commit: Squat direct Save -> transient network error so Squat stays queued in pendingExNotes!
+        const err = new Error('offline');
+        err.code = 'network';
+        throw err;
+      }
+    }
+  });
+
+  // Start background flushPendingExNotes() for queued Curl and pause inside its commit
+  const flushPromise = vm.runInContext('flushPendingExNotes()', app.ctx);
+  await curlFlushStarted;
+
+  // While Curl flush is paused on the profile lock, user saves a brand-new note on Squat!
+  const squatIdx = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "深蹲")', app.ctx);
+  assert.ok(squatIdx >= 0);
+  await app.clickAct('ex-note-open', squatIdx);
+  app.liveInputs.set(`ex-note-input-${squatIdx}`, { value: '深蹲架第6格并发队列笔记' });
+  const squatSavePromise = app.clickAct('ex-note-save', squatIdx);
+  // Squat is immediately written into live pendingExNotes with its own opId while waiting on locks["app/profile"]!
+  const midPending = JSON.parse(app.localStorage.getItem('bj-user:uConcurrentQueue:bj-exnotes-pending'));
+  assert.ok(midPending['二头弯举'] && midPending['深蹲'], 'both Curl and Squat exist in live pendingExNotes');
+  assert.ok(midPending['深蹲'].opId && midPending['深蹲'].opId !== 'op_curl_initial');
+
+  // Release Curl's paused flush (rejects with doc_quota), then await Squat's direct Save (fails with transient network error)
+  releaseCurlFlush();
+  await flushPromise;
+  await squatSavePromise;
+  app.liveInputs.delete(`ex-note-input-${squatIdx}`);
+
+  // Curl MUST be preserved in exNoteConflicts, AND Squat MUST remain untouched in pendingExNotes!
+  const conflictsAfter = JSON.parse(app.localStorage.getItem('bj-user:uConcurrentQueue:bj-exnotes-conflicts'));
+  assert.equal(conflictsAfter['二头弯举']?.text, '离线弯举笔记', 'Curl moved cleanly to recoverable conflict store');
+  const pendingAfter = JSON.parse(app.localStorage.getItem('bj-user:uConcurrentQueue:bj-exnotes-pending'));
+  assert.equal(pendingAfter['二头弯举'], undefined, 'submitted Curl opId removed from pendingExNotes');
+  assert.equal(pendingAfter['深蹲']?.text, '深蹲架第6格并发队列笔记', 'concurrently queued Squat note MUST survive Curl doc_quota rejection');
+  assert.equal(pendingAfter['深蹲']?.opId, midPending['深蹲'].opId);
+});
+
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
 
 test('headless Chromium (390×844): unlogged & already-logged exercise notes, cookie-only hydration, two-device convergence, zh/en & light/dark axe-core', { timeout: 120000 }, async t => {
@@ -2185,8 +2374,44 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await pageL.locator('#ex-note-edit-0').click();
       await pageL.locator('[data-act="ex-note-del"][data-v="0"]').click();
       await pageL.locator('#ex-note-add-0').waitFor({ state: 'visible' });
+      await pageL.waitForFunction(() => !S.exNoteBusy?.['平板支撑（秒）']);
       assert.equal(await pageL.locator('#w-0-0-w').inputValue(), '10');
       assert.equal(await pageL.locator('#w-0-0-r').inputValue(), '45');
+
+      // Codex R5 P1 #1: real 390×844 Chromium test — textarea is disabled & aria-busy="true" during delayed Save
+      // on a recovered conflict editor so in-flight typing cannot be swallowed!
+      await pageL.evaluate(() => {
+        setExNoteConflict('平板支撑（秒）', { text: '冲突草稿待保存', serverText: '远端旧版本', updatedAt: Date.now() });
+        render();
+      });
+      await pageL.locator('#ex-note-input-0').waitFor({ state: 'visible' });
+      let releaseRoute;
+      const routeHold = new Promise(r => { releaseRoute = r; });
+      let commitInterceptedResolve;
+      const commitIntercepted = new Promise(r => { commitInterceptedResolve = r; });
+      let interceptedOnce = false;
+      const docCommitHandler = async route => {
+        if (!interceptedOnce) {
+          interceptedOnce = true;
+          commitInterceptedResolve();
+          await routeHold;
+        }
+        await route.continue();
+      };
+      await pageL.route('**/api/doc-commit', docCommitHandler);
+      await pageL.locator('[data-act="ex-note-save"][data-v="0"]').click();
+      await commitIntercepted;
+      const taState = await pageL.evaluate(() => {
+        const ta = document.getElementById('ex-note-input-0');
+        return { disabled: !!ta?.disabled, ariaBusy: ta?.getAttribute('aria-busy') };
+      });
+      assert.equal(taState.disabled, true, 'textarea must be disabled during in-flight Save');
+      assert.equal(taState.ariaBusy, 'true', 'textarea must set aria-busy="true" during in-flight Save');
+      releaseRoute();
+      await pageL.locator('[data-ex-note-card="0"]').waitFor({ state: 'visible' });
+      await pageL.waitForFunction(() => !S.exNoteBusy?.['平板支撑（秒）']);
+      await pageL.unroute('**/api/doc-commit', docCommitHandler);
+      assert.equal(await pageL.locator('[data-ex-note-card="0"] .ex-note-text').textContent(), '冲突草稿待保存');
     } finally {
       await ctxL.close();
     }
