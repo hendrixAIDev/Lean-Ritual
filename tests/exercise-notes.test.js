@@ -2344,6 +2344,146 @@ test('client VM (Codex R8 P1 #1): background flush doc_quota rejection and remot
   assert.match(appB.appEl.innerHTML, /刷新前就写好的未保存草稿/);
 });
 
+test('client VM (Codex R9 P1 #1): untouched open editor receives recovered conflict draft, while deliberately typed or cleared input is preserved', async () => {
+  // Part A: queued offline edit vs newer remote deletion -> user taps + Add note WITHOUT typing while flush reads profile ->
+  // conflict MUST populate the recovered offline note into the open textarea (not leave it blank!), and clicking Save persists it!
+  let readStartedResolveA;
+  const readStartedA = new Promise(r => { readStartedResolveA = r; });
+  let releaseReadA;
+  const readGateA = new Promise(r => { releaseReadA = r; });
+  let pauseOnceA = true;
+
+  const appA = createVmApp({
+    uid: 'uUntouchedAdd',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '', updatedAt: 9000 } }
+    },
+    storage: {
+      'bj-user:uUntouchedAdd:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: '离线保存的重要动作笔记',
+          updatedAt: 6000,
+          hasBase: true,
+          baseExists: true,
+          baseUpdatedAt: 5000,
+          baseText: '旧笔记',
+          opId: 'op_offline_edit_r9a'
+        }
+      })
+    },
+    storeHooks: {
+      get: async path => {
+        if (pauseOnceA && path === 'app/profile') {
+          pauseOnceA = false;
+          readStartedResolveA();
+          await readGateA;
+        }
+      }
+    }
+  });
+  const curlIdxA = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appA.ctx);
+
+  const flushPromiseA = vm.runInContext('flushPendingExNotes()', appA.ctx);
+  await readStartedA;
+
+  // Tap + Add note without typing anything
+  await appA.clickAct('ex-note-open', curlIdxA);
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appA.ctx), '');
+  assert.equal(vm.runInContext('S.exNoteDraftTouched["二头弯举"]', appA.ctx), false);
+
+  releaseReadA();
+  await flushPromiseA;
+
+  assert.equal(vm.runInContext('S.exNoteConflicts["二头弯举"]?.text', appA.ctx), '离线保存的重要动作笔记');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appA.ctx), '离线保存的重要动作笔记', 'untouched blank editor MUST receive recovered conflict draft');
+  assert.equal(vm.runInContext('S.exNoteDraftTouched["二头弯举"]', appA.ctx), false);
+  assert.match(appA.appEl.innerHTML, /离线保存的重要动作笔记/);
+
+  // Clicking Save immediately persists the recovered note instead of erasing it
+  await appA.clickAct('ex-note-save', curlIdxA);
+  assert.equal(appA.store.docs.get('app/profile')?.exNotes?.['二头弯举']?.text, '离线保存的重要动作笔记');
+  assert.equal(vm.runInContext('Boolean(S.exNoteConflicts["二头弯举"])', appA.ctx), false);
+
+  // Part B: untouched pre-filled Edit editor also receives recovered conflict text on background conflict
+  const appB = createVmApp({
+    uid: 'uUntouchedEdit',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '远端最新笔记', updatedAt: 9000 } }
+    },
+    storage: {
+      'bj-user:uUntouchedEdit:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: '离线修订版本',
+          updatedAt: 6000,
+          hasBase: true,
+          baseExists: true,
+          baseUpdatedAt: 5000,
+          baseText: '旧笔记',
+          opId: 'op_offline_edit_r9b'
+        }
+      })
+    }
+  });
+  const curlIdxB = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appB.ctx);
+  await appB.clickAct('ex-note-open', curlIdxB);
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appB.ctx), '远端最新笔记');
+  assert.equal(vm.runInContext('S.exNoteDraftTouched["二头弯举"]', appB.ctx), false);
+  await vm.runInContext('flushPendingExNotes()', appB.ctx);
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appB.ctx), '离线修订版本', 'untouched pre-filled Edit editor receives recovered conflict draft');
+
+  // Part C: deliberately clearing existing text via input (S.exNoteDraftTouched === true) MUST be preserved across background conflict
+  const appC = createVmApp({
+    uid: 'uTouchedClear',
+    lang: 'zh',
+    date: '2026-11-18',
+    days: { '2026-11-18': { date: '2026-11-18', override: 'pull', meals: [] } },
+    profile: {
+      sex: 'm', age: 28, height: 175, weight: 72, bf: 15,
+      steps: 8000, exp: 'mid', stage: 'maintain',
+      trainDays: [1, 3, 5], slot: 'eve', equipment: 'gym',
+      startDate: '2026-11-01', injuries: [], supps: [],
+      guideDismissed: true, lang: 'zh',
+      exNotes: { '二头弯举': { text: '服务器现有笔记', updatedAt: 9000 } }
+    },
+    storage: {
+      'bj-user:uTouchedClear:bj-exnotes-pending': JSON.stringify({
+        '二头弯举': {
+          text: '离线修订版本',
+          updatedAt: 6000,
+          hasBase: true,
+          baseExists: true,
+          baseUpdatedAt: 5000,
+          baseText: '旧笔记',
+          opId: 'op_offline_edit_r9c'
+        }
+      })
+    }
+  });
+  const curlIdxC = vm.runInContext('planFor(S.date).ex.findIndex(e => e.name === "二头弯举")', appC.ctx);
+  await appC.clickAct('ex-note-open', curlIdxC);
+  appC.fireInput({ dataset: { exNoteIdx: String(curlIdxC) }, value: '' });
+  assert.equal(vm.runInContext('S.exNoteDraftTouched["二头弯举"]', appC.ctx), true);
+  await vm.runInContext('flushPendingExNotes()', appC.ctx);
+  assert.equal(vm.runInContext('S.exNoteConflicts["二头弯举"]?.text', appC.ctx), '离线修订版本');
+  assert.equal(vm.runInContext('S.exNoteDrafts["二头弯举"]', appC.ctx), '', 'deliberately cleared input MUST be preserved untouched');
+});
+
 /* ============ 4. Headless Chromium (390×844) + axe-core E2E Tests ============ */
 
 test('headless Chromium (390×844): unlogged & already-logged exercise notes, cookie-only hydration, two-device convergence, zh/en & light/dark axe-core', { timeout: 120000 }, async t => {
@@ -2822,9 +2962,79 @@ test('headless Chromium (390×844): unlogged & already-logged exercise notes, co
       await pageL.evaluate(() => render());
       assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '后台配额失败不能覆盖的新笔记', 'blur + render keeps user draft intact after background doc_quota');
       assert.equal(await pageL.locator('.ex-note-conflict-srv').textContent(), '重载后台同步的笔记', 'conflict banner still restores authoritative server note');
-      // Cancel conflict cleanly before testing Today -> Me -> Sign out flow
+      // Cancel conflict cleanly before testing R9 untouched + Add note conflict recovery
       await pageL.locator('[data-act="ex-note-cancel"][data-v="0"]').click();
       await pageL.locator('[data-ex-note-card="0"]').waitFor({ state: 'visible' });
+
+      // Codex R9 P1 #1: real 390×844 Chromium test — queued offline edit vs newer remote deletion:
+      // tap + Add note WITHOUT typing while background flush reads profile -> recovered offline note MUST populate the focused textarea!
+      const r9RemoteDelTs = Date.now() + 60_000;
+      const r9DocPath = `data/users/${user.userId}/app/app/profile`;
+      const r9CurRes = await user.req(`/api/doc?path=${encodeURIComponent(r9DocPath)}`, undefined, user.cookie, 'GET');
+      assert.equal(r9CurRes.status, 200);
+      const r9CurBody = await r9CurRes.json();
+      const r9ServerProfile = structuredClone(r9CurBody.data);
+      r9ServerProfile.exNotes = {
+        ...(r9ServerProfile.exNotes || {}),
+        '平板支撑（秒）': { text: '', updatedAt: r9RemoteDelTs }
+      };
+      const r9PutRes = await user.req(`/api/doc?path=${encodeURIComponent(r9DocPath)}`, { data: r9ServerProfile }, user.cookie, 'PUT');
+      assert.equal(r9PutRes.status, 200);
+
+      // Reflect deleted state on card 0 and seed queued offline edit behind the remote deletion
+      await pageL.evaluate(({ uid, delTs }) => {
+        if (S.profile?.exNotes) S.profile.exNotes['平板支撑（秒）'] = { text: '', updatedAt: delTs };
+        localStorage.setItem(`bj-user:${uid}:bj-exnotes-pending`, JSON.stringify({
+          '平板支撑（秒）': {
+            text: '离线写好的平板支撑要点',
+            updatedAt: delTs - 30_000,
+            hasBase: true,
+            baseExists: true,
+            baseUpdatedAt: 1,
+            baseText: '旧笔记',
+            opId: 'op_r9_browser_untouched'
+          }
+        }));
+        render();
+      }, { uid: user.userId, delTs: r9RemoteDelTs });
+      await pageL.locator('#ex-note-add-0').waitFor({ state: 'visible' });
+
+      let releaseR9Get;
+      const r9GetHold = new Promise(r => { releaseR9Get = r; });
+      let r9GetHitResolve;
+      const r9GetHit = new Promise(r => { r9GetHitResolve = r; });
+      let r9GetOnce = false;
+      const r9GetHandler = async route => {
+        const url = route.request().url();
+        if (!r9GetOnce && url.includes('/api/doc?') && url.includes('app%2Fprofile')) {
+          r9GetOnce = true;
+          r9GetHitResolve();
+          await r9GetHold;
+        }
+        await route.continue();
+      };
+      await pageL.route('**/api/doc?*', r9GetHandler);
+      const r9FlushEval = pageL.evaluate(() => flushPendingExNotes());
+      await r9GetHit;
+
+      // User taps + Add note WITHOUT typing anything while flush reads remote profile
+      await pageL.locator('#ex-note-add-0').click();
+      await pageL.locator('#ex-note-input-0').waitFor({ state: 'visible' });
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '');
+      assert.equal(await pageL.evaluate(() => S.exNoteDraftTouched?.['平板支撑（秒）']), false);
+
+      // Release remote profile read -> conflict arrives -> focused textarea MUST populate with recovered offline note (not stay blank!)
+      releaseR9Get();
+      await r9FlushEval;
+      await pageL.unroute('**/api/doc?*', r9GetHandler);
+      assert.equal(await pageL.locator('#ex-note-input-0').inputValue(), '离线写好的平板支撑要点', 'untouched focused textarea MUST receive recovered offline note');
+      assert.equal(await pageL.locator('.ex-note-conflict').isVisible(), true);
+
+      // Clicking Save immediately persists the recovered note cleanly
+      await pageL.locator('[data-act="ex-note-save"][data-v="0"]').click();
+      await pageL.locator('[data-ex-note-card="0"] .ex-note-text').waitFor({ state: 'visible' });
+      assert.equal(await pageL.locator('[data-ex-note-card="0"] .ex-note-text').textContent(), '离线写好的平板支撑要点');
+      await pageL.waitForFunction(() => !S.exNoteBusy?.['平板支撑（秒）'] && !hasExNoteConflicts());
 
       // Codex R6 P1 #1: exact Today -> Me -> Sign out browser flow at 390×844!
       // Type an unsaved note on Today -> tap Me -> click Sign out -> cancel dialog -> return to Today -> draft intact -> confirm Sign out!

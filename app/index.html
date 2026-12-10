@@ -2730,7 +2730,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -3228,17 +3228,46 @@ function makeExNoteOpId(){
 function getExNoteDraftSeq(key){
   return key && S.exNoteDraftSeq && hasOwn(S.exNoteDraftSeq, key) ? (S.exNoteDraftSeq[key] || 0) : 0;
 }
-function setExNoteDraft(key, val){
+function initExNoteDraft(key, val){
+  if (!key) return;
+  const s = String(val ?? "");
+  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+  S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
+  S.exNoteDraftInit = ensureNullMap(S.exNoteDraftInit);
+  S.exNoteDrafts[key] = s;
+  S.exNoteDraftInit[key] = s;
+  S.exNoteDraftTouched[key] = false;
+}
+function setExNoteDraft(key, val, { touched = true } = {}){
   if (!key) return 0;
+  const s = String(val ?? "");
   S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
   S.exNoteDraftSeq = ensureNullMap(S.exNoteDraftSeq);
-  S.exNoteDrafts[key] = String(val ?? "");
+  S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
+  S.exNoteDraftInit = ensureNullMap(S.exNoteDraftInit);
+  S.exNoteDrafts[key] = s;
+  if (touched) {
+    S.exNoteDraftTouched[key] = true;
+  } else {
+    S.exNoteDraftTouched[key] = false;
+    S.exNoteDraftInit[key] = s;
+  }
   S.exNoteDraftSeq[key] = (S.exNoteDraftSeq[key] || 0) + 1;
   return S.exNoteDraftSeq[key];
 }
 function clearExNoteDraft(key){
   if (!key) return;
   if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+  if (S.exNoteDraftTouched && hasOwn(S.exNoteDraftTouched, key)) delete S.exNoteDraftTouched[key];
+  if (S.exNoteDraftInit && hasOwn(S.exNoteDraftInit, key)) delete S.exNoteDraftInit[key];
+}
+function isUserEditedExNoteDraft(key){
+  if (!key || !S.exNoteDrafts || !hasOwn(S.exNoteDrafts, key) || typeof S.exNoteDrafts[key] !== "string") return false;
+  if (S.exNoteDraftTouched && hasOwn(S.exNoteDraftTouched, key) && S.exNoteDraftTouched[key]) return true;
+  if (S.exNoteDraftInit && hasOwn(S.exNoteDraftInit, key)) {
+    return S.exNoteDrafts[key] !== S.exNoteDraftInit[key];
+  }
+  return false;
 }
 function getPostSubmitDraftChange(key, seqAtSubmit, submittedEditorDraft){
   const curSeq = getExNoteDraftSeq(key);
@@ -3458,28 +3487,34 @@ function syncActiveExNoteDraftFromDom(date, plan, key){
   const ta = $(`#ex-note-input-${editorIdx}`);
   if (ta && ta.value !== undefined) {
     const hasDraft = !!(S.exNoteDrafts && hasOwn(S.exNoteDrafts, key));
-    if (!hasDraft || (ta.value !== "" && S.exNoteDrafts[key] !== ta.value)) {
-      setExNoteDraft(key, ta.value);
+    if (hasDraft) {
+      if (ta.value !== S.exNoteDrafts[key] && (ta.value !== "" || isUserEditedExNoteDraft(key))) {
+        setExNoteDraft(key, ta.value, { touched: true });
+      }
+    } else if (ta.value !== "") {
+      const base = getExNoteText(S.profile, key);
+      const c = getExNoteConflict(key);
+      const conflictBase = c ? (c.isDeleteConflict ? c.serverText : c.text) : base;
+      setExNoteDraft(key, ta.value, { touched: ta.value !== base && ta.value !== conflictBase });
     }
   }
 }
-function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid = S.uid || storageUser, preferredIdx = -1, { forceDraft = false, rawDraft = null, isDeleteConflict = false } = {}){
+function recordExNoteConflict(key, draftText, serverText, updatedAt, expectedUid = S.uid || storageUser, preferredIdx = -1, { forceDraft = false, rawDraft = null, isDeleteConflict = false, touchedDraft = false } = {}){
   const cleanDraft = cleanExNoteText(draftText);
   const cleanSrv = cleanExNoteText(serverText);
   if (!key) return;
-  S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
-  const hasExistingDraft = hasOwn(S.exNoteDrafts, key) && typeof S.exNoteDrafts[key] === "string";
+  const userEdited = isUserEditedExNoteDraft(key);
   if (isDeleteConflict) {
     if (!cleanSrv) return;
     setExNoteConflict(key, { text: "", isDeleteConflict: true, serverText: cleanSrv, updatedAt }, expectedUid);
-    if (forceDraft || !hasExistingDraft) {
-      setExNoteDraft(key, typeof rawDraft === "string" && cleanExNoteText(rawDraft) ? rawDraft : cleanSrv);
+    if (forceDraft || !userEdited) {
+      setExNoteDraft(key, typeof rawDraft === "string" && cleanExNoteText(rawDraft) ? rawDraft : cleanSrv, { touched: Boolean(touchedDraft) });
     }
   } else {
     if (!cleanDraft) return;
     setExNoteConflict(key, { text: cleanDraft, serverText: cleanSrv, updatedAt }, expectedUid);
-    if (forceDraft || !hasExistingDraft) {
-      setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft);
+    if (forceDraft || !userEdited) {
+      setExNoteDraft(key, typeof rawDraft === "string" ? rawDraft : cleanDraft, { touched: Boolean(touchedDraft) });
     }
   }
   if (S.tab === "today" && S.profile && S.date) {
@@ -3775,8 +3810,8 @@ function closeExNoteEditor(restoreFocus = false){
   if (key) {
     clearExNoteConflict(key);
     if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
+    clearExNoteDraft(key);
   }
-  if (S.exNoteDrafts && key && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
   render();
   if (restoreFocus) focusExNoteBtn(idx, !!getExNoteText(S.profile, key));
 }
@@ -3815,7 +3850,7 @@ async function saveExNote(idx, { isDelete = false } = {}){
     if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
     if (S.exNoteOpen && S.exNoteOpen.key === key) closeExNoteEditor(true);
     else {
-      if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+      clearExNoteDraft(key);
       render();
       focusExNoteBtn(focusIdx, false);
     }
@@ -3872,8 +3907,9 @@ async function saveExNote(idx, { isDelete = false } = {}){
   // Keep any existing recoverable conflict intact until server confirms Save/Delete
   // (or until transient network error atomically hands it off to pendingExNotes).
   const isDeleteOp = isDelete || text === "";
+  const wasTouchedAtSubmit = !isDelete && (isUserEditedExNoteDraft(key) || (hasDraft && rawText !== S.exNoteDrafts[key]));
   if (prevConflict) {
-    if (!isDelete) setExNoteDraft(key, rawText);
+    if (!isDelete) setExNoteDraft(key, rawText, { touched: wasTouchedAtSubmit });
   } else {
     applyExNotesMerge(S.profile, optimisticPatch);
     S.exNoteOpen = null;
@@ -3960,7 +3996,7 @@ async function saveExNote(idx, { isDelete = false } = {}){
       const effectiveDraft = postEdit.changed ? postEdit.value : rawText;
       const effectiveClean = cleanExNoteText(effectiveDraft);
       if (effectiveClean !== "" && effectiveClean !== finalText) {
-        recordExNoteConflict(key, effectiveClean, finalText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+        recordExNoteConflict(key, effectiveClean, finalText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: postEdit.changed || wasTouchedAtSubmit });
       } else {
         clearExNoteConflict(key, reqUid);
         if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
@@ -3982,7 +4018,9 @@ async function saveExNote(idx, { isDelete = false } = {}){
     clearExNoteConflict(key, reqUid);
     if (postEdit.changed) {
       S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
+      S.exNoteDraftTouched = ensureNullMap(S.exNoteDraftTouched);
       S.exNoteDrafts[key] = postEdit.value;
+      S.exNoteDraftTouched[key] = true;
       if (S.tab === "today" && plan?.ex?.[focusIdx]) {
         S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
         S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, plan.ex[focusIdx], focusIdx);
@@ -4039,7 +4077,7 @@ async function saveExNote(idx, { isDelete = false } = {}){
         } else if (prevConflict || postEdit.changed) {
           const preservedText = effectiveClean || prevConflict?.text || "";
           if (preservedText) {
-            recordExNoteConflict(key, preservedText, authServerText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+            recordExNoteConflict(key, preservedText, authServerText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: postEdit.changed || wasTouchedAtSubmit });
           } else if (prevConflict?.isDeleteConflict && authServerText) {
             recordExNoteConflict(key, "", authServerText, optimisticTs, reqUid, focusIdx, { isDeleteConflict: true, forceDraft: true });
           }
@@ -4059,7 +4097,7 @@ async function saveExNote(idx, { isDelete = false } = {}){
     } else if (postEdit.changed) {
       // Transient retryable failure with newer mid-flight draft: keep newer draft open & recoverable!
       if (effectiveClean) {
-        recordExNoteConflict(key, effectiveClean, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft });
+        recordExNoteConflict(key, effectiveClean, prevText, optimisticTs, reqUid, focusIdx, { forceDraft: true, rawDraft: effectiveDraft, touchedDraft: true });
       } else {
         setExNoteDraft(key, effectiveDraft);
         if (S.tab === "today" && plan?.ex?.[focusIdx]) {
@@ -4754,6 +4792,8 @@ async function loadAll(){
   S.exNoteOpenTarget = Object.create(null);
   S.exNoteDrafts = Object.create(null);
   S.exNoteDraftSeq = Object.create(null);
+  S.exNoteDraftTouched = Object.create(null);
+  S.exNoteDraftInit = Object.create(null);
   S.exNoteConflicts = readExNoteConflicts();
   S.exNoteBusy = Object.create(null);
   S.libDrafts = Object.create(null);
@@ -5584,7 +5624,7 @@ function render(){
   const keepFocus = ae && app.contains?.(ae) && ae.id ? {
     id: ae.id,
     val: "value" in ae ? ae.value : undefined,
-    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.dataset?.exNoteIdx !== undefined || ae.id === "ex-new"),
+    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.id === "ex-new"),
     start: (() => { try { return ae.selectionStart; } catch { return null; } })(),
     end: (() => { try { return ae.selectionEnd; } catch { return null; } })()
   } : null;
@@ -5601,7 +5641,7 @@ function render(){
       suppressEdFocusOpen = true;
       try { nextEl.focus({preventScroll: true}); } catch { try { nextEl.focus(); } catch {} }
       suppressEdFocusOpen = prevSup;
-      if (keepFocus.start != null && keepFocus.end != null && (keepFocus.id !== "ed-name" && keepFocus.id !== "addex-name" || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
+      if (keepFocus.start != null && keepFocus.end != null && ((keepFocus.id !== "ed-name" && keepFocus.id !== "addex-name" && !keepFocus.id.startsWith("ex-note-input-")) || nextEl.value === keepFocus.val)) { try { nextEl.setSelectionRange(keepFocus.start, keepFocus.end); } catch {} }
     }
   }
   if (S.ed?.ddOpen || S.addEx?.ddOpen) positionExComboList({ allowScroll: false });
@@ -11474,9 +11514,10 @@ document.addEventListener("click", async ev => {
       if (!key || (S.exNoteBusy && S.exNoteBusy[key])) break;
       syncActiveExNoteDraftFromDom(date, plan, key);
       S.exNoteDrafts = ensureNullMap(S.exNoteDrafts);
-      if (!hasOwn(S.exNoteDrafts, key)) {
+      if (!hasOwn(S.exNoteDrafts, key) || !isUserEditedExNoteDraft(key)) {
         const c = getExNoteConflict(key);
-        S.exNoteDrafts[key] = (c && !c.isDeleteConflict ? c.text : "") || getExNoteText(S.profile, key);
+        const initVal = (c ? (c.isDeleteConflict ? c.serverText : c.text) : "") || getExNoteText(S.profile, key);
+        initExNoteDraft(key, initVal);
       }
       S.exNoteOpenTarget = ensureNullMap(S.exNoteOpenTarget);
       S.exNoteOpenTarget[key] = exCardInstanceId(date, plan, ex, idx);
@@ -11495,7 +11536,7 @@ document.addEventListener("click", async ev => {
         clearExNoteConflict(key);
         if (S.exNoteOpen && S.exNoteOpen.key === key) S.exNoteOpen = null;
         if (S.exNoteOpenTarget && hasOwn(S.exNoteOpenTarget, key)) delete S.exNoteOpenTarget[key];
-        if (S.exNoteDrafts && hasOwn(S.exNoteDrafts, key)) delete S.exNoteDrafts[key];
+        clearExNoteDraft(key);
         render();
         focusExNoteBtn(idx, !!getExNoteText(S.profile, key));
       } else if (S.exNoteOpen && S.exNoteOpen.date === S.date && S.exNoteOpen.i === idx) {
@@ -13142,6 +13183,8 @@ function clearUserLocal(id = S.uid || storageUser){
   S.exNoteOpenTarget = Object.create(null);
   S.exNoteDrafts = Object.create(null);
   S.exNoteDraftSeq = Object.create(null);
+  S.exNoteDraftTouched = Object.create(null);
+  S.exNoteDraftInit = Object.create(null);
   S.exNoteConflicts = Object.create(null);
   S.exNoteBusy = Object.create(null);
   S.libDrafts = Object.create(null);
@@ -13519,6 +13562,8 @@ async function logout(btn){
     S.exNoteOpenTarget = Object.create(null);
     S.exNoteDrafts = Object.create(null);
     S.exNoteDraftSeq = Object.create(null);
+    S.exNoteDraftTouched = Object.create(null);
+    S.exNoteDraftInit = Object.create(null);
     S.exNoteConflicts = Object.create(null);
     S.exNoteBusy = Object.create(null);
     S.libDrafts = Object.create(null);
