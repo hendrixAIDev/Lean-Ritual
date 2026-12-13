@@ -209,9 +209,9 @@ test('meal shortcuts: renders nothing when 0 eligible past meals and ignores pen
           { id: 'm-null-est', type: '午餐', text: 'No estimate yet', time: '12:10', est: null },
           { id: 'm-err-est', type: '午餐', text: 'Failed estimate', time: '12:12', est: { kcal: 400, protein: 30, carbs: 40, fat: 10, failed: true } },
           { id: 'm-nan', type: '午餐', text: 'Corrupt NaN', time: '12:15', est: { kcal: 'NaN', protein: 30, carbs: 40, fat: 10 } },
-          { id: 'm-inf', type: '午餐', text: 'Corrupt Inf', time: '12:16', est: { kcal: 400, protein: Infinity, carbs: 40, fat: 10 } },
+          { id: 'm-inf', type: '午餐', text: 'Corrupt Inf', time: '12:16', est: { kcal: 400, protein: 'Infinity', carbs: 40, fat: 10 } },
           { id: 'm-neg', type: '午餐', text: 'Negative macro', time: '12:17', est: { kcal: 400, protein: -5, carbs: 40, fat: 10 } },
-          { id: 'm-partial', type: '午餐', text: 'Partial macros', time: '12:18', est: { kcal: 400, protein: 30, carbs: null, fat: null } },
+          { id: 'm-no-kcal', type: '午餐', text: 'Missing kcal', time: '12:18', est: { kcal: null, protein: 30, carbs: null, fat: null } },
           { id: 'm-zero', type: '午餐', text: 'All zeros', time: '12:19', est: { kcal: 0, protein: 0, carbs: 0, fat: 0 } },
           { id: 'm-blank', type: '午餐', text: '   ', time: '12:20', est: { kcal: 400, protein: 30, carbs: 40, fat: 10 } }
         ]
@@ -366,7 +366,8 @@ test('meal shortcuts: HTML-escapes hostile meal names, enforces WCAG 2.5.3 aria-
       date: '2026-11-18',
       meals: [
         { id: 'h1', type: '午餐', text: hostile, time: '12:00', est: { kcal: 540, protein: 40, carbs: 50, fat: 15, by: 'manual' } },
-        { id: 'h2', type: '午餐', text: hostile, time: '13:00', est: { kcal: 540, protein: 30, carbs: 60, fat: 15, by: 'manual' } }
+        { id: 'h2', type: '午餐', text: hostile, time: '13:00', est: { kcal: 560, protein: 30, carbs: 60, fat: 15, by: 'manual' } },
+        { id: 'h3', type: '午餐', text: 'Protein latte', time: '14:00', est: { kcal: 150, protein: 20, carbs: null, fat: null, by: 'manual' } }
       ]
     }
   };
@@ -384,7 +385,9 @@ test('meal shortcuts: HTML-escapes hostile meal names, enforces WCAG 2.5.3 aria-
   // Extract all shortcut buttons and verify type="button", unique aria-labels, and WCAG 2.5.3 visible-text prefix
   const btns = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
     .filter(m => m[1].includes('data-act="quick-meal"'));
-  assert.equal(btns.length, 2, 'same title with different protein/carbs yields 2 distinct shortcuts');
+  assert.equal(btns.length, 2, 'same title deduplicates to 1 shortcut with latest macros; second distinct title yields 2nd shortcut');
+  assert.match(btns[0][0], /560 kcal/, 'deduplicated hostile title uses latest logged kcal');
+  assert.match(btns[1][0], /Protein latte/, 'calorie+protein-only meal included');
   const labels = new Set();
   for (const [, attrs, inner] of btns) {
     assert.match(attrs, /\btype="button"/, 'shortcut button must have type="button"');

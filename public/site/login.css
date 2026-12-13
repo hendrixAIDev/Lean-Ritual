@@ -76,6 +76,8 @@ optgroup{color:var(--muted);font-style:normal}
 .checkline a:hover{color:var(--ivory)}
 
 .info-box{margin:0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-left:3px solid var(--emerald-hi);border-radius:var(--r-md);background:var(--glass);color:var(--ivory);font-size:var(--fs-sm);line-height:1.6}
+.field-hint{font-size:var(--fs-xs);font-weight:400;color:var(--muted);line-height:1.45}
+.signup-hint{margin:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-left:3px solid var(--emerald);border-radius:var(--r-sm);background:var(--glass);color:var(--text-read);font-size:var(--fs-xs);line-height:1.55}
 .err{margin:0;min-height:1.2em;color:var(--danger);font-size:var(--fs-sm);line-height:1.55}
 .err.ok{color:var(--ok)}   /* password updated, verification or reset email sent */
 
@@ -106,6 +108,6 @@ button.primary:disabled{background:var(--solid-hi);color:var(--muted);box-shadow
   .card{background:none;border-color:var(--print-line);box-shadow:none}
   .lang-sw,.tabs,.method-sw,button{display:none!important}
   .top-row h1::before{box-shadow:none}
-  label,.hint,.checkline,#subtitle,.err,.info-box,.banner{color:var(--print-ink)}
+  label,.hint,.checkline,#subtitle,.err,.info-box,.banner,.field-hint,.signup-hint{color:var(--print-ink)}
   .checkline a,.hint a{color:var(--print-ink)}
 }

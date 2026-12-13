@@ -246,7 +246,7 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
         return { paper: getComputedStyle(document.body).backgroundColor, page: getComputedStyle(document.documentElement).backgroundColor,
           text: getComputedStyle(text).color, link: link ? getComputedStyle(link).color : 'no link', h1: getComputedStyle(document.querySelector('h1')).color };
       });
-      assert.deepEqual(printed, { paper: 'rgb(255, 255, 255)', page: 'rgb(255, 255, 255)', text: 'rgb(0, 0, 0)', link: state[0] === 'guide' ? 'no link' : 'rgb(0, 0, 0)', h1: 'rgb(0, 0, 0)' }, label);   // the guide's body has no links
+      assert.deepEqual(printed, { paper: 'rgb(255, 255, 255)', page: 'rgb(255, 255, 255)', text: 'rgb(0, 0, 0)', link: 'rgb(0, 0, 0)', h1: 'rgb(0, 0, 0)' }, label);
       await context.close();
     }
   });

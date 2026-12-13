@@ -28,6 +28,11 @@
 
 <article id="doc-zh">
 <h1 id="薄肌训练与饮食纲领bls-理论版">薄肌训练与饮食纲领（BLS 理论版）</h1>
+<nav class="guide-toc" aria-label="章节快速跳转">
+  <a href="#训练">训练</a>
+  <a href="#饮食">饮食</a>
+  <a href="#周期化与进度追踪">进度与复盘</a>
+</nav>
 
 <h2 id="总纲">总纲</h2>
 <p>目标是在保留并增加肌肉的前提下，把体脂降到 10% 左右并长期维持在 10–13% 区间。“薄肌”不是特殊的肌肉，而是“足够的肌肉量 + 低体脂”。</p>
@@ -53,16 +58,26 @@
 <p>先算 TDEE（每日总消耗），再按阶段定热量，先定蛋白质和脂肪，剩下的给碳水。公式只是起点，最终以两周体重趋势校准。</p>
 <h3 id="第-1-步基础代谢-bmr">第 1 步：基础代谢 BMR</h3>
 <p>知道体脂率时用 Katch-McArdle（BLS 也基于瘦体重思路）：</p>
-<pre tabindex="0"><code class="language-latex">\text{BMR} = 370 + 21.6 \times \text{LBM}_{kg}, \quad \text{LBM} = \text{体重} \times (1 - \text{体脂率})</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>BMR</strong> = 370 + 21.6 × 瘦体重（kg）</div>
+  <div class="formula-sub">瘦体重 LBM = 体重（kg）× (1 − 体脂率)</div>
+</div>
 <p>不知道体脂率时用 Mifflin-St Jeor（男性）：</p>
-<pre tabindex="0"><code class="language-latex">\text{BMR} = 10 \times \text{体重}_{kg} + 6.25 \times \text{身高}_{cm} - 5 \times \text{年龄} + 5</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>BMR（男）</strong> = 10 × 体重（kg）+ 6.25 × 身高（cm）− 5 × 年龄 + 5</div>
+  <div class="formula-sub">女性把末尾的 + 5 改为 − 161</div>
+</div>
 <h3 id="第-2-步tdee-与阶段热量">第 2 步：TDEE 与阶段热量</h3>
-<pre tabindex="0"><code class="language-latex">\text{TDEE} = \text{BMR} \times \text{活动系数}</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>TDEE</strong> = BMR × 活动系数</div>
+</div>
 <p>活动系数起步值：每周 3 练 + 日均 5000 步以下取 1.35；每周 3 练 + 日均约 10000 步取 1.45–1.5。</p>
 <div class="tw" tabindex="0"><table><thead><tr><th>阶段</th><th>热量</th><th>蛋白质</th><th>脂肪</th><th>目标体重变化</th></tr></thead><tbody><tr><td>减脂</td><td>TDEE × 0.75–0.80</td><td>2.2 g/kg 体重</td><td>0.6–0.8 g/kg</td><td>每周 −0.5% 至 −1%</td></tr><tr><td>维持</td><td>TDEE</td><td>1.8–2.0 g/kg</td><td>0.8–1.0 g/kg</td><td>波动 ±1 kg</td></tr><tr><td>精益增肌</td><td>TDEE × 1.05–1.10</td><td>1.6–2.0 g/kg</td><td>0.8–1.0 g/kg</td><td>每月 +0.5% 至 +1%</td></tr></tbody></table></div>
 <p>你的“体重几斤就吃几克蛋白质”等于 2 g/kg，和 BLS 减脂期的建议几乎一致，可以直接当日常口诀。体脂高于 20% 时，改按目标体重或 2.5 g/kg LBM 计算，避免蛋白质溢出。</p>
 <h3 id="第-3-步碳水拿剩余">第 3 步：碳水拿剩余</h3>
-<pre tabindex="0"><code class="language-latex">\text{碳水}_{g} = \frac{\text{目标热量} - 4 \times \text{蛋白质}_{g} - 9 \times \text{脂肪}_{g}}{4}</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>碳水（g）</strong> = (目标热量 − 4 × 蛋白质（g）− 9 × 脂肪（g）) ÷ 4</div>
+</div>
 <p>示例（假设数据，填好个人参数后替换）：65 kg、15% 体脂、日均 1 万步。LBM ≈ 55 kg，BMR ≈ 1560 kcal，TDEE ≈ 2260 kcal，减脂目标 ≈ 1770 kcal：蛋白质 143 g、脂肪 45 g、碳水约 197 g。</p>
 <h3 id="校准规则">校准规则</h3>
 <ul><li><p>每天晨起空腹称重，只看 7 日均值。</p></li><li><p>减脂期连续 2 周周均下降不到 0.5%：每日减 100–150 kcal（从碳水或脂肪扣），或日均多走 2000 步。</p></li><li><p>下降超过每周 1%、力量明显下滑：加回 100–150 kcal。</p></li><li><p>增肌期每月涨幅超过 1%：减 100 kcal。</p></li></ul>
@@ -86,6 +101,11 @@
 
 <article id="doc-en" hidden>
 <h1 id="lean-ritual-training-and-nutrition-guide">Lean Ritual Training &amp; Nutrition Guide (BLS Edition)</h1>
+<nav class="guide-toc" aria-label="Jump to section">
+  <a href="#training">Training</a>
+  <a href="#nutrition">Nutrition</a>
+  <a href="#periodization">Progress &amp; Review</a>
+</nav>
 
 <h2 id="overview">Overview</h2>
 <p>The goal is to preserve and build muscle while bringing body fat down to around 10% and maintaining it sustainably in the 10–13% range. An athletic "lean" physique is not a special kind of muscle — it is simply enough muscle mass paired with low body fat.</p>
@@ -116,16 +136,26 @@
 <p>Estimate TDEE (total daily energy expenditure) first, set calories for your current phase, lock in protein and fat, and allocate the remaining calories to carbs. Formulas are only a starting point — calibrate from your 2-week weight trend.</p>
 <h3 id="step-1-bmr">Step 1: Basal Metabolic Rate (BMR)</h3>
 <p>When body fat % is known, use Katch-McArdle (aligned with BLS's lean-mass approach):</p>
-<pre tabindex="0"><code class="language-latex">\text{BMR} = 370 + 21.6 \times \text{LBM}_{kg}, \quad \text{LBM} = \text{Weight} \times (1 - \text{BodyFat})</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>BMR</strong> = 370 + 21.6 × LBM (kg)</div>
+  <div class="formula-sub">Lean body mass (LBM) = Weight (kg) × (1 − Body fat %)</div>
+</div>
 <p>When body fat % is unknown, use Mifflin-St Jeor (male):</p>
-<pre tabindex="0"><code class="language-latex">\text{BMR} = 10 \times \text{Weight}_{kg} + 6.25 \times \text{Height}_{cm} - 5 \times \text{Age} + 5</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>BMR (male)</strong> = 10 × Weight (kg) + 6.25 × Height (cm) − 5 × Age + 5</div>
+  <div class="formula-sub">For female, replace + 5 with − 161</div>
+</div>
 <h3 id="step-2-tdee">Step 2: TDEE &amp; Phase Calories</h3>
-<pre tabindex="0"><code class="language-latex">\text{TDEE} = \text{BMR} \times \text{ActivityFactor}</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>TDEE</strong> = BMR × Activity factor</div>
+</div>
 <p>Starting activity multipliers: 1.35 for 3 workouts/week + under 5,000 daily steps; 1.45–1.5 for 3 workouts/week + ~10,000 daily steps.</p>
 <div class="tw" tabindex="0"><table><thead><tr><th>Phase</th><th>Calories</th><th>Protein</th><th>Fat</th><th>Target Rate of Change</th></tr></thead><tbody><tr><td>Cut</td><td>TDEE × 0.75–0.80</td><td>2.2 g/kg body weight</td><td>0.6–0.8 g/kg</td><td>−0.5% to −1% per week</td></tr><tr><td>Maintain</td><td>TDEE</td><td>1.8–2.0 g/kg</td><td>0.8–1.0 g/kg</td><td>Within ±1 kg</td></tr><tr><td>Lean Bulk</td><td>TDEE × 1.05–1.10</td><td>1.6–2.0 g/kg</td><td>0.8–1.0 g/kg</td><td>+0.5% to +1% per month</td></tr></tbody></table></div>
 <p>A simple rule of thumb of ~2 g/kg (~0.9–1 g/lb) closely matches the BLS cutting recommendation. When body fat exceeds 20%, calculate protein from goal weight or 2.5 g/kg LBM instead so protein isn't overestimated.</p>
 <h3 id="step-3-carbs">Step 3: Carbs Take the Remainder</h3>
-<pre tabindex="0"><code class="language-latex">\text{Carbs}_{g} = \frac{\text{TargetCalories} - 4 \times \text{Protein}_{g} - 9 \times \text{Fat}_{g}}{4}</code></pre>
+<div class="formula" tabindex="0">
+  <div class="formula-main"><strong>Carbs (g)</strong> = (Target calories − 4 × Protein (g) − 9 × Fat (g)) ÷ 4</div>
+</div>
 <p>Example (illustrative numbers): 65 kg, 15% body fat, 10,000 daily steps. LBM ≈ 55 kg, BMR ≈ 1,560 kcal, TDEE ≈ 2,260 kcal, Cut target ≈ 1,770 kcal: 143 g protein, 45 g fat, ~197 g carbs.</p>
 
 <h3 id="calibration-rules">Calibration Rules</h3>
