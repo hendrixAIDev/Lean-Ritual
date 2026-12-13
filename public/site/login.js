@@ -56,7 +56,9 @@
       "cc.common": "常用",
       "cc.all": "全部国家和地区",
       "field.password": "密码",
+      "field.passwordHint": "至少 8 位",
       "field.invite": "邀请码",
+      "register.emailVerifyHint": "注册后请先点击邮件里的验证链接再登录",
       "go.login": "登录",
       "go.register": "注册并发送验证邮件",
       "go.registerPhone": "注册并登录",
@@ -151,7 +153,9 @@
       "cc.common": "Common",
       "cc.all": "All countries and regions",
       "field.password": "Password",
+      "field.passwordHint": "At least 8 characters",
       "field.invite": "Invite code",
+      "register.emailVerifyHint": "After signing up, click the verification link sent to your email before signing in",
       "go.login": "Sign in",
       "go.register": "Sign up & send verification email",
       "go.registerPhone": "Sign up & sign in",
@@ -444,7 +448,9 @@
     setTxt("#lbl-n", "field.name");
     setTxt("#lbl-e", "field.email");
     setTxt("#lbl-p", "field.password");
+    setTxt("#pw-hint", "field.passwordHint");
     setTxt("#lbl-i", "field.invite");
+    setTxt("#email-verify-hint", "register.emailVerifyHint");
     setTxt("#forgot", "btn.forgot");
     setTxt("#resend", "btn.resend");
     setTxt("#terms-link", "hint.terms");
@@ -483,6 +489,7 @@
     const phw = $("#phw"); if (phw) phw.hidden = !isPhone || mode === "reset" || mode === "forgot";
     const ph = $("#ph"); if (ph) ph.required = !!(phw && !phw.hidden);
     const pfm = $("#phone-forgot-msg"); if (pfm) pfm.hidden = !isPhoneForgot;
+    const evh = $("#email-verify-hint"); if (evh) evh.hidden = !(mode === "register" && !isPhone);
     $("#p").autocomplete = mode === "login" ? "current-password" : "new-password";
     if ($("#go")) $("#go").hidden = isPhoneForgot;
     if ($("#forgot")) $("#forgot").hidden = isPhoneForgot;

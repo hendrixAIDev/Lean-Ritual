@@ -40,7 +40,7 @@
     <label id="nw" hidden><span id="lbl-n">称呼</span><input id="n" maxlength="80" autocomplete="nickname"></label>
     <label id="ew"><span id="lbl-e">邮箱</span><input id="e" type="email" inputmode="email" autocomplete="email" required autocapitalize="off" spellcheck="false"></label>
     <div class="phone-field" id="phw" role="group" aria-labelledby="lbl-ph" hidden><label class="field-label" id="lbl-ph" for="ph">手机号</label><div class="phone-row"><select id="cc" autocomplete="tel-country-code" aria-label="国家或地区代码" hidden></select><input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="138 0013 8000 或 +国家代码" autocapitalize="off" spellcheck="false"></div></div>
-    <label id="pw"><span id="lbl-p">密码</span><input id="p" type="password" autocomplete="current-password" required minlength="8" maxlength="200"></label>
+    <label id="pw"><span id="lbl-p">密码</span><input id="p" type="password" autocomplete="current-password" required minlength="8" maxlength="200" aria-describedby="pw-hint"><span class="field-hint" id="pw-hint">至少 8 位</span></label>
     <label id="iw" hidden><span id="lbl-i">邀请码</span><input id="i" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <div class="consent-box" id="cw" hidden>
       <label class="checkline" for="c-terms"><input id="c-terms" type="checkbox"><span><span id="c-terms-pre">我已满 18 周岁，阅读并同意</span><a id="c-terms-link" href="/terms.html" target="_blank" rel="noopener">使用条款</a><span id="c-terms-mid">和</span><a id="c-privacy-link" href="/privacy.html" target="_blank" rel="noopener">隐私说明</a><span id="c-terms-post">（版本 2026-11-25；含账号事务性邮件通过 Resend 发送，Resend 接收你的邮箱地址、验证/重置邮件内容及必要投递信息，处理地区依其配置与政策而定）。</span></span></label>
@@ -49,6 +49,7 @@
     <p class="info-box" id="phone-forgot-msg" role="status" aria-live="polite" hidden>请联系邀请你的人重置密码</p>
     <p class="err" id="err" role="status" aria-live="polite"></p>
     <button type="button" id="reload-policy" hidden>刷新页面查看最新版本</button>
+    <p class="signup-hint" id="email-verify-hint" hidden>注册后请先点击邮件里的验证链接再登录</p>
     <button class="primary" id="go">登录</button>
     <button type="button" id="forgot">忘记密码</button>
     <button type="button" id="resend">重新发送验证邮件</button>

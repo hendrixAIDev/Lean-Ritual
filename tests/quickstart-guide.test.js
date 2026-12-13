@@ -502,7 +502,7 @@ test('3a. Live auto-progression 1/4 -> 2/4 (checkin) -> 3/4 (meal) -> 4/4 celebr
   assert.equal(vm.runInContext('isQuickstartVisible()', env.ctx), true, 'celebration state stays visible until dismissed');
   assert.match(env.appEl.innerHTML, /4 \/ 4/);
   assert.match(env.appEl.innerHTML, /qs-celebrate/);
-  assert.match(env.appEl.innerHTML, /上手完成！你已跑通全部核心流程/);
+  assert.match(env.appEl.innerHTML, /上手完成！第一天的基础记录都记好了，下次继续保持/);
   assert.match(env.appEl.innerHTML, /知道了，关闭指引/);
   assert.doesNotMatch(env.appEl.innerHTML, /qs-mini-steps/, 'celebration state replaces compact roadmap');
   assert.doesNotMatch(env.appEl.innerHTML, /qs-next/, 'celebration state replaces next-step spotlight');
@@ -561,14 +561,14 @@ test('4. Quick-jump CTAs switch date/tab & focus target; temporary collapse save
   assert.ok(env.focused.includes('#c-weight'), `expected #c-weight focus, got ${JSON.stringify(env.focused)}`);
   assert.ok(env.scrolled.some(s => s.id === '#c-weight'), 'expected scrollIntoView on #c-weight');
 
-  // 4b. qs-go-workout on another date resets to today, scrolls to #today-plan-card and focuses #today-plan-heading
+  // 4b. qs-go-workout on another date resets to today, scrolls to #ex-h-0 and focuses #ex-h-0
   await env.click('date', '-1');
   env.focused.length = 0;
   env.scrolled.length = 0;
   await env.click('qs-go-workout');
   assert.equal(vm.runInContext('S.date', env.ctx), '2026-11-20');
-  assert.ok(env.scrolled.some(s => s.id === '#today-plan-card'), 'expected scrollIntoView on #today-plan-card');
-  assert.ok(env.focused.includes('#today-plan-heading'), `expected #today-plan-heading focus, got ${JSON.stringify(env.focused)}`);
+  assert.ok(env.scrolled.some(s => s.id === '#ex-h-0'), 'expected scrollIntoView on #ex-h-0');
+  assert.ok(env.focused.includes('#ex-h-0'), `expected #ex-h-0 focus, got ${JSON.stringify(env.focused)}`);
 
   // 4c. Temporary collapse preserves live cardio & checkin drafts and performs ZERO cloud writes
   await env.click('cardio-open');

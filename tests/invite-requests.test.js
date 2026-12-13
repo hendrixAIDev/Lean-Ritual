@@ -763,7 +763,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     await page.locator("#apply-done").waitFor({ state: "visible" });
     assert.equal(
       await page.locator(".apply-done-msg").textContent(),
-      "已收到你的内测申请！我们会尽快把专属邀请链接发到你留下的联系方式。"
+      "已收到你的内测申请！内测名额分批开放，有名额时会通过你留下的联系方式联系你。"
     );
 
     assert.deepEqual([log.errors, log.csp, log.external], [[], [], []]);
@@ -793,7 +793,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     assert.equal(sawDisabled, true, "submit button disabled while in-flight");
     assert.equal(
       await page.locator(".apply-done-msg").textContent(),
-      "Request received! We'll send your personal invite link to the contact you provided soon."
+      "Request received! Beta spots open in small batches — we'll reach out via your contact info when a spot opens up."
     );
     await page.unroute("**/api/invite-requests");
 

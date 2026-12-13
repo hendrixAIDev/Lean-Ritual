@@ -21,7 +21,7 @@
 [hidden]{display:none!important}
 /* 布局：手机优先的单栏训练本，底部五个标签；数字用窄体，像杠铃片上的刻字 */
 :root{
-  --bg:#EEF2F0; --surface:#FFFFFF; --sunk:#E3E9E6; --ink:#15201C; --muted:#55635E; --line:#D3DBD7;
+  --bg:#EEF2F0; --surface:#FFFFFF; --sunk:#E3E9E6; --set-empty-bg:#EEF2F0; --ink:#15201C; --muted:#55635E; --line:#D3DBD7;
   --accent:#0C7560; --accent-soft:#D5EBE4; --on-accent:#FFFFFF;
   --good:#2C7A4B; --warn:#8C5107; --bad:#A83A3A; --warn-soft:#F6E7CF; --bad-soft:#F4DADA;
   --f-body:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
@@ -29,11 +29,11 @@
   --r:10px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0E1412; --surface:#161E1B; --sunk:#1D2724; --ink:#E3EAE7; --muted:#8FA09A; --line:#2A3632;
+  --bg:#0E1412; --surface:#161E1B; --sunk:#1D2724; --set-empty-bg:#0E1412; --ink:#E3EAE7; --muted:#8FA09A; --line:#2A3632;
   --accent:#3FBF9E; --accent-soft:#17362E; --on-accent:#05211A;
   --good:#5BC285; --warn:#E3A24A; --bad:#E77B7B; --warn-soft:#3A2C16; --bad-soft:#3B1E1E; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0E1412; --surface:#161E1B; --sunk:#1D2724; --ink:#E3EAE7; --muted:#8FA09A; --line:#2A3632;
+  --bg:#0E1412; --surface:#161E1B; --sunk:#1D2724; --set-empty-bg:#0E1412; --ink:#E3EAE7; --muted:#8FA09A; --line:#2A3632;
   --accent:#3FBF9E; --accent-soft:#17362E; --on-accent:#05211A;
   --good:#5BC285; --warn:#E3A24A; --bad:#E77B7B; --warn-soft:#3A2C16; --bad-soft:#3B1E1E; color-scheme:dark}
 *{box-sizing:border-box}
@@ -96,14 +96,21 @@ fieldset.ufb-group{border:0;margin:0;padding:0;display:flex;flex-direction:colum
 fieldset.ufb-group legend{font-size:13px;color:var(--muted);padding:0}
 .ufb-shot{display:flex;flex-direction:column;gap:8px}
 .sec-n{font-family:var(--f-num);font-size:26px;color:var(--accent);font-weight:700;line-height:1}
-.ex{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.ex{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;scroll-margin-top:72px}
 .ex:first-of-type{border-top:none;padding-top:0}
 .ex-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
-.ex-h b{font-size:15px}
+.ex-h b{font-size:15px;scroll-margin-top:72px}
+#today-add-ex-btn,#cardio-card{scroll-margin-top:72px}
 .presc{font-family:var(--f-num);font-size:18px;font-weight:600;white-space:nowrap}
 .sets{display:grid;grid-template-columns:3.4em 1fr 1fr;gap:6px;align-items:center}
 .sets .n{font-family:var(--f-num);color:var(--muted);font-size:14px;white-space:nowrap}
-.sets input{padding:6px 8px;font-family:var(--f-num);font-size:17px}
+.sets input{padding:6px 8px;font-family:var(--f-num);font-size:17px;font-weight:700;color:var(--ink);background:var(--surface);border-color:var(--line)}
+.sets input:placeholder-shown{background:var(--set-empty-bg);font-weight:400;border-color:var(--line)}
+.sets input:not(:placeholder-shown){background:var(--surface);font-weight:700;color:var(--ink);border-color:var(--accent)}
+.sets input::placeholder{color:var(--muted);opacity:1;font-weight:400}
+.food-remaining{background:var(--sunk);border-left:3px solid var(--accent);border-radius:8px;padding:8px 10px;font-size:14px;font-weight:600;color:var(--ink);line-height:1.45}
+.food-remaining.is-over{background:var(--warn-soft);border-left-color:var(--warn);color:var(--ink)}
+.food-remaining.is-good{background:var(--accent-soft);border-left-color:var(--accent);color:var(--ink)}
 .tip{background:var(--sunk);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink)}
 .tip.warn{background:var(--warn-soft)}
 .tip.bad{background:var(--bad-soft)}
@@ -738,6 +745,13 @@ const CUES_EN = {
 const baseName = n => n.replace(/（.*?）/g, "").trim();
 // 名字带“（秒）”的动作按秒记（平板支撑、侧桥等），次数一栏改成秒
 const isTimed = n => /（秒）|\(秒\)|\(sec(?:onds?)?\)/i.test(n || "");
+const STATIC_HOLD_ZH_RE = /(?:平板支撑|侧平板|侧桥|靠墙静蹲|死虫保持|悬垂保持|L[\s-]?支撑|真空腹)/i;
+const STATIC_HOLD_EN_RE = /\b(?:(?:side\s+|forearm\s+|weighted\s+|reverse\s+)?plank|wall\s+sit|dead\s+hang|l[\s-]?sit|hollow(?:\s+body)?\s+hold)\b/i;
+const isLikelyTimedName = n => {
+  const s = String(n || "").trim();
+  if (!s) return false;
+  return isTimed(s) || STATIC_HOLD_ZH_RE.test(s) || STATIC_HOLD_EN_RE.test(s);
+};
 
 const SLOT = {am:"上午", pm:"下午", eve:"晚上"};
 const SLOT_TIP = {
@@ -900,6 +914,7 @@ const I18N = {
     "today.customEmpty":"还没有动作。点下面的快速添加，或加一个空白动作自己填名字。",
     "today.exNamePh":"动作名", "today.customExAria":"动作 {n} 名称", "common.delete":"删除",
     "today.sets":"组数", "today.minReps":"最少次数", "today.maxReps":"最多次数",
+    "today.minSec":"最少秒数", "today.maxSec":"最多秒数",
     "today.coreQuick":"腰/核心快速添加（腰椎友好）", "today.addBlank":"＋ 添加空白动作",
     "today.next7":"未来 7 天", "today.todayPrefix":"今天 ",
     "today.next7Hint":"临时调换某一练后，后续训练日会自动优先补回最久未练的那一练；点某一天可以提前看动作，也能提前改成自选训练或休息。",
@@ -993,6 +1008,7 @@ const I18N = {
     "ed.searchPh":"搜索动作或自己输入…", "ed.clearAria":"清空动作名", "ed.toggleListAria":"展开动作列表",
     "ed.optAlt":"常用替代", "ed.optCurrent":"当前", "ed.optSaved":"曾用",
     "ed.optCustom":"使用自定义动作：「{name}」", "ed.optCustomTag":"自定义",
+    "ed.unitLabel":"计次方式", "ed.unitReps":"按次数", "ed.unitSec":"按秒数",
     "ed.whyLabel":"想换的原因（给 AI 参考，可空）",
     "ed.whyPh":"例如：器械被占了 / 做的时候腰不舒服 / 想练得更侧重上胸",
     "ed.aiBusy":"AI 思考中…", "ed.aiAsk":"让 AI 推荐 3 个",
@@ -1010,10 +1026,13 @@ const I18N = {
     "macro.proteinG":"蛋白 g", "macro.carbsG":"碳水 g", "macro.fatG":"脂肪 g",
     "macro.summary":"已记 {n} 餐，其中 {est} 餐有估算。", "macro.empty":"还没记录饮食。",
     "food.targetsTitle":"营养目标{suffix}", "food.previewSuffix":" · 预览", "food.pastSuffix":" · 历史日期",
+    "food.remKcalLeft":"还可摄入 {n} kcal", "food.remKcalExact":"今日热量刚好达标", "food.remKcalOver":"热量已超出 {n} kcal",
+    "food.remProtLeft":"蛋白还差 {n} g", "food.remProtMet":"蛋白已达标（{cur} / {tgt} g）",
     "food.targetsHint":"蛋白分 3–4 顿，每顿 30–50 g。含糖饮料不喝。",
     "food.logTitle":"记一餐", "food.mealTypeAria":"餐次",
     "food.shortcutsTitle":"常用餐食", "food.shortcutsHint":"点一下直接记入当前餐次",
     "food.shortcutAria":"{name} {kcal} kcal，蛋白 {protein}g，碳水 {carbs}g，脂肪 {fat}g，一键添加到{type}",
+    "food.shortcutAriaPartial":"{name} {macros}，一键添加到{type}",
     "food.photoLabel":"照片（可选，可加多张，比如吃之前和吃完各一张）", "food.maxPhotos":"最多 4 张",
     "food.choosePhotos":"选择照片", "food.noPhotoSelected":"未选择", "food.photosSelected":"已选 {n} 张", "food.addPhotoSr":"，{type}",
     "food.photoAlt":"第 {n} 张照片", "food.removePhotoAria":"去掉第 {n} 张照片",
@@ -1227,7 +1246,7 @@ const I18N = {
     "account.oldPw":"原密码", "account.newPw":"新密码（至少 8 位）", "account.newPw2":"再输一次新密码",
     "account.username":"用户名", "account.phone":"手机号", "account.joined":"注册时间",
     "account.privateHint":"每个人的记录只存在自己账号下，别人看不到。",
-    "account.export":"导出我的记录和照片", "account.terms":"使用条款", "account.privacy":"隐私说明",
+    "account.export":"导出我的记录和照片", "account.exportNote":"换手机或换浏览器直接登录账号即可自动同步，无需手动导出。导出文件含个人记录与餐食照片，仅供个人留档备份，请妥善保管、勿随意转发。", "account.terms":"使用条款", "account.privacy":"隐私说明",
     "consent.title":"继续使用前请确认同意",
     "consent.intro":"薄肌日课已更新使用条款与隐私说明（版本 {ver}）。为继续使用应用，请先阅读并完成以下两项单独勾选确认。",
     "consent.termsPre":"我已满 18 周岁，阅读并同意",
@@ -1286,6 +1305,7 @@ const I18N = {
     "qs.step1Title":"生成专属训练与饮食计划",
     "qs.step1Sub":"{stage} · {kcal} kcal / 蛋白 {protein} g",
     "qs.step2Title":"记一次今日打卡（体重 + 步数）",
+    "qs.step2WeightOnly":"已记录今日体重（步数可稍后补）",
     "qs.step2NextTitle":"今日开张：先打个卡，记下起始体重",
     "qs.step2NextSub":"现在直接确认建档体重（或微调）即可开张；之后每天早上称趋势最稳。",
     "qs.weightLabel":"今日体重（kg）",
@@ -1302,12 +1322,12 @@ const I18N = {
     "qs.step4NextWorkoutSub":"器械被占或关节不适可点「换动作 / 调整」，按自己的重量稳步起。",
     "qs.goWorkoutPrimary":"看今日训练动作 ↓",
     "qs.step4NextRestTitle":"最后一步：今天是休息日，散步或运动后可记一次有氧",
-    "qs.step4NextRestSub":"休息日不用勉强举铁，记一次散步或有氧同样能跑通闭环。",
+    "qs.step4NextRestSub":"休息日不用勉强举铁，今天去散步或做点轻松有氧也算一次记录。",
     "qs.goRestPrimary":"看休息日安排 / 记有氧 ↓",
     "qs.tipFeedback":"提示：「复盘」用于 14 天 AI 教练分析；Bug 或建议请到「我的 → 意见反馈」。",
     "qs.tipHomeScreen":"小技巧：浏览器点「分享 → 添加到主屏幕」，下次像 App 一样一键打开。",
     "qs.reopenHint":"关闭后可在「我的」重开",
-    "qs.doneTitle":"上手完成！你已跑通全部核心流程",
+    "qs.doneTitle":"上手完成！第一天的基础记录都记好了，下次继续保持",
     "qs.doneNote":"接下来只需按日打卡；每满 1–2 周可去「复盘」做一次 AI 教练复盘。",
     "qs.toastDismissed":"已收起新手指引，随时可在「我的」重新打开",
     "qs.reopenBtn":"重新打开新手指引",
@@ -1566,6 +1586,7 @@ const I18N = {
     "today.customEmpty":"No exercises yet. Tap a quick-add chip below or add a blank exercise.",
     "today.exNamePh":"Exercise name", "today.customExAria":"Exercise {n} name", "common.delete":"Delete",
     "today.sets":"Sets", "today.minReps":"Min reps", "today.maxReps":"Max reps",
+    "today.minSec":"Min sec", "today.maxSec":"Max sec",
     "today.coreQuick":"Quick-add core (spine-friendly)", "today.addBlank":"+ Add blank exercise",
     "today.next7":"Next 7 Days", "today.todayPrefix":"Today · ",
     "today.next7Hint":"Swap any session and upcoming training days automatically make up your least-recently-trained split. Tap any day to preview or adjust.",
@@ -1659,6 +1680,7 @@ const I18N = {
     "ed.searchPh":"Search exercises or type custom…", "ed.clearAria":"Clear exercise name", "ed.toggleListAria":"Toggle exercise list",
     "ed.optAlt":"Suggested", "ed.optCurrent":"Current", "ed.optSaved":"Recent",
     "ed.optCustom":'Use custom exercise: "{name}"', "ed.optCustomTag":"Custom",
+    "ed.unitLabel":"Count by", "ed.unitReps":"Reps", "ed.unitSec":"Seconds",
     "ed.whyLabel":"Reason for swap (for AI, optional)",
     "ed.whyPh":"e.g. Bench taken / lower back tight / want more upper chest focus",
     "ed.aiBusy":"Thinking…", "ed.aiAsk":"Ask AI for 3 options",
@@ -1676,10 +1698,13 @@ const I18N = {
     "macro.proteinG":"Protein g", "macro.carbsG":"Carbs g", "macro.fatG":"Fat g",
     "macro.summary":"{n} {mealWord} logged, {est} with macros.", "macro.empty":"No meals logged yet.",
     "food.targetsTitle":"Macro Targets{suffix}", "food.previewSuffix":" · Preview", "food.pastSuffix":" · Past date",
+    "food.remKcalLeft":"{n} kcal left", "food.remKcalExact":"Calorie target met", "food.remKcalOver":"{n} kcal over target",
+    "food.remProtLeft":"{n} g protein to go", "food.remProtMet":"Protein goal met ({cur} / {tgt} g)",
     "food.targetsHint":"Split protein across 3–4 meals (30–50 g each). Skip sugary drinks.",
     "food.logTitle":"Log a Meal", "food.mealTypeAria":"Meal type",
     "food.shortcutsTitle":"Quick-add meals", "food.shortcutsHint":"1 tap to log under selected meal",
     "food.shortcutAria":"{name} {kcal} kcal, protein {protein}g, carbs {carbs}g, fat {fat}g, add to {type}",
+    "food.shortcutAriaPartial":"{name} {macros}, add to {type}",
     "food.photoLabel":"Photos (optional, up to 4 — e.g. before & leftovers)", "food.maxPhotos":"Max 4 photos",
     "food.choosePhotos":"Choose photos", "food.noPhotoSelected":"No photo selected", "food.photosSelected":"{n} selected", "food.addPhotoSr":", {type}",
     "food.photoAlt":"Photo {n}", "food.removePhotoAria":"Remove photo {n}",
@@ -1893,7 +1918,7 @@ const I18N = {
     "account.oldPw":"Current password", "account.newPw":"New password (8+ chars)", "account.newPw2":"Confirm new password",
     "account.username":"Username", "account.phone":"Phone", "account.joined":"Joined",
     "account.privateHint":"Your logs are private to your account.",
-    "account.export":"Export my data & photos", "account.terms":"Terms of Use", "account.privacy":"Privacy Notice",
+    "account.export":"Export my data & photos", "account.exportNote":"Switching devices? Just sign in — your data syncs automatically. Exports include your personal logs and meal photos for personal backup only; keep the file private.", "account.terms":"Terms of Use", "account.privacy":"Privacy Notice",
     "consent.title":"Please review and accept to continue",
     "consent.intro":"Lean Ritual has updated its Terms of Use and Privacy Notice (version {ver}). Please review and check both boxes below to continue using the app.",
     "consent.termsPre":"I am 18+ and agree to the ",
@@ -1952,6 +1977,7 @@ const I18N = {
     "qs.step1Title":"Build your baseline plan",
     "qs.step1Sub":"{stage} · {kcal} kcal / {protein}g protein",
     "qs.step2Title":"Log today's check-in (weight + steps)",
+    "qs.step2WeightOnly":"Weight logged today (steps optional later)",
     "qs.step2NextTitle":"Start today: log your starting weight",
     "qs.step2NextSub":"Confirm your setup weight right now (or adjust) to kick things off — morning weigh-ins work great going forward.",
     "qs.weightLabel":"Today's weight (kg)",
@@ -1974,7 +2000,7 @@ const I18N = {
     "qs.tipHomeScreen":"Tip: Tap Share → Add to Home Screen in your browser for 1-tap full-screen access.",
     "qs.reopenHint":"Reopen anytime in Me",
     "qs.doneTitle":"All set! You've got the daily loop down",
-    "qs.doneNote":"Keep logging at your own pace — run a 14-day AI Coach Review in Review after 1–2 weeks.",
+    "qs.doneNote":"Keep logging at your own pace. After two weeks, open Review for a 14-day coaching check-in.",
     "qs.toastDismissed":"Quick Start dismissed — reopen anytime in Me",
     "qs.reopenBtn":"Show Quick Start guide again",
     "ret.eyebrow":"WELCOME BACK",
@@ -2064,7 +2090,7 @@ const I18N = {
     "rt.appendImportedBtn":"Add to my routines",
     "rt.replaceImportedBtn":"Replace existing routines",
     "rt.maxLimit":"You can save up to {max} custom routines.",
-    "rt.exCount":"{n} exercises",
+    "rt.exCount":"{n} {exWord}",
     "rt.errEmptyText":"Please paste or describe your workout routine first.",
     "rt.errTooLong":"Routine description can be at most 2,000 characters.",
     "rt.errNameEmpty":"Please enter a routine name.",
@@ -2107,21 +2133,21 @@ const I18N = {
     "today.aiAppendBtn":"Add to today",
     "today.aiReplaceBtn":"Replace today's workout",
     "today.aiReplaceConfirmMsg":"You have unsaved entries in today's custom workout. Replace all current exercises with AI-generated ones? (Your typed weights and reps will be cleared.)",
-    "today.aiPendingReplaceMsg":"AI generated {n} exercises while you entered set data. Replace today's workout (clearing typed sets) or add them instead?",
+    "today.aiPendingReplaceMsg":"AI generated {n} {exWord} while you entered set data. Replace today's workout (clearing typed sets) or add them instead?",
     "today.aiReplaceConfirmOk":"Confirm replace",
     "today.aiPendingAppendBtn":"Add instead",
     "today.aiErrAlreadySaved":"Today's workout is already saved and cannot be replaced.",
     "today.aiErrEmpty":"Please enter a short sentence or a few exercise keywords first.",
     "today.aiErrTooLong":"Description can be at most 600 characters.",
     "today.aiErrMaxEx":"Today's custom workout can have at most {max} exercises.",
-    "today.aiToastGenerated":"Generated {n} exercises for today — adjust sets or log weights below.",
-    "today.aiToastAppended":"Added {n} exercises to today's workout.",
+    "today.aiToastGenerated":"Generated {n} {exWord} for today — adjust sets or log weights below.",
+    "today.aiToastAppended":"Added {n} {exWord} to today's workout.",
     "ed.removeBtn":"Remove exercise",
     "ed.removeScopeOnce":"Skip today",
     "ed.removeScopeAlways":"Remove from \"{name}\"",
     "ed.removeConfirmHint":"Choose how to remove this exercise (your logged drafts on other exercises stay intact):",
     "ed.scopeAlwaysRoutine":"Update \"{name}\" every time",
-    "srp.title":"Save today's {n} exercises as a reusable routine for 1-tap access next time?",
+    "srp.title":"Save today's {n} {exWord} as a reusable routine for 1-tap access next time?",
     "srp.nameLbl":"Routine name",
     "srp.saveBtn":"Save routine",
     "srp.dismissBtn":"Not now",
@@ -2349,7 +2375,7 @@ async function setLang(next, { persistProfile = true } = {}){
 
 const exName = n => { const s = String(n ?? ""); return getLang() === "en" && hasOwn(EX_EN, s) ? EX_EN[s] : s; };
 const canonExName = n => { const s = String(n ?? "").trim(); return hasOwn(EX_ZH_BY_EN, s.toLowerCase()) ? EX_ZH_BY_EN[s.toLowerCase()] : s; };
-const isTimedEx = e => !!(e?.timed || isTimed(typeof e === "string" ? e : e?.name));
+const isTimedEx = e => (e && typeof e === "object" && typeof e.timed === "boolean") ? e.timed : isTimed(typeof e === "string" ? e : e?.name);
 const progTitle = (k, fallbackName = "", day = S.days?.[S.date]) => {
   if (k === "custom" || k === "free") return t("prog.custom");
   if (PROGRAM[k]) return t(`prog.${k}.title`);
@@ -2914,7 +2940,7 @@ function sanitizeCustomExercise(raw, { generateId = false, seenExIds = null, det
   if (!name) return null;
   const timedRes = parseStrictOptBool(raw.timed, false);
   if (!timedRes.ok) return null;
-  const timed = timedRes.value === true || isTimed(name);
+  const timed = timedRes.missing ? isTimed(name) : timedRes.value;
   const bwRes = parseStrictOptBool(raw.bw, false);
   if (!bwRes.ok) return null;
   const setsRes = parseStrictOptInt(raw.sets, 1, 10, 3);
@@ -5158,7 +5184,7 @@ function resolveExForProfile(ex, p){
     Object.assign(o, sm ? {name:sw, sets:sm.sets, lo:sm.lo, hi:sm.hi, rest:sm.rest, inc:sm.inc} : {name:sw}, {why:"根据反馈调整"});
   }
   const pe = p?.exEdits && hasOwn(p.exEdits, ex.name) ? p.exEdits[ex.name] : null;
-  if (pe) Object.assign(o, pe, {why:"你设定的长期调整"});
+  if (pe) Object.assign(o, pe, {timed: pe.timed !== undefined ? !!pe.timed : isTimed(pe.name), why:"你设定的长期调整"});
   return o;
 }
 function isProgramAddedNameUnambiguous(key, exName, p = S.profile){
@@ -5255,7 +5281,7 @@ function resolveCustomRoutineEx(ex, p, { sessionKey = null, applyProfileEdits = 
   let o = {
     ...(ex.exId ? { exId: ex.exId } : {}),
     name: ex.name, sets: ex.sets, lo: ex.lo, hi: ex.hi,
-    timed: !!ex.timed || isTimed(ex.name),
+    timed: typeof ex.timed === "boolean" ? ex.timed : isTimed(ex.name),
     restSec,
     rest: fmtRestDuration(restSec, "zh"),
     inc: ex.bw ? 0 : (ex.inc ?? (ex.hi <= 8 ? 2.5 : 1)),
@@ -5302,7 +5328,7 @@ const extraEx = (day, sessionKey = null) => {
   const list = useScoped ? b.extra.ex : (useLegacy ? day.extra.ex : []);
   return list.map((e, idx) => {
     const nm = e.name || "未命名动作";
-    const timed = !!(e.timed || isTimed(nm));
+    const timed = typeof e.timed === "boolean" ? e.timed : isTimed(nm);
     const restSec = e.restSec ? clampIntVal(e.restSec, 30, 300, 90) : null;
     const meta = exMeta(nm);
     return {
@@ -5434,7 +5460,7 @@ function planFor(date){
   if (key === "custom") {
     const cex = (day.custom?.ex || []).map((e, idx) => {
       const nm = e.name || "未命名动作";
-      const timed = !!(e.timed || isTimed(nm));
+      const timed = typeof e.timed === "boolean" ? e.timed : isTimed(nm);
       const restSec = e.restSec ? clampIntVal(e.restSec, 30, 300, 90) : null;
       const meta = exMeta(nm);
       return {
@@ -5654,7 +5680,7 @@ function banner(){
 }
 function dateBar(){
   const td = todayStr();
-  return `<div class="top"><div class="datebar">
+  return `<div class="top" id="dateBar"><div class="datebar">
     <button class="iconbtn" data-act="date" data-v="-1" aria-label="${esc(t("date.prev"))}">‹</button>
     <span class="d">${esc(fmtDate(S.date))}</span>
     <button class="iconbtn" data-act="date" data-v="1" aria-label="${esc(t("date.next"))}" ${S.date>=addDays(td,7)?"disabled":""}>›</button></div>
@@ -6153,7 +6179,7 @@ function todayAiComposer(plan, date, forceOpen){
   }
   const showConfirm = (st.confirmReplace && hasEx) || hasPending;
   const confirmMsg = hasPending
-    ? t("today.aiPendingReplaceMsg", { n: st.pending.exercises.length })
+    ? t("today.aiPendingReplaceMsg", { n: st.pending.exercises.length, exWord: fmtPlural(st.pending.exercises.length, "exercise") })
     : t("today.aiReplaceConfirmMsg");
   return `<div class="today-ai-box" id="today-ai-panel" role="group" aria-labelledby="today-ai-heading">
     <div class="row between"><b id="today-ai-heading">${esc(t("today.aiTitle"))}</b>${hasEx ? `<button type="button" class="link" data-act="today-ai-toggle" ${st.busy ? "disabled" : ""}>${esc(t("today.aiHideBtn"))}</button>` : ""}</div>
@@ -6206,10 +6232,14 @@ function addExercisePanel(plan, date){
         <div id="addex-listbox" class="ex-combo-list" role="listbox" aria-labelledby="addex-name-lbl"${ddOpen?"":" hidden"}>${ddOpen ? renderEdListboxItems("", ax, "addex") : ""}</div>
       </div>
     </div>
+    <div><span class="small muted" id="addex-unit-lbl">${esc(t("ed.unitLabel"))}</span><div class="row" role="group" aria-labelledby="addex-unit-lbl" style="margin-top:4px">
+      <button type="button" id="addex-timed-reps" class="chip ${!ax.timed?"on":""}" aria-pressed="${!ax.timed}" data-act="addex-timed" data-v="reps">${esc(t("ed.unitReps"))}</button>
+      <button type="button" id="addex-timed-sec" class="chip ${ax.timed?"on":""}" aria-pressed="${!!ax.timed}" data-act="addex-timed" data-v="sec">${esc(t("ed.unitSec"))}</button>
+    </div></div>
     <div class="grid3">
       <label>${esc(t("today.sets"))}<input id="addex-sets" data-addex="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" value="${esc(ax.sets)}"></label>
-      <label>${esc(t("today.minReps"))}<input id="addex-lo" data-addex="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" value="${esc(ax.lo)}"></label>
-      <label>${esc(t("today.maxReps"))}<input id="addex-hi" data-addex="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" value="${esc(ax.hi)}"></label>
+      <label><span id="addex-lo-lbl">${esc(t(ax.timed ? "today.minSec" : "today.minReps"))}</span><input id="addex-lo" data-addex="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" placeholder="${ax.timed ? "30" : "8"}" value="${esc(ax.lo)}"></label>
+      <label><span id="addex-hi-lbl">${esc(t(ax.timed ? "today.maxSec" : "today.maxReps"))}</span><input id="addex-hi" data-addex="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" placeholder="${ax.timed ? "60" : "12"}" value="${esc(ax.hi)}"></label>
     </div>
     ${namedSession ? `<div><span class="small muted">${esc(t("ed.scopeLabel"))}</span><div class="row" style="margin-top:4px">
       <button type="button" class="chip ${ax.scope==="once"?"on":""}" aria-pressed="${ax.scope==="once"}" data-act="addex-scope" data-v="once">${esc(t("today.addScopeOnce"))}</button>
@@ -6222,7 +6252,7 @@ function saveRoutinePromptCard(date){
   const srp = S.saveRoutinePrompt;
   if (!srp || srp.date !== date || !Array.isArray(srp.exercises) || !srp.exercises.length) return "";
   return `<section class="card srp-card" id="save-routine-prompt" aria-labelledby="srp-title">
-    <b id="srp-title">${esc(t("srp.title", { n: srp.exercises.length }))}</b>
+    <b id="srp-title">${esc(t("srp.title", { n: srp.exercises.length, exWord: fmtPlural(srp.exercises.length, "exercise") }))}</b>
     <label>${esc(t("srp.nameLbl"))}<input id="srp-name" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" value="${esc(srp.name)}" placeholder="${esc(t("rt.routineNamePh"))}"></label>
     <div class="row">
       <button type="button" class="btn primary" data-act="srp-save">${esc(t("srp.saveBtn"))}</button>
@@ -6846,9 +6876,12 @@ function quickstartCard(tg = targets()){
   const collapsed = !!S.guideCollapsed;
   const pct = Math.round((doneCount / 4) * 100);
   const planSub = t("qs.step1Sub", { stage: stageLabel(tg.st), kcal: tg.kcal, protein: tg.protein });
+  const tdCheckin = S.days?.[todayStr()]?.checkin;
+  const checkinWeightOnly = isFiniteNumVal(tdCheckin?.weight) && !isFiniteNumVal(tdCheckin?.steps);
+  const checkinDone = !!steps.find(s => s.key === "checkin")?.done;
   const meta = {
     plan:    { title: t("qs.step1Title") },
-    checkin: { title: t("qs.step2Title") },
+    checkin: { title: checkinDone && checkinWeightOnly ? t("qs.step2WeightOnly") : t("qs.step2Title") },
     meal:    { title: t("qs.step3Title") },
     workout: { title: t("qs.step4Title") }
   };
@@ -7392,6 +7425,44 @@ function syncEdDropdown({ allowScroll = false } = {}){
     inp?.removeAttribute?.("aria-activedescendant");
   }
 }
+function applyAutoTimedState(st, { forceCatalog = false } = {}){
+  if (!st) return false;
+  if (!forceCatalog && st.timedTouched) return false;
+  const canon = canonExName(st.name);
+  const m = canon ? exMeta(canon) : null;
+  const autoTimed = forceCatalog
+    ? (m && typeof m.timed === "boolean" ? m.timed : isLikelyTimedName(canon || st.name))
+    : isLikelyTimedName(canon || st.name);
+  if (autoTimed === !!st.timed) return false;
+  st.timed = autoTimed;
+  if (autoTimed) {
+    if (!st.loTouched) st.lo = 30;
+    if (!st.hiTouched) st.hi = 60;
+  } else {
+    if (!st.loTouched) st.lo = m?.lo ?? 8;
+    if (!st.hiTouched) st.hi = m?.hi ?? 12;
+  }
+  return true;
+}
+function syncEditorTimedDom(st, prefix){
+  if (!st || !prefix || typeof document === "undefined") return;
+  const repsBtn = $(`#${prefix}-timed-reps`);
+  const secBtn = $(`#${prefix}-timed-sec`);
+  if (repsBtn) { repsBtn.classList?.toggle?.("on", !st.timed); repsBtn.setAttribute?.("aria-pressed", String(!st.timed)); }
+  if (secBtn) { secBtn.classList?.toggle?.("on", !!st.timed); secBtn.setAttribute?.("aria-pressed", String(!!st.timed)); }
+  const loLbl = $(`#${prefix}-lo-lbl`), hiLbl = $(`#${prefix}-hi-lbl`);
+  if (loLbl) loLbl.textContent = t(st.timed ? "today.minSec" : "today.minReps");
+  if (hiLbl) hiLbl.textContent = t(st.timed ? "today.maxSec" : "today.maxReps");
+  const loInp = $(`#${prefix}-lo`), hiInp = $(`#${prefix}-hi`);
+  if (loInp) {
+    loInp.placeholder = st.timed ? "30" : "8";
+    if (!st.loTouched) loInp.value = String(st.lo ?? "");
+  }
+  if (hiInp) {
+    hiInp.placeholder = st.timed ? "60" : "12";
+    if (!st.hiTouched) hiInp.value = String(st.hi ?? "");
+  }
+}
 function selectEditorExercise(val, { isCustom = false, keepFocus = false, prefix = null } = {}){
   const ctx = prefix === "addex"
     ? (S.addEx ? { state: S.addEx, prefix: "addex", isAdd: true } : null)
@@ -7404,16 +7475,21 @@ function selectEditorExercise(val, { isCustom = false, keepFocus = false, prefix
   if (!st) return;
   if (isCustom) {
     st.name = String(val ?? "").trim();
+    applyAutoTimedState(st);
   } else {
     const canon = canonExName(val);
     const m = exMeta(canon);
-    const next = {name:exName(canon)};
+    const itemTimed = m && typeof m.timed === "boolean" ? m.timed : isLikelyTimedName(canon);
+    const next = {name:exName(canon), timed: itemTimed, timedTouched: false};
     if (m) {
       if (!st.loTouched && m.lo != null) next.lo = m.lo;
       if (!st.hiTouched && m.hi != null) next.hi = m.hi;
-    } else if (isTimed(canon)) {
+    } else if (itemTimed) {
       if (!st.loTouched) next.lo = 30;
       if (!st.hiTouched) next.hi = 60;
+    } else if (st.timed) {
+      if (!st.loTouched) next.lo = 8;
+      if (!st.hiTouched) next.hi = 12;
     }
     Object.assign(st, next);
   }
@@ -7455,10 +7531,14 @@ function editor(e, planArg = null){
         <div id="ed-listbox" class="ex-combo-list" role="listbox" aria-labelledby="ed-name-lbl"${open?"":" hidden"}>${open ? renderEdListboxItems(e.orig, ed, "ed") : ""}</div>
       </div>
     </div>
+    <div><span class="small muted" id="ed-unit-lbl">${esc(t("ed.unitLabel"))}</span><div class="row" role="group" aria-labelledby="ed-unit-lbl" style="margin-top:4px">
+      <button type="button" id="ed-timed-reps" class="chip ${!ed.timed?"on":""}" aria-pressed="${!ed.timed}" data-act="ed-timed" data-v="reps">${esc(t("ed.unitReps"))}</button>
+      <button type="button" id="ed-timed-sec" class="chip ${ed.timed?"on":""}" aria-pressed="${!!ed.timed}" data-act="ed-timed" data-v="sec">${esc(t("ed.unitSec"))}</button>
+    </div></div>
     <div class="grid3">
       <label>${esc(t("today.sets"))}<input id="ed-sets" data-ed="sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" value="${esc(ed.sets)}"></label>
-      <label>${esc(t("today.minReps"))}<input id="ed-lo" data-ed="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" value="${esc(ed.lo)}"></label>
-      <label>${esc(t("today.maxReps"))}<input id="ed-hi" data-ed="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" value="${esc(ed.hi)}"></label>
+      <label><span id="ed-lo-lbl">${esc(t(ed.timed ? "today.minSec" : "today.minReps"))}</span><input id="ed-lo" data-ed="lo" type="number" inputmode="numeric" autocomplete="off" min="1" max="300" placeholder="${ed.timed ? "30" : "8"}" value="${esc(ed.lo)}"></label>
+      <label><span id="ed-hi-lbl">${esc(t(ed.timed ? "today.maxSec" : "today.maxReps"))}</span><input id="ed-hi" data-ed="hi" type="number" inputmode="numeric" autocomplete="off" min="1" max="600" placeholder="${ed.timed ? "60" : "12"}" value="${esc(ed.hi)}"></label>
     </div>
     ${S.sample ? `<div class="stack" style="gap:6px">
       <label>${esc(t("ed.whyLabel"))}<input id="ed-why" data-ed="why" value="${esc(ed.why)}" placeholder="${esc(t("ed.whyPh"))}"></label>
@@ -7489,6 +7569,7 @@ const normEdVal = v => String(v ?? "").trim();
 function syncEditorInputsFromDom(){
   const ed = S.ed;
   if (!ed) return null;
+  const prevName = ed.name;
   for (const [id, key] of [["#ed-name","name"],["#ed-sets","sets"],["#ed-lo","lo"],["#ed-hi","hi"],["#ed-why","why"]]) {
     const el = $(id);
     if (!el || el.value === undefined) continue;
@@ -7496,11 +7577,13 @@ function syncEditorInputsFromDom(){
     if (touch && normEdVal(el.value) !== normEdVal(ed[key])) ed[touch] = true;
     ed[key] = el.value;
   }
+  if (normEdVal(ed.name) !== normEdVal(prevName)) applyAutoTimedState(ed);
   return ed;
 }
 function syncAddExInputsFromDom(){
   const ax = S.addEx;
   if (!ax) return null;
+  const prevName = ax.name;
   for (const [id, key] of [["#addex-name","name"],["#addex-sets","sets"],["#addex-lo","lo"],["#addex-hi","hi"]]) {
     const el = $(id);
     if (!el || el.value === undefined) continue;
@@ -7508,13 +7591,14 @@ function syncAddExInputsFromDom(){
     if (touch && normEdVal(el.value) !== normEdVal(ax[key])) ax[touch] = true;
     ax[key] = el.value;
   }
+  if (normEdVal(ax.name) !== normEdVal(prevName)) applyAutoTimedState(ax);
   return ax;
 }
 function openAddEx(){
   S.ed = null;
   S.exComboComposingEl = null;
   S.addEx = {
-    date: S.date, name: "", sets: 3, lo: 8, hi: 12, scope: "once",
+    date: S.date, name: "", sets: 3, lo: 8, hi: 12, timed: false, timedTouched: false, scope: "once",
     setsTouched: false, loTouched: false, hiTouched: false,
     ddOpen: true, ddFilter: false, ddActive: -1
   };
@@ -7536,6 +7620,7 @@ function openEditor(i){
   S.exComboComposingEl = null;
   S.ed = {
     date:S.date, i, orig:e.orig, exId:e.exId || null, planKey:plan.key, name:exName(e.name), sets:e.sets, lo:e.lo, hi:e.hi,
+    timed: isTimedEx(e), timedTouched: false,
     why:"", ai:[], scope: allowLong && longTerm ? "always" : "once", rec:!!plan.saved,
     builtInSlot:!!e.builtInSlot, programAdded:!!e.programAdded,
     isExtra:!!e.extra, extraIdx:e.extraIdx, extraLegacy:!!e.extraLegacy, customIdx:e.customIdx,
@@ -7590,7 +7675,8 @@ async function saveEdit(reset){
   const name = canonExName(cleanRoutineText(ed.name, CUSTOM_EX_NAME_MAX)), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
   if (!reset && (!name || !(sets >= 1 && sets <= 10) || !(lo >= 1 && lo <= 300) || !(hi >= lo && hi <= 600))) { toast(t("ed.errInvalid")); return; }
   const meta = exMeta(name);
-  const val = {name, sets, lo, hi, timed: isTimed(name), inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
+  const timed = !!ed.timed;
+  const val = {name, sets, lo, hi, timed, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || (timed ? "1 分钟" : hi <= 8 ? "2–3 分钟" : "1–2 分钟")};
   const today = todayStr();
   const scopedIdEditKey = scopedProfileExEditKey(ed.planKey, ed.exId);
   const legacyUnscopedIdKey = ed.exId ? "id:" + ed.exId : null;
@@ -7630,7 +7716,7 @@ async function saveEdit(reset){
     if (isCustomWorkout) {
       const nextExId = ed.exId || makeExId();
       await updateDay(ed.date, day => {
-        if (day.custom?.ex?.[ed.customIdx]) day.custom.ex[ed.customIdx] = {...day.custom.ex[ed.customIdx], exId: nextExId, name, sets, lo, hi, timed:isTimed(name)};
+        if (day.custom?.ex?.[ed.customIdx]) day.custom.ex[ed.customIdx] = {...day.custom.ex[ed.customIdx], exId: nextExId, name, sets, lo, hi, timed};
       }, { quiet: true });
       updateSlotDraftIdentity(name, name, nextExId);
       render();
@@ -7642,7 +7728,7 @@ async function saveEdit(reset){
       await updateDay(ed.date, day => {
         const b = sessionBucket(day, ed.planKey);
         const list = (!ed.extraLegacy && Array.isArray(b?.extra?.ex)) ? b.extra.ex : (Array.isArray(day.extra?.ex) ? day.extra.ex : null);
-        if (list?.[ed.extraIdx]) list[ed.extraIdx] = {...list[ed.extraIdx], exId: nextExId, name, sets, lo, hi, timed:isTimed(name)};
+        if (list?.[ed.extraIdx]) list[ed.extraIdx] = {...list[ed.extraIdx], exId: nextExId, name, sets, lo, hi, timed};
       }, { quiet: true });
       updateSlotDraftIdentity(name, name, nextExId);
       render();
@@ -7690,7 +7776,7 @@ async function saveEdit(reset){
                 delete p.exEdits[rtScopedKey];
               }
             }
-            (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+            (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed, text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, timed, "zh")}`});
           }
         }, { quiet: true });
         updateSlotDraftIdentity(name, name, updatedRtExId);
@@ -7732,7 +7818,7 @@ async function saveEdit(reset){
                 delete p.exEdits[progScopedKey];
               }
             }
-            (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+            (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed, text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, timed, "zh")}`});
           }
         }, { quiet: true });
         updateSlotDraftIdentity(name, name, updatedRtExId);
@@ -7743,7 +7829,7 @@ async function saveEdit(reset){
             : sets;
           savedLong = {...val, sets: longSets};
           p.exEdits = {...(p.exEdits || {}), [ed.orig]: clone(savedLong)};
-          (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+          (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:ed.orig, to:name, sets:longSets, lo, hi, timed, text:`「${ed.orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, timed, "zh")}`});
         }, { quiet: true });
       }
     }
@@ -7965,7 +8051,7 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
       st.pending = null;
       if (S.ed?.date === requestDate) S.ed = null;
       if (S.addEx?.date === requestDate) S.addEx = null;
-      toast(t("today.aiToastAppended", { n: addSlice.length }));
+      toast(t("today.aiToastAppended", { n: addSlice.length, exWord: fmtPlural(addSlice.length, "exercise") }));
       return true;
     } catch (err) {
       if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
@@ -8139,7 +8225,7 @@ async function commitTodayAiExercises(requestDate, actionMode, toApply, cleanTit
     st.pending = null;
     if (S.ed?.date === requestDate) S.ed = null;
     if (S.addEx?.date === requestDate) S.addEx = null;
-    toast(t("today.aiToastGenerated", { n: toApply.length }));
+    toast(t("today.aiToastGenerated", { n: toApply.length, exWord: fmtPlural(toApply.length, "exercise") }));
     return true;
   } catch (err) {
     if (isTodayAiRequestStale(requestDate, st, effEpoch, effUid)) return false;
@@ -8301,7 +8387,7 @@ async function saveAddEx(){
   if (!(sets >= 1 && sets <= 10) || !(lo >= 1 && lo <= 300) || !(hi >= lo && hi <= 600)) { toast(t("ed.errInvalid")); return; }
   const date = ax.date || S.date;
   const plan = planFor(date);
-  const cleanEx = sanitizeCustomExercise({ name, sets, lo, hi, timed: isTimed(name) }, { generateId: true });
+  const cleanEx = sanitizeCustomExercise({ name, sets, lo, hi, timed: !!ax.timed }, { generateId: true });
   if (!cleanEx) { toast(t("toast.needExName")); return; }
   const namedSession = canLongTermEditSession(plan);
   const scope = namedSession && ax.scope === "always" ? "always" : "once";
@@ -8486,7 +8572,7 @@ async function saveRecordEdit(){
   if (!ed) return;
   const name = canonExName(ed.name), sets = Math.round(+ed.sets), lo = Math.round(+ed.lo), hi = Math.round(+ed.hi);
   if (!name || !(sets >= 1 && sets <= 8) || !(lo >= 1) || !(hi >= lo)) { toast(t("ed.errInvalidRec")); return; }
-  const meta = exMeta(name), date = ed.date, i = ed.i, today = todayStr();
+  const meta = exMeta(name), timed = !!ed.timed, date = ed.date, i = ed.i, today = todayStr();
   const curW = S.days[date]?.workout || {};
   const base = savedPlan(curW)[i] || {};
   const orig = base.orig || ed.orig;
@@ -8496,7 +8582,7 @@ async function saveRecordEdit(){
     await updateDay(date, day => {
       const w = day.workout; if (!w?.done || !w.exercises?.[i]) return;
       const pl = savedPlan(w);
-      pl[i] = {...pl[i], name, sets, lo, hi, inc: meta?.inc ?? pl[i].inc, rest: meta?.rest || pl[i].rest, orig, why:"记录后手动改过"};
+      pl[i] = {...pl[i], name, sets, lo, hi, timed, inc: meta?.inc ?? pl[i].inc, rest: meta?.rest || pl[i].rest, orig, why:"记录后手动改过"};
       w.plan = pl;
       const ex = w.exercises[i]; ex.name = name;
       ex.sets = Array.isArray(ex.sets) ? ex.sets : [];
@@ -8511,8 +8597,8 @@ async function saveRecordEdit(){
         const longSets = !ed.setsTouched
           ? (fullBaselineSetsForSlot(orig, p, saved?.key || curW.key, ed.exId) ?? sets)
           : sets;
-        p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
-        (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:orig, to:name, sets:longSets, lo, hi, timed:isTimed(name), text:`「${orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, isTimed(name), "zh")}`});
+        p.exEdits = {...(p.exEdits || {}), [orig]: {name, sets: longSets, lo, hi, timed, inc: meta?.inc ?? (hi <= 8 ? 2.5 : 1), rest: meta?.rest || "1–2 分钟"}};
+        (p.adjustLog = p.adjustLog || []).push({date:today, kind:"edit", scope:"long", from:orig, to:name, sets:longSets, lo, hi, timed, text:`「${orig}」长期换成 ${name} ${fmtPresc(longSets, lo, hi, timed, "zh")}`});
       });
     }
     render(); toast(ed.scope === "always" ? t("toast.recEditedAlways") : t("toast.recEditedOnce"));
@@ -8561,8 +8647,37 @@ function selectedMealType(){
   if (checked && MEAL_TYPES.includes(checked)) return checked;
   return S.mtype && MEAL_TYPES.includes(S.mtype) ? S.mtype : defaultMealType();
 }
+function foodRemainingHtml(tg, m){
+  const fmtBudgetNum = n => {
+    const val = Number.isInteger(n) ? n : Number(n.toFixed(1));
+    return getLang() === "en" ? val.toLocaleString("en-US") : String(val);
+  };
+  const kcalTgt = roundMacro("kcal", num(tg.kcal)) ?? 0;
+  const kcalCur = roundMacro("kcal", num(m.kcal)) ?? 0;
+  const kcalLeft = Math.round(kcalTgt - kcalCur);
+  const protTgt = roundMacro("protein", num(tg.protein)) ?? 0;
+  const protCur = roundMacro("protein", num(m.protein)) ?? 0;
+  const protLeft = Math.round((protTgt - protCur) * 10) / 10;
+  const kcalPart = kcalLeft > 0
+    ? t("food.remKcalLeft", { n: fmtBudgetNum(kcalLeft) })
+    : kcalLeft === 0
+      ? t("food.remKcalExact")
+      : t("food.remKcalOver", { n: fmtBudgetNum(Math.abs(kcalLeft)) });
+  const protPart = protLeft > 0
+    ? t("food.remProtLeft", { n: fmtBudgetNum(protLeft) })
+    : t("food.remProtMet", { cur: fmtBudgetNum(protCur), tgt: fmtBudgetNum(protTgt) });
+  const cls = kcalLeft < 0 ? " is-over" : (protLeft <= 0 ? " is-good" : "");
+  return `<p class="food-remaining${cls}" id="food-remaining" role="status">${esc(kcalPart)} · ${esc(protPart)}</p>`;
+}
 function recentMealShortcuts(selectedType = selectedMealType(), max = 6){
-  const finiteNonNeg = v => v !== "" && v != null && typeof v !== "boolean" && Number.isFinite(Number(v)) && Number(v) >= 0;
+  const finitePos = v => v !== "" && v != null && typeof v !== "boolean" && Number.isFinite(Number(v)) && Number(v) > 0;
+  const optNonNeg = (k, v) => {
+    if (v === "" || v == null) return { ok: true, val: null };
+    if (typeof v === "boolean") return { ok: false, val: null };
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) return { ok: false, val: null };
+    return { ok: true, val: roundMacro(k, n) };
+  };
   const groups = new Map();
   for (const [date, day] of Object.entries(S.days || {})) {
     const meals = Array.isArray(day?.meals) ? day.meals : [];
@@ -8573,13 +8688,14 @@ function recentMealShortcuts(selectedType = selectedMealType(), max = 6){
       if (m.id && S.busy?.["meal-" + m.id]) continue;
       const e = m.est;
       if (!e || typeof e !== "object" || e.failed || e.error) continue;
-      if (!finiteNonNeg(e.kcal) || !finiteNonNeg(e.protein) || !finiteNonNeg(e.carbs) || !finiteNonNeg(e.fat)) continue;
+      if (!finitePos(e.kcal)) continue;
       const kcal = roundMacro("kcal", e.kcal);
-      const protein = roundMacro("protein", e.protein);
-      const carbs = roundMacro("carbs", e.carbs);
-      const fat = roundMacro("fat", e.fat);
-      if (kcal == null || protein == null || carbs == null || fat == null) continue;
-      if (kcal === 0 && protein === 0 && carbs === 0 && fat === 0) continue;
+      if (kcal == null || kcal <= 0) continue;
+      const pRes = optNonNeg("protein", e.protein);
+      const cRes = optNonNeg("carbs", e.carbs);
+      const fRes = optNonNeg("fat", e.fat);
+      if (!pRes.ok || !cRes.ok || !fRes.ok) continue;
+      const protein = pRes.val, carbs = cRes.val, fat = fRes.val;
       const rawText = String(m.text ?? "").trim();
       const itemText = !rawText && Array.isArray(e.items)
         ? e.items.map(x => String(x?.name || "").trim()).filter(Boolean).join(getLang() === "en" ? ", " : "、")
@@ -8587,7 +8703,7 @@ function recentMealShortcuts(selectedType = selectedMealType(), max = 6){
       const title = rawText || itemText;
       if (!title) continue;
       const norm = title.replace(/\s+/g, " ").toLowerCase();
-      const key = `${norm}|${kcal}|${protein}|${carbs}|${fat}`;
+      const key = norm;
       const timeStr = typeof m.time === "string" && /^\d{1,2}:\d{2}/.test(m.time) ? m.time.slice(0, 5).padStart(5, "0") : "00:00";
       const order = `${date}|${timeStr}|${String(idx).padStart(4, "0")}`;
       let g = groups.get(key);
@@ -8601,6 +8717,10 @@ function recentMealShortcuts(selectedType = selectedMealType(), max = 6){
         g.lastOrder = order;
         g.lastDate = date;
         g.text = title;
+        g.kcal = kcal;
+        g.protein = protein;
+        g.carbs = carbs;
+        g.fat = fat;
       }
     }
   }
@@ -8625,13 +8745,24 @@ function recentMealShortcuts(selectedType = selectedMealType(), max = 6){
   );
   return list.slice(0, max);
 }
+function mealShortcutAria(sc, curType){
+  if (sc.protein != null && sc.carbs != null && sc.fat != null) {
+    return t("food.shortcutAria", { name: sc.text, kcal: sc.kcal, protein: sc.protein, carbs: sc.carbs, fat: sc.fat, type: mealTypeLabel(curType) });
+  }
+  const en = getLang() === "en";
+  const parts = [`${sc.kcal} kcal`];
+  if (sc.protein != null) parts.push(en ? `protein ${sc.protein}g` : `蛋白 ${sc.protein}g`);
+  if (sc.carbs != null) parts.push(en ? `carbs ${sc.carbs}g` : `碳水 ${sc.carbs}g`);
+  if (sc.fat != null) parts.push(en ? `fat ${sc.fat}g` : `脂肪 ${sc.fat}g`);
+  return t("food.shortcutAriaPartial", { name: sc.text, macros: parts.join(en ? ", " : "，"), type: mealTypeLabel(curType) });
+}
 function mealShortcutsInner(curType, savingMeal = !!S.busy.addMeal){
   const shortcuts = recentMealShortcuts(curType, 6);
   S.mealShortcuts = shortcuts;
   if (!shortcuts.length) return "";
   return `<div class="row between"><span class="lbl" id="meal-shortcuts-lbl">${esc(t("food.shortcutsTitle"))}</span><span class="small muted">${esc(t("food.shortcutsHint"))}</span></div>
     <div class="shortcut-list">${shortcuts.map((sc, i) => {
-      const aria = t("food.shortcutAria", { name: sc.text, kcal: sc.kcal, protein: sc.protein, carbs: sc.carbs, fat: sc.fat, type: mealTypeLabel(curType) });
+      const aria = mealShortcutAria(sc, curType);
       return `<button type="button" class="shortcut-chip" data-act="quick-meal" data-v="${i}" aria-label="${esc(aria)}" ${savingMeal ? "disabled" : ""}><span class="sc-name">${esc(sc.text)}</span> <span class="sc-meta num">${esc(sc.kcal)} kcal</span></button>`;
     }).join("")}</div>`;
 }
@@ -8665,9 +8796,9 @@ async function quickAddMeal(idx, btn){
       photo: null,
       est: {
         kcal: sc.kcal,
-        protein: sc.protein,
-        carbs: sc.carbs,
-        fat: sc.fat,
+        protein: sc.protein ?? null,
+        carbs: sc.carbs ?? null,
+        fat: sc.fat ?? null,
         by: "manual",
         at: now.toISOString()
       }
@@ -8721,7 +8852,7 @@ function viewFood(){
   const photoStatus = photoStatusText(pn);
   const shortcutsHtml = mealShortcutsHtml(curType, savingMeal);
   return `<h1 class="sr">${esc(t("tab.food"))} · ${esc(fmtDate(date))}</h1>` + dateBar() + `<div class="stack">
-  <section class="card"><div class="row between"><h2>${esc(t("food.targetsTitle", {suffix}))}</h2><span class="small muted">${esc(stageLabel(tg.st))}</span></div>${macroBars(tg, m)}
+  <section class="card" id="food-targets-card"><div class="row between"><h2>${esc(t("food.targetsTitle", {suffix}))}</h2><span class="small muted">${esc(stageLabel(tg.st))}</span></div>${foodRemainingHtml(tg, m)}${macroBars(tg, m)}
     <p class="small muted">${esc(t("food.targetsHint"))}</p></section>
   <section class="card"><h2>${esc(t("food.logTitle"))}</h2>
     <div class="row" role="radiogroup" aria-label="${esc(t("food.mealTypeAria"))}">${MEAL_TYPES.map(x => `<label class="checks" style="display:inline-flex"><input type="radio" name="mtype" value="${x}" ${x===curType?"checked":""}><span>${esc(mealTypeLabel(x))}</span></label>`).join("")}</div>
@@ -10351,6 +10482,7 @@ function viewHostedAccount(){
     : `<div class="grid2 small"><span class="muted">${esc(t("account.username"))}</span><span>${esc(u.username || "")}</span>${u.phoneNumber ? `<span class="muted">${esc(t("account.phone"))}</span><span>${esc(u.phoneNumber)}</span>` : ""}<span class="muted">${esc(t("account.joined"))}</span><span>${esc((u.created || "").slice(0, 10))}</span></div>`}
     <p class="small muted">${esc(t("account.privateHint"))}</p>
     <div class="row"><a class="btn" href="/api/account/export" download>${esc(t("account.export"))}</a><a class="btn" href="/terms.html">${esc(t("account.terms"))}</a><a class="btn" href="/privacy.html">${esc(t("account.privacy"))}</a></div>
+    <p class="small muted" id="account-export-note">${esc(t("account.exportNote"))}</p>
     <details><summary>${esc(t("account.deleteSummary"))}</summary><p class="tip warn">${esc(t("account.deleteWarn"))}</p>
     <label>${esc(t("account.deletePw"))}<input id="delete-password" type="password" autocomplete="current-password"></label>
     <label class="checkline"><input id="delete-confirm" type="checkbox"><span>${esc(t("account.deleteConfirm"))}</span></label>
@@ -10526,7 +10658,7 @@ function viewMeRoutines(){
       return `<div class="rt-item" data-me-rt="${esc(rt.id)}">
         <div class="rt-head">
           ${editingName ? `<div class="row" style="width:100%"><input id="me-rt-rename-inp" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.routineNameLbl"))}" value="${esc(S.meEditRt.name)}" style="flex:1 1 140px"><button type="button" class="btn primary small" data-act="me-rt-rename-save" data-v="${esc(rt.id)}">${esc(t("rt.saveName"))}</button><button type="button" class="btn small" data-act="me-rt-rename-cancel">${esc(t("common.cancel"))}</button></div>`
-            : `<div><b>${esc(rt.name)}</b> <span class="small muted">${esc(t("rt.exCount", {n: rt.exercises.length}))}</span></div>`}
+            : `<div><b>${esc(rt.name)}</b> <span class="small muted">${esc(t("rt.exCount", {n: rt.exercises.length, exWord: fmtPlural(rt.exercises.length, "exercise")}))}</span></div>`}
           ${!editingName ? `<div class="row">
             ${idx > 0 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:-1">${esc(t("rt.moveUp"))}</button>` : ""}
             ${idx < rts.length - 1 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:1">${esc(t("rt.moveDown"))}</button>` : ""}
@@ -10575,7 +10707,7 @@ function viewMe(){
       <span class="muted">${esc(t("me.startDate"))}</span><span>${esc(t("me.startVal", {date: p.startDate, wk: weekIndex(td) + 1}))}</span>
       <span class="muted">${esc(t("me.deload"))}</span><span>${esc(isDeload(td) ? t("me.deloadActive") : t("me.deloadEvery", {n: p.deloadEvery || 9}))}</span>
     </div>
-    ${(() => { const visibleExEdits = Object.entries(p.exEdits || {}).filter(([a, b]) => !a.startsWith("id:") && b && typeof b === "object" && !b.__reset); return visibleExEdits.length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${visibleExEdits.map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(fmtPresc(b.sets, b.lo, b.hi, isTimed(b.name)))} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""; })()}
+    ${(() => { const visibleExEdits = Object.entries(p.exEdits || {}).filter(([a, b]) => !a.startsWith("id:") && b && typeof b === "object" && !b.__reset); return visibleExEdits.length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.longEdits"))}</span><button class="link small" data-act="clear-exedits">${esc(t("fb.clearExEdits"))}</button></div><ul class="clean small">${visibleExEdits.map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b.name))} ${esc(fmtPresc(b.sets, b.lo, b.hi, isTimedEx(b)))} <button class="link" data-act="del-exedit" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""; })()}
     ${Object.keys(p.swaps||{}).length ? `<div class="stack" style="gap:4px"><div class="row between"><span class="small muted">${esc(t("me.swaps"))}</span><button class="link small" data-act="clear-swaps">${esc(t("fb.clearSwaps"))}</button></div><ul class="clean small">${Object.entries(p.swaps).map(([a,b]) => `<li>${esc(exName(a))} → ${esc(exName(b))} <button class="link" data-act="del-swap" data-v="${esc(a)}">${esc(t("common.undo"))}</button></li>`).join("")}</ul></div>` : ""}
     <div class="row">${isDeload(td)==="manual" ? `<button class="btn" data-act="stop-deload">${esc(t("fb.stopDeload"))}</button>` : `<button class="btn" data-act="start-deload">${esc(t("me.startDeload"))}</button>`}
     ${p.kcalAdjust ? `<button class="btn" data-act="reset-kcal">${esc(t("fb.resetKcal"))}</button>` : ""}</div>
@@ -10605,6 +10737,24 @@ function scrollToEl(el){
   const reduce = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)")?.matches;
   try { el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); }
   catch { try { el.scrollIntoView(); } catch {} }
+}
+function scrollBelowTopBar(el){
+  if (!el) return;
+  const reduce = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)")?.matches;
+  const behavior = reduce ? "auto" : "smooth";
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function" && typeof el.getBoundingClientRect === "function") {
+    const topBar = $("#dateBar") || $(".top");
+    const headerBottom = topBar?.getBoundingClientRect ? Math.max(0, topBar.getBoundingClientRect().bottom) : 0;
+    const rect = el.getBoundingClientRect();
+    const curY = window.scrollY ?? window.pageYOffset ?? 0;
+    const targetY = Math.max(0, Math.round(curY + rect.top - headerBottom - 12));
+    try { window.scrollTo({ top: targetY, behavior }); return; }
+    catch { try { window.scrollTo(0, targetY); return; } catch {} }
+  }
+  if (el.scrollIntoView) {
+    try { el.scrollIntoView({ behavior, block: "start" }); }
+    catch { try { el.scrollIntoView(); } catch {} }
+  }
 }
 function focusAdoptTrigger(k){
   const list = typeof document !== "undefined" && typeof document.querySelectorAll === "function" ? document.querySelectorAll('[data-act="adopt-open"]') : [];
@@ -10985,9 +11135,23 @@ document.addEventListener("click", async ev => {
       syncQuickstartWeightFromDom();
       const td = todayStr();
       if (S.date !== td) { S.date = td; S.ed = null; S.addEx = null; render(); }
-      const card = $("#today-plan-card");
-      scrollToEl(card);
-      focusEl($("#today-plan-heading") || card?.querySelector?.('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])') || card);
+      const todayPlan = planFor(td);
+      let target = null, focusTarget = null;
+      if (todayPlan.key) {
+        if ((todayPlan.ex || []).length > 0) {
+          target = $("#ex-h-0") || $("#today-plan-card");
+          focusTarget = $("#ex-h-0") || $("#today-plan-heading") || target;
+        } else {
+          target = $("#today-add-ex-btn") || $("#today-plan-card");
+          focusTarget = $("#today-add-ex-btn") || $("#today-plan-heading") || target;
+        }
+      } else {
+        target = $("#cardio-card") || $("#today-plan-card");
+        focusTarget = $("#cardio-open-btn") || $("#cardio-card h2") || $("#today-plan-heading") || target;
+      }
+      scrollBelowTopBar(target);
+      if (focusTarget?.id === "ex-h-0" && !focusTarget.hasAttribute?.("tabindex")) focusTarget.setAttribute?.("tabindex", "-1");
+      focusEl(focusTarget);
       break;
     }
     case "qs-go-routines": {
@@ -11611,6 +11775,7 @@ document.addEventListener("click", async ev => {
       if (!S.ed) break;
       const wasOpen = !!S.ed.ddOpen;
       S.ed.name = "";
+      if (applyAutoTimedState(S.ed)) syncEditorTimedDom(S.ed, "ed");
       S.ed.ddOpen = true;
       S.ed.ddFilter = false;
       S.ed.ddActive = -1;
@@ -11643,8 +11808,29 @@ document.addEventListener("click", async ev => {
       if (!S.ed) break;
       const a = S.ed.ai?.[+v];
       if (!a) break;
-      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, setsTouched:true, loTouched:true, hiTouched:true, ddOpen:false, ddFilter:false, ddActive:-1});
+      const aTimed = a.timed != null ? !!a.timed : isLikelyTimedName(a.name);
+      Object.assign(S.ed, {name:exName(a.name), sets:a.sets, lo:a.lo, hi:a.hi, timed:aTimed, timedTouched:false, setsTouched:true, loTouched:true, hiTouched:true, ddOpen:false, ddFilter:false, ddActive:-1});
       render();
+      break;
+    }
+    case "ed-timed": {
+      syncEditorInputsFromDom();
+      if (!S.ed) break;
+      const nextTimed = v === "sec";
+      const prevTimed = !!S.ed.timed;
+      S.ed.timed = nextTimed;
+      S.ed.timedTouched = true;
+      if (nextTimed !== prevTimed) {
+        if (nextTimed) {
+          if (!S.ed.loTouched) S.ed.lo = 30;
+          if (!S.ed.hiTouched) S.ed.hi = 60;
+        } else {
+          if (!S.ed.loTouched) S.ed.lo = 8;
+          if (!S.ed.hiTouched) S.ed.hi = 12;
+        }
+      }
+      render();
+      focusEl($(nextTimed ? "#ed-timed-sec" : "#ed-timed-reps"));
       break;
     }
     case "ed-scope": { syncEditorInputsFromDom(); if (!S.ed) break; S.ed.scope = v; render(); break; }
@@ -11669,6 +11855,7 @@ document.addEventListener("click", async ev => {
       if (!S.addEx) break;
       const wasOpen = !!S.addEx.ddOpen;
       S.addEx.name = "";
+      if (applyAutoTimedState(S.addEx)) syncEditorTimedDom(S.addEx, "addex");
       S.addEx.ddOpen = true;
       S.addEx.ddFilter = false;
       S.addEx.ddActive = -1;
@@ -11693,6 +11880,26 @@ document.addEventListener("click", async ev => {
         focusEl($("#addex-name"));
         suppressEdFocusOpen = false;
       }
+      break;
+    }
+    case "addex-timed": {
+      syncAddExInputsFromDom();
+      if (!S.addEx) break;
+      const nextTimed = v === "sec";
+      const prevTimed = !!S.addEx.timed;
+      S.addEx.timed = nextTimed;
+      S.addEx.timedTouched = true;
+      if (nextTimed !== prevTimed) {
+        if (nextTimed) {
+          if (!S.addEx.loTouched) S.addEx.lo = 30;
+          if (!S.addEx.hiTouched) S.addEx.hi = 60;
+        } else {
+          if (!S.addEx.loTouched) S.addEx.lo = 8;
+          if (!S.addEx.hiTouched) S.addEx.hi = 12;
+        }
+      }
+      render();
+      focusEl($(nextTimed ? "#addex-timed-sec" : "#addex-timed-reps"));
       break;
     }
     case "addex-scope": { syncAddExInputsFromDom(); if (!S.addEx) break; S.addEx.scope = v; render(); break; }
@@ -13747,6 +13954,7 @@ document.addEventListener("input", ev => {
     S.ed[el.dataset.ed] = el.value;
     if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true;
     if (el.dataset.ed === "name") {
+      if (applyAutoTimedState(S.ed)) syncEditorTimedDom(S.ed, "ed");
       const wasOpen = !!S.ed.ddOpen;
       S.ed.ddOpen = true;
       S.ed.ddFilter = String(el.value ?? "").trim().length > 0;
@@ -13759,6 +13967,7 @@ document.addEventListener("input", ev => {
     S.addEx[el.dataset.addex] = el.value;
     if (ED_TOUCH[el.dataset.addex]) S.addEx[ED_TOUCH[el.dataset.addex]] = true;
     if (el.dataset.addex === "name") {
+      if (applyAutoTimedState(S.addEx)) syncEditorTimedDom(S.addEx, "addex");
       const wasOpen = !!S.addEx.ddOpen;
       S.addEx.ddOpen = true;
       S.addEx.ddFilter = String(el.value ?? "").trim().length > 0;
@@ -13875,8 +14084,8 @@ document.addEventListener("change", async ev => {
     S.qsWeightTouched = true;
     return;
   }
-  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; return; }
-  if (el.dataset?.addex && S.addEx) { S.addEx[el.dataset.addex] = el.value; if (ED_TOUCH[el.dataset.addex]) S.addEx[ED_TOUCH[el.dataset.addex]] = true; return; }
+  if (el.dataset?.ed && S.ed) { S.ed[el.dataset.ed] = el.value; if (ED_TOUCH[el.dataset.ed]) S.ed[ED_TOUCH[el.dataset.ed]] = true; if (el.dataset.ed === "name" && applyAutoTimedState(S.ed)) syncEditorTimedDom(S.ed, "ed"); return; }
+  if (el.dataset?.addex && S.addEx) { S.addEx[el.dataset.addex] = el.value; if (ED_TOUCH[el.dataset.addex]) S.addEx[ED_TOUCH[el.dataset.addex]] = true; if (el.dataset.addex === "name" && applyAutoTimedState(S.addEx)) syncEditorTimedDom(S.addEx, "addex"); return; }
   if (el.id === "setup-flex-chk") {
     const ui = syncSetupFormIntoUi();
     ui.scheduleMode = el.checked ? "flexible" : "fixed";
