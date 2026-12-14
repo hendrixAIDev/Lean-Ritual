@@ -37,6 +37,7 @@
   --accent:#3FBF9E; --accent-soft:#17362E; --on-accent:#05211A;
   --good:#5BC285; --warn:#E3A24A; --bad:#E77B7B; --warn-soft:#3A2C16; --bad-soft:#3B1E1E; color-scheme:dark}
 *{box-sizing:border-box}
+html{scroll-padding-top:72px}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
 #app{max-width:560px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:calc(12px + env(safe-area-inset-top,0px)) calc(96px + env(safe-area-inset-bottom,0px))}
 h1,h2,h3{margin:0;text-wrap:balance;line-height:1.3}
@@ -330,6 +331,48 @@ details.how[open] > *:not(summary){margin-top:6px}
 .rt-ex-inputs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;width:100%}
 .ed-danger-box{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .qs-rt-link{display:inline-flex;align-items:center;min-height:44px;text-align:left;line-height:1.35}
+.ex-wref{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--sunk);border-radius:8px;padding:4px 8px;font-size:13px}
+.ex-wref-txt{color:var(--muted);font-weight:500}
+.ex-wref-btn{background:var(--surface);border-color:var(--accent);color:var(--ink);font-weight:600}
+.set-same-row{grid-column:2 / -1;display:flex;align-items:center;gap:6px;margin-top:-2px}
+.set-same-btn{background:var(--sunk);border-color:var(--line);color:var(--ink);font-weight:600}
+.modal-backdrop{position:fixed;inset:0;background:rgba(14,20,18,.62);z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.modal-dialog{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow-y:auto;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
+.modal-list{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.modal-acts{display:flex;flex-direction:column;gap:8px}
+.meal-complete-box{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.meal-complete-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);text-align:left;cursor:pointer}
+.meal-complete-switch.on{background:var(--accent-soft);border-color:var(--accent)}
+.meal-complete-lbl{font-size:14px;font-weight:600;color:var(--ink)}
+.switch-meta{display:inline-flex;align-items:center;gap:8px;flex:none}
+.switch-state{font-size:13px;font-weight:600;color:var(--muted)}
+.meal-complete-switch.on .switch-state{color:var(--ink)}
+.switch-track{width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;flex:none;transition:background .15s ease}
+.switch-track::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s ease}
+.meal-complete-switch.on .switch-track{background:var(--accent)}
+.meal-complete-switch.on .switch-track::after{transform:translateX(18px)}
+.meal-slot-group{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.meal-slot-group:first-child{border-top:none;padding-top:0}
+.meal-slot-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;background:var(--sunk);border-radius:8px}
+.meal-slot-group .meal:first-of-type{border-top:none;padding-top:0}
+.draft-bar-wrap{position:fixed;left:0;right:0;bottom:var(--tabs-h,calc(60px + env(safe-area-inset-bottom,0px)));z-index:9;background:var(--surface);border-top:1.5px solid var(--accent);box-shadow:0 -4px 14px rgba(0,0,0,.1);padding-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));padding-block:4px}
+.draft-bar{max-width:536px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.draft-bar-text{font-size:13px;font-weight:600;color:var(--ink);min-width:0;line-height:1.3}
+.draft-bar-cta{flex:none;white-space:nowrap}
+body.has-draft-bar #app{padding-bottom:calc(154px + env(safe-area-inset-bottom,0px))}
+body.has-draft-bar .toast{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
+#workout-done-summary{scroll-margin-top:72px;border-color:var(--accent)}
+#workout-save-section{scroll-margin-top:72px}
+.ex-vid-pills{display:flex;flex-wrap:wrap;gap:6px}
+.ex-vid-list{display:flex;flex-direction:column;gap:6px}
+.ex-vid-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.ex-vid-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:0;flex:1 1 auto;color:var(--accent);font-weight:600;text-decoration:none;font-size:13px;overflow-wrap:anywhere}
+.ex-vid-link:hover{text-decoration:underline}
+.ex-vid-host{font-size:12px;font-weight:400;color:var(--muted);flex:none}
+.ex-vid-rm{flex:none}
+.ex-vid-form{display:flex;flex-direction:column;gap:6px}
+.ex-vid-form-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ex-vid-form-row input{flex:1 1 150px}
 @media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
@@ -864,8 +907,14 @@ const I18N = {
     "mobility.shoulder":MOBILITY.shoulder, "mobility.elbow":MOBILITY.elbow, "mobility.wrist":MOBILITY.wrist, "mobility.lowback":MOBILITY.lowback, "mobility.hip":MOBILITY.hip, "mobility.knee":MOBILITY.knee, "mobility.ankle":MOBILITY.ankle,
     "cue.summary":"姿势讲解",
     "cue.lowback":"腰椎有伤：全程收紧核心，腰不塌不弓；出现向腿放射的麻痛立即停止。",
-    "cue.myVideo":"我收藏的视频", "cue.bilibili":"B站教学视频", "cue.youtube":"YouTube",
-    "cue.placeholder":"看到好视频？粘贴链接收藏", "cue.urlAria":"收藏教学视频链接（{ex}）", "cue.save":"收藏",
+    "cue.myVideo":"我收藏的视频", "cue.myVideoShort":"我的视频", "cue.myVideoNum":"我的视频 {n}",
+    "cue.bilibili":"B站教学视频", "cue.youtube":"YouTube",
+    "cue.placeholder":"看到好视频？粘贴链接收藏", "cue.urlAria":"收藏教学视频链接（{ex}）", "cue.save":"收藏视频",
+    "cue.labelPh":"标签（可选，如：私教侧拍）", "cue.labelAria":"视频标签（{ex}，可选）",
+    "cue.savedCount":"已存 {n}/3", "cue.remove":"移除",
+    "cue.openVideoAria":"打开收藏视频：{label}（{ex}）",
+    "cue.removeVideoAria":"移除收藏视频：{label}（{ex}）",
+    "cue.maxVideosHint":"已存满 3 条视频，移除旧链接后可继续添加",
     "exNote.label":"动作笔记", "exNote.add":"+ 动作笔记", "exNote.addAria":"给{ex}添加动作笔记",
     "exNote.edit":"编辑", "exNote.editAria":"编辑{ex}的动作笔记", "exNote.editorAria":"编辑{ex}的动作笔记",
     "exNote.inputAria":"{ex}动作笔记",
@@ -1137,9 +1186,9 @@ const I18N = {
     "log.balReadDeficit":"最近 7 天里记全的 {n} 天，平均每天少吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} kg",
     "log.balReadActual":"；体重 7 日均值实际 {act} kg。", "log.balReadPeriod":"。",
     "log.balReadGap":" 两者差得多，常见原因是有些吃的没记、份量估少了，或者消耗估算不准；多记几周就能看出你真实的消耗。",
-    "log.balReadNone":"最近 7 天还没有记全三顿的日子，记全后才算平均（只记了一两顿的日子会显得缺口很大）。",
+    "log.balReadNone":"最近 7 天还没有标记为记全的日子（至少记满 2 个正餐将自动算作记全，也可在「饮食」手动开关）。",
     "log.balKpiAvg":"7 日平均 kcal", "log.balKpiPlan":"计划收支 kcal", "log.balKpiTdee":"每日总消耗 kcal", "log.balKpiDays":"记全天数",
-    "log.balFoot":"收支 = 当天各餐估算热量 − 估算消耗（基础每日总消耗（TDEE）按身高体重年龄和步数算，加上已记录有氧的估算净消耗，快走/跑步/跳绳按 60% 计入以避免与步数重复计算，误差约 10%）。现在的阶段是{stage}，目标是{range}。浅色柱是只记了一两顿的日子，不算进平均；今天还没过完，也不算。",
+    "log.balFoot":"收支 = 当天各餐估算热量 − 估算消耗（基础每日总消耗（TDEE）按身高体重年龄和步数算，加上已记录有氧的估算净消耗，快走/跑步/跳绳按 60% 计入以避免与步数重复计算，误差约 10%）。现在的阶段是{stage}，目标是{range}。记满 2 个不同正餐自动计入平均（也可在「饮食」页开关调整）；浅色柱为未记全的日子，不算进平均。",
     "log.balBarTitle":"{date} 吃 {kcal} − 消耗 {tdee} = {bal} kcal{flag}",
     "log.balBarTitleCardio":"{date} 吃 {kcal} − 消耗 {tdee}（基础 {base} + 有氧 {cardio}）= {bal} kcal{flag}",
     "log.balFlagPartial":"（没记全）", "log.balFlagToday":"（今天）",
@@ -1501,7 +1550,45 @@ const I18N = {
     "qs.step4CustomReadySub":"你的常练模板已就绪！顶部一键选今天要练的模板，记下重量和次数，下次开练会自动记住上次数据。",
     "qs.step4CustomEmptyTitle":"第 4 步：添加今天想练的动作",
     "qs.step4CustomEmptySub":"可直接用 AI 一句话生成今日动作，或点训练卡里的「+ 添加动作」挑今天练的动作，练完保存即可一键「存为常练模板」，以后到馆一键调出！",
-    "qs.tipCustom":"自由排课：支持弹性轮换与智能补课、动作卡一键加减组数、自选空课表 AI 一句话生成今日动作并一键存为常练模板，以及在「我的」里用 AI 导入常练计划。"
+    "qs.tipCustom":"自由排课：支持弹性轮换与智能补课、动作卡一键加减组数、自选空课表 AI 一句话生成今日动作并一键存为常练模板，以及在「我的」里用 AI 导入常练计划。",
+    "ex.lastWeightRef":"上次 {w} kg",
+    "ex.useLastW":"沿用 {w} kg",
+    "ex.useLastWAria":"沿用 {w} kg（{ex}）",
+    "ex.samePrevW":"同上组",
+    "ex.samePrevWAria":"同上组（{ex} 第{n}组，{w} kg）",
+    "mw.title":"有动作填了次数，还没填重量",
+    "mw.desc":"以下负重动作有组数只填了次数、未填重量。不填重量的组不会计入「记录 → 力量进步」曲线：",
+    "mw.itemSets":"{ex}（第 {sets} 组）",
+    "mw.itemRefLast":"{ex}（第 {sets} 组）：按上次 {w} kg",
+    "mw.itemRefSame":"{ex}（第 {sets} 组）：按同动作 {w} kg",
+    "mw.fillSaveSingleLast":"按上次 {w} kg 保存",
+    "mw.fillSaveSingleSame":"按同动作 {w} kg 保存",
+    "mw.fillSaveMulti":"按参考重量保存",
+    "mw.goBack":"返回手填重量",
+    "mw.repsOnly":"仅记次数（不计入负重进步曲线）",
+    "macro.summaryGrouped":"已记 {slots} 个餐次（共 {n} 项，其中 {est} 项有估算）。",
+    "log.mealsChipGrouped":"{slots} 个餐次（{n} 项）{macros}",
+    "food.slotItems":"{n} 项",
+    "food.slotItemsKcal":"{n} 项 · {kcal} kcal",
+    "food.completeToday":"今天已记全",
+    "food.completeDay":"当天已记全",
+    "food.completeOn":"已记全",
+    "food.completeOff":"未记全",
+    "food.completeAutoOffHint":"当前已记 {main} 个正餐，暂不计入 7 日热量平均；记满 2 个不同正餐将自动开启，若今天只吃这些也可手动开启。",
+    "food.completeAutoOnHint":"已记 {main} 个正餐，默认计入 7 日热量平均；如果还有正餐未记，可手动关闭。",
+    "food.completeManualOnHint":"已手动标为记全，将计入 7 日热量平均。",
+    "food.completeManualOffHint":"已手动标为未记全，暂不计入 7 日热量平均。",
+    "food.toastCompleteOn":"已标为记全，将计入 7 日热量平均",
+    "food.toastCompleteOff":"已标为未记全，暂不计入 7 日热量平均",
+    "today.draftBar":"草稿 · 已记 {done}/{total} 个动作（{sets} 组）",
+    "today.draftBarEditing":"修改已记录训练中 · 已记 {done}/{total} 个动作（{sets} 组）",
+    "today.draftGoSave":"去保存 ↓",
+    "today.doneSummaryTitle":"今日训练已完成",
+    "today.doneSummaryTitleDay":"当天训练已完成",
+    "today.doneSummaryStats":"已完成 {ex} 个动作 · 共 {sets} 组",
+    "today.doneSummaryEdit":"修改已记录动作",
+    "toast.httpHttpsOnly":"请粘贴以 http:// 或 https:// 开头的有效链接",
+    "toast.maxVideos":"每个动作最多收藏 3 条视频，请先移除旧链接"
   },
   en: {
     "app.title":"Lean Ritual",
@@ -1536,8 +1623,14 @@ const I18N = {
     "mobility.ankle":"Knee-to-wall ankle dorsiflexion 2 sets × 10 reps, single-leg balance 3 sets × 30 sec",
     "cue.summary":"Form cues",
     "cue.lowback":"Lower back note: brace your core throughout without sagging or overarching; stop immediately if pain or numbness radiates down the leg.",
-    "cue.myVideo":"Saved video", "cue.bilibili":"Bilibili", "cue.youtube":"YouTube",
-    "cue.placeholder":"Paste a helpful video URL to save", "cue.urlAria":"Video URL to save ({ex})", "cue.save":"Save",
+    "cue.myVideo":"Saved video", "cue.myVideoShort":"My video", "cue.myVideoNum":"My video {n}",
+    "cue.bilibili":"Bilibili", "cue.youtube":"YouTube",
+    "cue.placeholder":"Paste a helpful video URL to save", "cue.urlAria":"Video URL to save ({ex})", "cue.save":"Save video",
+    "cue.labelPh":"Label (optional, e.g. Coach side view)", "cue.labelAria":"Video label ({ex}, optional)",
+    "cue.savedCount":"{n}/3 saved", "cue.remove":"Remove",
+    "cue.openVideoAria":"Open saved video: {label} ({ex})",
+    "cue.removeVideoAria":"Remove saved video: {label} ({ex})",
+    "cue.maxVideosHint":"3/3 videos saved — remove one to add another",
     "exNote.label":"Exercise note", "exNote.add":"+ Exercise note", "exNote.addAria":"Add exercise note for {ex}",
     "exNote.edit":"Edit", "exNote.editAria":"Edit exercise note for {ex}", "exNote.editorAria":"Edit exercise note for {ex}",
     "exNote.inputAria":"{ex} exercise note",
@@ -1809,9 +1902,9 @@ const I18N = {
     "log.balReadDeficit":"Across {n} fully logged {dayWord} in the last 7 days, avg deficit is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
     "log.balReadActual":"; actual 7-day avg weight change: {act} kg.", "log.balReadPeriod":".",
     "log.balReadGap":" A noticeable gap usually comes from unlogged bites, portion estimates, or TDEE variance — a few more weeks of logs will reveal your true maintenance.",
-    "log.balReadNone":"No days with 3+ estimated meals in the last 7 days yet (partial days are excluded so deficits aren't overstated).",
+    "log.balReadNone":"No fully logged days in the last 7 days yet (logging 2+ distinct main meals marks a day complete automatically, or toggle it on the Meals tab).",
     "log.balKpiAvg":"7-day avg kcal", "log.balKpiPlan":"Target kcal", "log.balKpiTdee":"Est. burn kcal", "log.balKpiDays":"Full days",
-    "log.balFoot":"Balance = daily meal kcal − estimated expenditure (base daily burn (TDEE) from stats & steps + logged cardio net burn; step-based cardio counts at 60% to avoid double-counting steps, ±10%). Current phase: {stage} (goal: {range}). Faded bars are partial days or today and aren't averaged.",
+    "log.balFoot":"Balance = daily meal kcal − estimated expenditure (base daily burn (TDEE) from stats & steps + logged cardio net burn; step-based cardio counts at 60% to avoid double-counting steps, ±10%). Current phase: {stage} (goal: {range}). Logging 2+ distinct main meals counts automatically (or toggle on Meals); faded bars are incomplete days and aren't averaged.",
     "log.balBarTitle":"{date}: {kcal} in − {tdee} TDEE = {bal} kcal{flag}",
     "log.balBarTitleCardio":"{date}: {kcal} in − {tdee} out ({base} base + {cardio} cardio) = {bal} kcal{flag}",
     "log.balFlagPartial":" (partial)", "log.balFlagToday":" (today)",
@@ -2173,7 +2266,45 @@ const I18N = {
     "qs.step4CustomReadySub":"Your custom routines are ready! Pick whichever session you're training today, log weights and reps, and we'll remember your numbers next time.",
     "qs.step4CustomEmptyTitle":"Step 4: Add today's exercises",
     "qs.step4CustomEmptySub":"Generate today's lifts in one sentence with AI inside \"+ Custom workout\" or tap \"+ Add exercise\" on your workout card — after saving, tap \"Save routine\" once for 1-tap access next time!",
-    "qs.tipCustom":"Flexible routines: smart make-up rotation, 1-tap inline set +/-, 1-sentence AI workout builder inside \"+ Custom workout\", and full routine import in Me."
+    "qs.tipCustom":"Flexible routines: smart make-up rotation, 1-tap inline set +/-, 1-sentence AI workout builder inside \"+ Custom workout\", and full routine import in Me.",
+    "ex.lastWeightRef":"Last {w} kg",
+    "ex.useLastW":"Use {w} kg",
+    "ex.useLastWAria":"Use {w} kg ({ex})",
+    "ex.samePrevW":"Same",
+    "ex.samePrevWAria":"Same ({ex} Set {n}, {w} kg)",
+    "mw.title":"Reps entered without weight",
+    "mw.desc":"These weighted exercises have sets with reps entered but blank weight. Sets without weight are excluded from Progress → Strength:",
+    "mw.itemSets":"{ex} (Set {sets})",
+    "mw.itemRefLast":"{ex} (Set {sets}): use last {w} kg",
+    "mw.itemRefSame":"{ex} (Set {sets}): use {w} kg from this card",
+    "mw.fillSaveSingleLast":"Save using {w} kg",
+    "mw.fillSaveSingleSame":"Save using {w} kg",
+    "mw.fillSaveMulti":"Save with reference weights",
+    "mw.goBack":"Go back & enter weight",
+    "mw.repsOnly":"Save reps only (excluded from strength chart)",
+    "macro.summaryGrouped":"{slots} {slotWord} logged ({n} {itemWord}, {est} with macros).",
+    "log.mealsChipGrouped":"{slots} {slotWord} ({n} {itemWord}){macros}",
+    "food.slotItems":"{n} {itemWord}",
+    "food.slotItemsKcal":"{n} {itemWord} · {kcal} kcal",
+    "food.completeToday":"All meals logged today",
+    "food.completeDay":"All meals logged this day",
+    "food.completeOn":"Complete",
+    "food.completeOff":"Partial",
+    "food.completeAutoOffHint":"{main} {mainWord} logged so far — excluded from 7-day average. Turns on automatically at 2+ main meals, or switch on if you're done eating.",
+    "food.completeAutoOnHint":"{main} {mainWord} logged — included in 7-day average by default. Switch off if more meals are still coming.",
+    "food.completeManualOnHint":"Marked complete manually — included in your 7-day average.",
+    "food.completeManualOffHint":"Marked partial manually — excluded from your 7-day average.",
+    "food.toastCompleteOn":"Marked complete — included in 7-day calorie average",
+    "food.toastCompleteOff":"Marked partial — excluded from 7-day calorie average",
+    "today.draftBar":"Draft · {done}/{total} {exWord} ({sets} {setWord})",
+    "today.draftBarEditing":"Editing logged workout · {done}/{total} {exWord} ({sets} {setWord})",
+    "today.draftGoSave":"Finish & save ↓",
+    "today.doneSummaryTitle":"Workout logged",
+    "today.doneSummaryTitleDay":"Workout logged",
+    "today.doneSummaryStats":"{ex} {exWord} · {sets} {setWord} logged",
+    "today.doneSummaryEdit":"Edit logged sets",
+    "toast.httpHttpsOnly":"Please paste a valid link starting with http:// or https://",
+    "toast.maxVideos":"Up to 3 videos per exercise — remove one first"
   }
 };
 
@@ -2183,6 +2314,8 @@ const API_ERR_EN = {
   doc_rate_limited:"Saving too fast. Please wait a moment.",
   doc_quota:"Document storage limit reached. Delete old records or contact admin.",
   invalid_ex_notes:"Invalid exercise note format.",
+  invalid_library_links:"Invalid saved video link format.",
+  invalid_day_doc:"Invalid daily log format.",
   too_large:"Payload is too large.",
   bad_json:"Invalid data format.",
   bad_path:"Invalid document path.",
@@ -2688,27 +2821,125 @@ function fmtLabelCalc(s, by){
   return m ? `${m[1] === "每100g" ? "Per 100g" : "Per serving"} ${m[2]}${m[3] ? ` (${m[3]} kcal)` : ""}, Protein ${m[4]}g, Fat ${m[5]}g, Carbs ${m[6]}g, × ${m[7]}` : raw;
 }
 
+const VIDEO_LINKS_MAX_PER_EX = 3;
+const VIDEO_LABEL_MAX_LEN = 24;
+const VIDEO_URL_MAX_LEN = 2000;
+function trimSurrogateEnd(str){
+  let s = String(str ?? "").trim();
+  while (s && (/\s$/.test(s) || /[\uD800-\uDBFF]$/.test(s))) s = s.replace(/[\uD800-\uDBFF]$/, "").trim();
+  return s;
+}
+function cleanVideoLabel(raw){
+  if (typeof raw !== "string") return "";
+  const collapsed = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ").replace(/\s+/g, " ").trim();
+  if (!collapsed) return "";
+  const chars = Array.from(collapsed);
+  return trimSurrogateEnd(chars.length > VIDEO_LABEL_MAX_LEN ? chars.slice(0, VIDEO_LABEL_MAX_LEN).join("") : collapsed);
+}
+function parseSafeVideoUrl(raw){
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > VIDEO_URL_MAX_LEN || /[\s\u0000-\u001F\u007F-\u009F]/.test(trimmed)) return "";
+  try {
+    const u = new URL(trimmed);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return "";
+    return trimmed;
+  } catch { return ""; }
+}
+function videoHostLabel(url){
+  try { return new URL(url).hostname.replace(/^www\./i, ""); } catch { return ""; }
+}
+function normExerciseVideoList(rawVal){
+  const out = [];
+  const add = (rawUrl, rawLabel = "") => {
+    const url = parseSafeVideoUrl(rawUrl);
+    if (!url) return;
+    const label = cleanVideoLabel(rawLabel);
+    const idx = out.findIndex(x => x.url === url);
+    if (idx >= 0) { out[idx] = { url, label }; return; }
+    if (out.length < VIDEO_LINKS_MAX_PER_EX) out.push({ url, label });
+  };
+  if (typeof rawVal === "string") add(rawVal, "");
+  else if (Array.isArray(rawVal)) {
+    for (const item of rawVal) {
+      if (typeof item === "string") add(item, "");
+      else if (item && typeof item === "object" && !Array.isArray(item)) add(item.url, typeof item.label === "string" ? item.label : "");
+    }
+  }
+  return out;
+}
+function normLibraryDoc(raw){
+  const links = Object.create(null);
+  const srcLinks = raw && typeof raw === "object" && !Array.isArray(raw) && raw.links && typeof raw.links === "object" && !Array.isArray(raw.links) ? raw.links : null;
+  if (srcLinks) {
+    for (const k of Object.keys(srcLinks)) {
+      const list = normExerciseVideoList(srcLinks[k]);
+      if (list.length) links[k] = list;
+    }
+  }
+  return { links };
+}
+function getExerciseVideos(name){
+  const links = S.library?.links;
+  if (!links || typeof links !== "object") return [];
+  const b = baseName(name);
+  if (hasOwn(links, b)) return normExerciseVideoList(links[b]);
+  if (name && name !== b && hasOwn(links, name)) return normExerciseVideoList(links[name]);
+  return [];
+}
+function videoItemDisplayLabel(v, idx, total){
+  return v.label || (total === 1 ? t("cue.myVideoShort") : t("cue.myVideoNum", {n: idx + 1}));
+}
+function renderExerciseVideoPills(name, exLabel){
+  const videos = getExerciseVideos(name);
+  if (!videos.length) return "";
+  return `<div class="ex-vid-pills" role="group" aria-label="${esc(t("cue.myVideo"))}">${videos.map((v, idx) => {
+    const lbl = videoItemDisplayLabel(v, idx, videos.length);
+    return `<a class="chip on ex-vid-pill" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t("cue.openVideoAria", {label: lbl, ex: exLabel}))}"><span aria-hidden="true">🎬 </span>${esc(lbl)}</a>`;
+  }).join("")}</div>`;
+}
 function howTo(name, opts = {}){
   const b = baseName(name), cueDict = getLang() === "en" ? CUES_EN : CUES;
+  const exLabel = opts.exLabel || exName(name);
   const cues = (hasOwn(cueDict, name) ? cueDict[name] : null) || (hasOwn(cueDict, b) ? cueDict[b] : null) || (hasOwn(CUES, name) ? CUES[name] : null) || (hasOwn(CUES, b) ? CUES[b] : null) || [];
   const kw = hasOwn(SEARCH_KW, b) ? SEARCH_KW[b] : b;
   const ytQ = getLang() === "en" ? exName(b) + " form tutorial" : kw + " 动作教学";
-  const mine = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
-  const libVal = S.libDrafts && hasOwn(S.libDrafts, b) ? S.libDrafts[b] : (mine || "");
+  const videos = getExerciseVideos(name);
+  const libVal = S.libDrafts && hasOwn(S.libDrafts, b) ? S.libDrafts[b] : "";
+  const libLblVal = S.libLabelDrafts && hasOwn(S.libLabelDrafts, b) ? S.libLabelDrafts[b] : "";
   const open = S.openCues?.has(b);
   const back = (S.profile?.injuries || []).includes("lowback") ? `<li>${esc(t("cue.lowback"))}</li>` : "";
+  const fid = opts.dupBase && opts.idx != null ? `${esc(b)}-${opts.idx}` : esc(b);
+  const savedListHtml = videos.length ? `<div class="ex-vid-list">${videos.map((v, vi) => {
+    const lbl = videoItemDisplayLabel(v, vi, videos.length);
+    const host = videoHostLabel(v.url);
+    return `<div class="ex-vid-item">
+      <a class="ex-vid-link" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t("cue.openVideoAria", {label: lbl, ex: exLabel}))}"><span><span aria-hidden="true">🎬 </span>${esc(lbl)}</span>${host ? `<span class="ex-vid-host">${esc(host)}</span>` : ""}</a>
+      <button type="button" class="btn danger small ex-vid-rm" data-act="del-lib" data-v="${esc(b)}" data-url="${esc(v.url)}" aria-label="${esc(t("cue.removeVideoAria", {label: lbl, ex: exLabel}))}">${esc(t("cue.remove"))}</button>
+    </div>`;
+  }).join("")}</div>` : "";
+  const addFormHtml = videos.length < VIDEO_LINKS_MAX_PER_EX
+    ? `<div class="ex-vid-form">
+        <div class="row between"><span class="small muted">${esc(t("cue.savedCount", {n: videos.length}))}</span></div>
+        <input id="lib-${fid}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exLabel}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(libVal)}">
+        <div class="ex-vid-form-row">
+          <input id="lib-lbl-${fid}" data-lib-lbl="${esc(b)}" type="text" maxlength="${VIDEO_LABEL_MAX_LEN}" autocomplete="off" aria-label="${esc(t("cue.labelAria", {ex:exLabel}))}" placeholder="${esc(t("cue.labelPh"))}" value="${esc(libLblVal)}">
+          <button type="button" class="chip on" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button>
+        </div>
+      </div>`
+    : `<p class="small muted ex-vid-full">${esc(t("cue.maxVideosHint"))}</p>`;
   const detailsHtml = `<details class="how" data-cue="${esc(b)}" ${open?"open":""}><summary>${esc(t("cue.summary"))}</summary>
     ${cues.length ? `<ul class="clean small">${cues.map(c => `<li>${esc(c)}</li>`).join("")}${back}</ul>` : ""}
+    ${savedListHtml}
     <div class="row small">
-      ${safeLink(mine) ? `<a class="chip on" href="${esc(safeLink(mine))}" target="_blank" rel="noopener">${esc(t("cue.myVideo"))}</a>` : ""}
-      <a class="chip" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(kw + " 标准动作 教学")}" target="_blank" rel="noopener">${esc(t("cue.bilibili"))}</a>
-      <a class="chip" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ytQ)}" target="_blank" rel="noopener">${esc(t("cue.youtube"))}</a>
+      <a class="chip" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(kw + " 标准动作 教学")}" target="_blank" rel="noopener noreferrer">${esc(t("cue.bilibili"))}</a>
+      <a class="chip" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ytQ)}" target="_blank" rel="noopener noreferrer">${esc(t("cue.youtube"))}</a>
     </div>
-    <div class="row" style="flex-wrap:nowrap"><input id="lib-${esc(b)}" data-lib="${esc(b)}" type="url" inputmode="url" autocomplete="url" aria-label="${esc(t("cue.urlAria", {ex:exName(name)}))}" placeholder="${esc(t("cue.placeholder"))}" value="${esc(libVal)}"><button class="chip" data-act="save-lib" data-v="${esc(b)}">${esc(t("cue.save"))}</button></div>
+    ${addFormHtml}
   </details>`;
-  if (!opts.showNoteAdd) return detailsHtml;
-  const exLabel = opts.exLabel || exName(name);
-  return `<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}"${opts.noteBusy ? " disabled" : ""}>${esc(t("exNote.add"))}</button></div>`;
+  const pillsHtml = renderExerciseVideoPills(name, exLabel);
+  if (!opts.showNoteAdd) return pillsHtml + detailsHtml;
+  return `${pillsHtml}<div class="ex-how-wrap has-note-add">${detailsHtml}<button type="button" class="ex-note-add" id="ex-note-add-${opts.idx}" data-act="ex-note-open" data-v="${opts.idx}" aria-label="${esc(t("exNote.addAria", {ex:exLabel}))}"${opts.noteBusy ? " disabled" : ""}>${esc(t("exNote.add"))}</button></div>`;
 }
 
 /* ============ 工具 ============ */
@@ -3810,10 +4041,20 @@ function flushTodayDomInputs(){
       for (const el of libEls) {
         const b = el.dataset?.lib;
         if (!b || el.value === undefined) continue;
-        const savedUrl = S.library?.links && hasOwn(S.library.links, b) ? S.library.links[b] : "";
-        if (el.value !== savedUrl || (S.libDrafts && hasOwn(S.libDrafts, b))) {
+        if (el.value !== "" || (S.libDrafts && hasOwn(S.libDrafts, b))) {
           S.libDrafts = ensureNullMap(S.libDrafts);
           S.libDrafts[b] = el.value;
+        }
+      }
+    }
+    const libLblEls = document.querySelectorAll("input[data-lib-lbl]");
+    if (libLblEls && libLblEls.length) {
+      for (const el of libLblEls) {
+        const b = el.dataset?.libLbl;
+        if (!b || el.value === undefined) continue;
+        if (el.value !== "" || (S.libLabelDrafts && hasOwn(S.libLabelDrafts, b))) {
+          S.libLabelDrafts = ensureNullMap(S.libLabelDrafts);
+          S.libLabelDrafts[b] = el.value;
         }
       }
     }
@@ -4612,6 +4853,11 @@ function migrateDay(d){
     if (clean.length) out.cardio = clean;
     else delete out.cardio;
   }
+  if (out.mealsComplete === true || out.mealsComplete === false) {
+    if (!out.meals.length) delete out.mealsComplete;
+  } else {
+    delete out.mealsComplete;
+  }
   return out;
 }
 function snapTargets(){ const t = targets(); return {kcal:t.kcal, protein:t.protein, carbs:t.carbs, fat:t.fat, st:t.st, w:Math.round(t.w*10)/10, tdee:t.tdee}; }
@@ -4823,6 +5069,8 @@ async function loadAll(){
   S.exNoteConflicts = readExNoteConflicts();
   S.exNoteBusy = Object.create(null);
   S.libDrafts = Object.create(null);
+  S.libLabelDrafts = Object.create(null);
+  S.missingWeightModal = null;
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
   S.returnDismissedDate = null;
@@ -4875,7 +5123,7 @@ async function loadAll(){
     reconcileDraftsWithDays(S.days);
     const ph = await S.store.list("profileHistory", {order:"savedAt", limit:200}).catch(() => []);
     S.profileHistory = ph.map(d => d.data).sort((a,b) => (b.savedAt||"").localeCompare(a.savedAt||""));
-    S.library = (await S.store.get("app/library").catch(() => null)) || {links:{}};
+    S.library = normLibraryDoc(await S.store.get("app/library").catch(() => null));
     await restoreWorkouts();
     const fb = await S.store.list("feedback", {order:"createdAt", limit:200});
     S.feedback = fb.map(d => d.data).sort((a,b) => (b.createdAt||"").localeCompare(a.createdAt||""));
@@ -5554,10 +5802,12 @@ function history(name, before, n=3){
   }
   return out;
 }
+function isBodyweightEx(ex){ return Boolean(ex && (ex.bw || ex.inc === 0)); }
+function isWeightedEx(ex){ return Boolean(ex && !isBodyweightEx(ex) && !isTimedEx(ex)); }
 function suggest(ex, date, deload){
   const h = history(ex.name, date, 3);
   const tm = isTimedEx(ex);
-  if (!h.length) return {w:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi, hiWord:fmtPlural(ex.hi, "rep")})};
+  if (!h.length) return {w:null, lastW:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi, hiWord:fmtPlural(ex.hi, "rep")})};
   const last = h[0];
   let w = last.w, text;
   if (tm && (ex.inc === 0 || ex.bw)) {
@@ -5569,7 +5819,7 @@ function suggest(ex, date, deload){
   else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   const stall = h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r;
   if (deload) { w = w != null ? r25(w*0.6) || w : w; text = t("sug.deload", {w:fmtW(w)}); }
-  return {w, text, stall};
+  return {w, lastW:last.w, text, stall};
 }
 const fmtW = w => w === 0 ? t("unit.bw") : `${w}kg`;
 function roundMacro(k, v){
@@ -5584,9 +5834,59 @@ function fmtMacro(k, v){
   const r = roundMacro(k, v);
   return r == null ? "" : String(r);
 }
+const MAIN_MEAL_SLOTS = new Set(["早餐", "午餐", "晚餐"]);
+function normMealSlot(raw){
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  const low = s.toLowerCase();
+  if (s === "早餐" || low === "breakfast") return "早餐";
+  if (s === "午餐" || low === "lunch") return "午餐";
+  if (s === "晚餐" || low === "dinner") return "晚餐";
+  if (s === "加餐" || low === "snack") return "加餐";
+  if (s === "练前" || low === "pre-workout" || low === "preworkout") return "练前";
+  if (s === "练后" || low === "post-workout" || low === "postworkout") return "练后";
+  return s;
+}
+function countDistinctMainMealSlots(meals){
+  if (!Array.isArray(meals) || !meals.length) return 0;
+  const slots = new Set();
+  let anyHasType = false;
+  for (const m of meals) {
+    if (!m || typeof m !== "object") continue;
+    const slot = normMealSlot(m.type);
+    if (slot) {
+      anyHasType = true;
+      if (MAIN_MEAL_SLOTS.has(slot)) slots.add(slot);
+    }
+  }
+  if (!anyHasType) return meals.filter(m => m && typeof m === "object").length;
+  return slots.size;
+}
+function countDistinctMealSlots(meals){
+  if (!Array.isArray(meals) || !meals.length) return 0;
+  const slots = new Set();
+  let anyHasType = false;
+  for (const m of meals) {
+    if (!m || typeof m !== "object") continue;
+    const slot = normMealSlot(m.type);
+    if (slot) {
+      anyHasType = true;
+      slots.add(slot);
+    }
+  }
+  if (!anyHasType) return meals.filter(m => m && typeof m === "object").length;
+  return slots.size;
+}
+function isMealDayComplete(day){
+  const meals = Array.isArray(day?.meals) ? day.meals : [];
+  if (meals.length === 0) return false;
+  if (day.mealsComplete === true) return true;
+  if (day.mealsComplete === false) return false;
+  return countDistinctMainMealSlots(meals) >= 2;
+}
 function dayMacros(date){
   const meals = S.days[date]?.meals || [];
-  const res = {kcal:0, protein:0, carbs:0, fat:0, n:meals.length, est:0};
+  const res = {kcal:0, protein:0, carbs:0, fat:0, n:meals.length, est:0, slots:countDistinctMealSlots(meals), mainSlots:countDistinctMainMealSlots(meals)};
   meals.forEach(m => { const e = m.est; if (e && numOr(e.kcal) != null) { res.est++; res.kcal += +e.kcal||0; res.protein += +e.protein||0; res.carbs += +e.carbs||0; res.fat += +e.fat||0; } });
   return res;
 }
@@ -5643,14 +5943,14 @@ function render(){
   applyDocLang();
   const app = $("#app"), tabs = $("#tabs");
   if (!S.ready) return;
-  if (S.consentRequired) { tabs.hidden = true; app.innerHTML = viewConsentGate(); return; }
-  if (S.loadError) { tabs.hidden = true; app.innerHTML = banner(); return; }
-  if (!S.profile || S.editing) { tabs.hidden = true; app.innerHTML = banner() + viewSetup(); return; }
+  if (S.consentRequired) { tabs.hidden = true; app.innerHTML = viewConsentGate(); syncDraftBar(); return; }
+  if (S.loadError) { tabs.hidden = true; app.innerHTML = banner(); syncDraftBar(); return; }
+  if (!S.profile || S.editing) { tabs.hidden = true; app.innerHTML = banner() + viewSetup(); syncDraftBar(); return; }
   const ae = typeof document !== "undefined" ? document.activeElement : null;
   const keepFocus = ae && app.contains?.(ae) && ae.id ? {
     id: ae.id,
     val: "value" in ae ? ae.value : undefined,
-    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.id === "ex-new"),
+    keepVal: !!(ae.dataset?.meal || ae.dataset?.cu || ae.dataset?.lib || ae.dataset?.libLbl || ae.id === "ex-new"),
     start: (() => { try { return ae.selectionStart; } catch { return null; } })(),
     end: (() => { try { return ae.selectionEnd; } catch { return null; } })()
   } : null;
@@ -5671,6 +5971,7 @@ function render(){
     }
   }
   if (S.ed?.ddOpen || S.addEx?.ddOpen) positionExComboList({ allowScroll: false });
+  syncDraftBar();
 }
 function banner(){
   if (S.loadError) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
@@ -5714,9 +6015,11 @@ function viewConsentGate(){
 function ensureSetupUi(){
   if (!S.setupUi) {
     const p = S.profile;
+    const initSched = getScheduleMode(p);
     S.setupUi = {
       planSource: getPlanSource(p),
-      scheduleMode: getScheduleMode(p),
+      scheduleMode: initSched,
+      programScheduleMode: initSched,
       daysPerWeek: clampIntVal(p?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, (p?.trainDays || []).length || 3))),
       importText: "",
       routines: clone(getCustomRoutines(p)),
@@ -5830,7 +6133,7 @@ async function runRoutineAiImport(ctx){
 }
 function viewSetup(){
   const ui = ensureSetupUi();
-  const base = S.profile || {sex:"m", steps:9500, exp:"new", stage:"auto", trainDays:[1,3,5], slot:"eve", equipment:"gym", injuries:[], supps:["creatine","protein"]};
+  const base = S.profile || {sex:"m", steps:9500, exp:"new", stage:"auto", trainDays:[1,3,5], slot:"eve", equipment:"gym", injuries:[], supps:[]};
   const p = ui.draft ? { ...base, ...ui.draft } : base;
   const isCustomPlan = ui.planSource === "custom";
   const isFlex = ui.scheduleMode === "flexible";
@@ -5935,7 +6238,10 @@ async function submitSetup(form){
   const defaultFlexDays = [1, 3, 5];
   const resolvedDays = days.length ? days : (prev.trainDays?.length ? prev.trainDays : defaultFlexDays);
   const daysPerWeek = clampIntVal(g("daysPerWeek") ?? ui?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, resolvedDays.length || 3)));
-  const cleanedRoutines = ui ? sanitizeCustomRoutines(ui.routines, { generateId: true }) : sanitizeCustomRoutines(prev.customRoutines, { generateId: true });
+  const useSetupUiRoutines = !!(ui && planSource === "custom");
+  const cleanedRoutines = useSetupUiRoutines
+    ? sanitizeCustomRoutines(ui.routines, { generateId: true })
+    : sanitizeCustomRoutines(prev.customRoutines, { generateId: true });
   const nextRoutineIds = new Set(cleanedRoutines.map(r => r.id));
   const fields = {
     sex: g("sex") || "m", age: +g("age"), height: +g("height"), weight: +g("weight"), bf: g("bf") === "" ? null : +g("bf"),
@@ -7023,6 +7329,311 @@ function returnBannerCard(){
   </section>`;
 }
 
+function prefersReducedMotion(){
+  try { return !!(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
+}
+function scrollElBelowDateBar(el, { focus = false } = {}){
+  if (!el) return;
+  const behavior = prefersReducedMotion() ? "auto" : "smooth";
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function" && typeof el.getBoundingClientRect === "function") {
+    const topBar = $("#dateBar");
+    const barH = topBar && typeof topBar.getBoundingClientRect === "function" ? topBar.getBoundingClientRect().height : 56;
+    const targetY = Math.max(0, Math.round(el.getBoundingClientRect().top + (window.scrollY || 0) - barH - 8));
+    try { window.scrollTo({ top: targetY, behavior }); } catch { try { window.scrollTo(0, targetY); } catch {} }
+  } else if (typeof el.scrollIntoView === "function") {
+    try { el.scrollIntoView({ behavior, block: "start" }); } catch {}
+  }
+  if (focus) focusEl(el, { preventScroll: true });
+}
+function findMissingWeightItems(plan, d, date){
+  const items = [];
+  const exList = Array.isArray(plan?.ex) ? plan.ex : [];
+  for (let i = 0; i < exList.length; i++) {
+    const e = exList[i], de = d?.exercises?.[i];
+    if (!isWeightedEx(e) || !Array.isArray(de?.sets)) continue;
+    const missingSets = [];
+    for (let j = 0; j < de.sets.length; j++) {
+      const st = de.sets[j];
+      const r = numOr(st?.r);
+      const wBlank = String(st?.w ?? "").trim() === "";
+      if (r != null && r > 0 && wBlank) missingSets.push(j);
+    }
+    if (!missingSets.length) continue;
+    let refW = null, refSource = null;
+    const firstMissing = missingSets[0];
+    for (let j = firstMissing - 1; j >= 0; j--) {
+      const w = numOr(de.sets[j]?.w);
+      if (w != null && w > 0) { refW = w; refSource = "sameCard"; break; }
+    }
+    if (refW == null) {
+      for (let j = 0; j < de.sets.length; j++) {
+        const w = numOr(de.sets[j]?.w);
+        if (w != null && w > 0) { refW = w; refSource = "sameCard"; break; }
+      }
+    }
+    if (refW == null) {
+      const s = suggest(e, date, plan.deload);
+      if (s.lastW != null && s.lastW > 0) { refW = s.lastW; refSource = "lastSession"; }
+    }
+    items.push({ i, name: e.name, label: exName(e.name), missingSets, refW, refSource });
+  }
+  return items;
+}
+function isLoggedWorkoutDirty(d, savedW){
+  if (!d || !savedW?.done) return false;
+  if (String(d.feel ?? "") !== String(savedW.feel ?? "")) return true;
+  if (String(d.pain || "none") !== String(savedW.pain || "none")) return true;
+  if (String(d.painArea ?? "") !== String(savedW.painArea ?? "")) return true;
+  if (String(d.note ?? "") !== String(savedW.note ?? "")) return true;
+  const dex = Array.isArray(d.exercises) ? d.exercises : [];
+  const sex = Array.isArray(savedW.exercises) ? savedW.exercises : [];
+  if (dex.length !== sex.length) return true;
+  for (let i = 0; i < dex.length; i++) {
+    const ds = Array.isArray(dex[i]?.sets) ? dex[i].sets : [];
+    const ss = Array.isArray(sex[i]?.sets) ? sex[i].sets : [];
+    if (ds.length !== ss.length) return true;
+    for (let j = 0; j < ds.length; j++) {
+      if (String(ds[j]?.w ?? "") !== String(ss[j]?.w ?? "") || String(ds[j]?.r ?? "") !== String(ss[j]?.r ?? "")) return true;
+    }
+  }
+  return false;
+}
+function workoutDraftProgress(date = S.date){
+  if (!S.ready || S.consentRequired || S.loadError || !S.profile || S.editing || S.tab !== "today") return null;
+  if (S.exNoteOpen || S.ed || S.addEx || S.missingWeightModal) return null;
+  const plan = planFor(date);
+  if (!plan?.key || !Array.isArray(plan.ex) || !plan.ex.length) return null;
+  const day = S.days[date] || {};
+  const d = getDraft(date, plan);
+  let doneEx = 0, filledSets = 0;
+  for (const ex of (d.exercises || [])) {
+    let exHas = false;
+    for (const st of (ex?.sets || [])) {
+      if (String(st?.w ?? "").trim() !== "" || String(st?.r ?? "").trim() !== "") {
+        filledSets++;
+        exHas = true;
+      }
+    }
+    if (exHas) doneEx++;
+  }
+  const logged = !!day.workout?.done;
+  if (!logged) {
+    if (filledSets <= 0) return null;
+    return { doneEx, totalEx: plan.ex.length, filledSets, editing: false };
+  }
+  const editing = !!(S.editingLogged || isLoggedWorkoutDirty(d, day.workout));
+  if (!editing) return null;
+  return { doneEx, totalEx: plan.ex.length, filledSets, editing: true };
+}
+function draftBarLabelText(prog){
+  if (!prog) return "";
+  const vars = {
+    done: prog.doneEx,
+    total: prog.totalEx,
+    sets: prog.filledSets,
+    exWord: fmtPlural(prog.totalEx, "exercise"),
+    setWord: fmtPlural(prog.filledSets, "set")
+  };
+  return t(prog.editing ? "today.draftBarEditing" : "today.draftBar", vars);
+}
+function draftBarHtml(prog){
+  const hidden = !prog;
+  return `<div id="draft-bar-wrap" class="draft-bar-wrap"${hidden ? " hidden" : ""} role="region" aria-label="${esc(t("today.draftGoSave"))}"><div class="draft-bar"><span id="draft-bar-text" class="draft-bar-text">${esc(prog ? draftBarLabelText(prog) : "")}</span><button type="button" class="btn primary small draft-bar-cta" id="draft-bar-cta" data-act="jump-save-workout">${esc(t("today.draftGoSave"))}</button></div></div>`;
+}
+function syncDraftBar(){
+  const prog = workoutDraftProgress(S.date);
+  const wrap = typeof document !== "undefined" ? $("#draft-bar-wrap") : null;
+  const visible = !!(prog && wrap);
+  if (wrap) {
+    wrap.hidden = !visible;
+    if (visible) {
+      const txt = $("#draft-bar-text");
+      if (txt) txt.textContent = draftBarLabelText(prog);
+      const tabs = $("#tabs");
+      if (tabs && !tabs.hidden && typeof tabs.getBoundingClientRect === "function" && wrap.style?.setProperty) {
+        const h = Math.round(tabs.getBoundingClientRect().height);
+        if (h > 0) wrap.style.setProperty("--tabs-h", `${h}px`);
+      }
+    }
+  }
+  if (typeof document !== "undefined" && document.body?.classList) {
+    document.body.classList.toggle("has-draft-bar", visible);
+  }
+}
+function syncTodaySetHelpers(i){
+  if (typeof document === "undefined" || S.tab !== "today" || !S.profile) return;
+  const plan = planFor(S.date);
+  const e = plan?.ex?.[i];
+  if (!e || !isWeightedEx(e)) return;
+  const d = getDraft(S.date, plan);
+  const sets = d?.exercises?.[i]?.sets || [];
+  const locked = !!(plan.custom && isTodayAiLocked(S.date));
+  const useLastBtn = document.getElementById ? document.getElementById(`ex-use-last-${i}`) : null;
+  if (useLastBtn) {
+    const anyEmptyW = sets.some(st => String(st?.w ?? "").trim() === "");
+    useLastBtn.hidden = locked || !anyEmptyW;
+  }
+  const exLabel = exName(e.name);
+  for (let j = 1; j < sets.length; j++) {
+    const row = document.getElementById ? document.getElementById(`set-same-row-${i}-${j}`) : null;
+    const btn = document.getElementById ? document.getElementById(`set-same-${i}-${j}`) : null;
+    if (!row || !btn) continue;
+    const prevW = numOr(sets[j - 1]?.w);
+    const curBlank = String(sets[j]?.w ?? "").trim() === "";
+    const show = !locked && prevW != null && prevW > 0 && curBlank;
+    row.hidden = !show;
+    if (show) {
+      if (btn.dataset) btn.dataset.w = String(prevW);
+      else btn.setAttribute?.("data-w", String(prevW));
+      btn.setAttribute?.("aria-label", t("ex.samePrevWAria", {ex: exLabel, n: j + 1, w: prevW}));
+    }
+  }
+}
+function workoutDoneSummaryHtml(date, plan, day){
+  const w = day?.workout;
+  if (!w?.done || !plan?.key) return "";
+  let loggedEx = 0, loggedSets = 0;
+  for (const ex of (w.exercises || [])) {
+    let has = false;
+    for (const st of (ex?.sets || [])) {
+      if (String(st?.r ?? "").trim() !== "" || String(st?.w ?? "").trim() !== "") {
+        loggedSets++;
+        has = true;
+      }
+    }
+    if (has) loggedEx++;
+  }
+  const title = date === todayStr() ? t("today.doneSummaryTitle") : t("today.doneSummaryTitleDay");
+  const planHeading = progTitle(plan.key, plan.routineName);
+  const stats = t("today.doneSummaryStats", { ex: loggedEx, sets: loggedSets, exWord: fmtPlural(loggedEx, "exercise"), setWord: fmtPlural(loggedSets, "set") });
+  const feelTxt = w.feel ? feelLabel(w.feel) : "";
+  return `<section class="card" id="workout-done-summary" tabindex="-1" aria-labelledby="workout-done-summary-title">
+    <div class="row between">
+      <div><span class="eyebrow">${esc(title)}</span><h2 id="workout-done-summary-title">${esc(planHeading)}</h2></div>
+      <span class="chip on">${esc(t("today.done"))}</span>
+    </div>
+    <p class="small">${esc(stats)}${feelTxt ? ` · ${esc(feelTxt)}` : ""}</p>
+    <div class="row"><button type="button" class="btn small" data-act="scroll-logged-sets">${esc(t("today.doneSummaryEdit"))}</button></div>
+  </section>`;
+}
+function missingWeightModalHtml(date){
+  const m = S.missingWeightModal;
+  if (!m || m.date !== date || !Array.isArray(m.items) || !m.items.length) return "";
+  const items = m.items;
+  const allHaveRef = items.every(it => it.refW != null && it.refW > 0);
+  const sep = getLang() === "en" ? ", " : "、";
+  const listHtml = items.map(it => {
+    const setsStr = it.missingSets.map(j => j + 1).join(sep);
+    const line = it.refW != null && it.refW > 0
+      ? t(it.refSource === "sameCard" ? "mw.itemRefSame" : "mw.itemRefLast", { ex: it.label, sets: setsStr, w: it.refW })
+      : t("mw.itemSets", { ex: it.label, sets: setsStr });
+    return `<li>${esc(line)}</li>`;
+  }).join("");
+  const fillBtnLabel = items.length === 1
+    ? t(items[0].refSource === "sameCard" ? "mw.fillSaveSingleSame" : "mw.fillSaveSingleLast", { w: items[0].refW })
+    : t("mw.fillSaveMulti");
+  return `<div class="modal-backdrop" id="missing-weight-backdrop" data-act="mw-backdrop">
+    <div class="modal-dialog" id="missing-weight-dialog" role="dialog" aria-modal="true" aria-labelledby="mw-title" aria-describedby="mw-desc">
+      <h2 id="mw-title">${esc(t("mw.title"))}</h2>
+      <p id="mw-desc" class="small muted">${esc(t("mw.desc"))}</p>
+      <ul class="modal-list">${listHtml}</ul>
+      <div class="modal-acts">
+        ${allHaveRef ? `<button type="button" class="btn primary block" id="mw-fill-save" data-act="mw-fill-save">${esc(fillBtnLabel)}</button>` : ""}
+        <button type="button" class="btn ${allHaveRef ? "" : "primary "}block" id="mw-go-back" data-act="mw-back">${esc(t("mw.goBack"))}</button>
+        <button type="button" class="btn block" id="mw-reps-only" data-act="mw-reps-only">${esc(t("mw.repsOnly"))}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function commitWorkoutSave({ skipMissingWeightCheck = false, fillMissingWeights = false, triggerBtn = null } = {}){
+  if (S.busy.saveWorkout) return;
+  flushTodayDomInputs();
+  const date = S.date, plan = planFor(date), d = getDraft(date, plan);
+  if (!plan.ex.length) { toast(t("today.emptyCustomMsg")); return; }
+  const any = d.exercises.some(e => e.sets.some(s => s.r !== ""));
+  if (!any) { toast(t("toast.needOneSet")); return; }
+  if (fillMissingWeights) {
+    const missing = findMissingWeightItems(plan, d, date);
+    for (const item of missing) {
+      if (item.refW != null && item.refW > 0) {
+        const sets = d.exercises?.[item.i]?.sets;
+        if (!Array.isArray(sets)) continue;
+        for (const j of item.missingSets) {
+          if (sets[j] && numOr(sets[j].r) > 0 && String(sets[j].w ?? "").trim() === "") {
+            sets[j].w = String(item.refW);
+          }
+        }
+      }
+    }
+    persistDrafts();
+  } else if (!skipMissingWeightCheck) {
+    const missing = findMissingWeightItems(plan, d, date);
+    if (missing.length) {
+      S.missingWeightModal = { date, planKey: plan.key, items: missing };
+      render();
+      focusEl($("#mw-fill-save") || $("#mw-go-back"));
+      return;
+    }
+  }
+  S.missingWeightModal = null;
+  clearSyncDraftTimers(draftKey(date, plan.key));
+  S.busy.saveWorkout = true;
+  if (triggerBtn) triggerBtn.disabled = true;
+  const prevDay = S.days[date] || {};
+  const prevSess = sessionBucket(prevDay, plan.key);
+  const hadCustomizations = plan.key === "custom"
+    || !!plan.isSnapshot
+    || !!(prevSess?.exEdits && Object.keys(prevSess.exEdits).length)
+    || !!(prevSess?.extra?.ex?.length)
+    || !!(prevSess?.removedEx?.length)
+    || !!(prevDay.exEdits && Object.keys(prevDay.exEdits).length)
+    || !!(prevDay.extra?.ex?.length)
+    || !!(prevDay.removedEx?.length)
+    || plan.ex.some(e => e.extra || e.why === "只今天替换" || e.why === "只今天调整");
+  const routineId = plan.routineId || (isCustomRoutineKey(plan.key) ? plan.key : undefined);
+  const routineName = plan.routineName || (routineId ? findCustomRoutine(routineId)?.name : undefined);
+  const w = JSON.parse(JSON.stringify({...clone(d), key:plan.key, ...(routineId ? {routineId} : {}), ...(routineName ? {routineName} : {}), slot:plan.slot, deload:!!plan.deload, done:true, savedAt:new Date().toISOString(),
+    plan:plan.ex.map(e => ({...(e.exId ? {exId:e.exId} : {}), name:e.name, sets:e.sets, lo:e.lo, hi:e.hi, timed:isTimedEx(e), ...(e.restSec ? {restSec:e.restSec} : {}), rest:e.rest, inc:e.inc, ...(e.bw ? {bw:true} : {}), orig:e.orig, why:e.why, ...(e.extra ? {extra:true} : {})}))}));
+  try {
+    await updateDay(date, day => {
+      day.workout = {...(day.workout || {}), ...clone(w)};
+      delete day.override;
+      delete day.workoutDraft;
+      delete day.extra;
+      delete day.lockedKey;
+      delete day.removedEx;
+      if (day.sessions && hasOwn(day.sessions, plan.key)) {
+        delete day.sessions[plan.key];
+        if (!Object.keys(day.sessions).length) delete day.sessions;
+      }
+    }, {quiet:true});
+    backupWorkout(date, w);
+    if (S.restTimer && (!S.restTimer.date || S.restTimer.date === date)) resetRestTimerState();
+    delete S.drafts[draftKey(date, plan.key)];
+    delete S.lastSyncedDrafts[draftKey(date, plan.key)];
+    persistDrafts();
+    persistDraftBaselines();
+    S.ed = null; S.addEx = null; resetTodayAiForDate(date); S.switchConfirm = null; S.editingLogged = false;
+    const srpSeenIds = new Set();
+    const cleanPlanEx = w.plan.map(x => { const { exId: _dropExId, ...rest } = x || {}; return sanitizeCustomExercise(rest, { generateId: true, seenExIds: srpSeenIds }); }).filter(Boolean);
+    if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
+      const defName = (plan.key === "custom" || plan.isSnapshot)
+        ? (cleanRoutineText(routineName, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", { n: getCustomRoutines().length + 1 }))
+        : cleanRoutineText((routineName || progLabel(plan.key)) + t("rt.customSuffix"), CUSTOM_ROUTINE_NAME_MAX);
+      S.saveRoutinePrompt = { date, name: defName, exercises: cleanPlanEx, baseKey: plan.key };
+    }
+    render();
+    toast(t("toast.workoutSaved"));
+    if (S.tab === "today" && S.date === date) {
+      scrollElBelowDateBar($("#workout-done-summary") || $("#today-plan-card"), { focus: true });
+    }
+  } catch {
+    rearmSyncDraftIfPending(date, plan.key);
+  }
+  finally { S.busy.saveWorkout = false; if (triggerBtn) triggerBtn.disabled = false; }
+}
+
 function viewToday(){
   const p = S.profile, date = S.date, plan = planFor(date), day = S.days[date] || {}, tg = targets(), m = dayMacros(date), dt = dayTargets(date);
   const wk = weekIndex(date) + 1;
@@ -7036,6 +7647,10 @@ function viewToday(){
     const d = getDraft(date, plan), done = day.workout?.done;
     const planHeading = progTitle(plan.key, plan.routineName);
     const noEx = plan.ex.length === 0;
+    if (done) {
+      html += workoutDoneSummaryHtml(date, plan, day);
+      html += saveRoutinePromptCard(date);
+    }
     html += `<section class="card" id="today-plan-card">
       <div class="row between"><div><span class="eyebrow">${esc(t("today.eyebrow", {wk, slot:slotLabel(plan.slot), preview:isFuture?t("today.previewSuffix"):""}))}</span><h2 id="today-plan-heading" tabindex="-1">${esc(planHeading)}${plan.deload?esc(t("today.deloadSuffix")):""}</h2></div>
       ${done ? `<span class="chip on">${esc(t("today.done"))}</span>` : ""}</div>
@@ -7048,7 +7663,7 @@ function viewToday(){
       ${!done && plan.custom && !noEx ? todayAiComposer(plan, date, false) : ""}
       ${noEx ? (plan.custom && !done && window.ritual?.importRoutine && S.sample ? `<div class="ex-empty today-ai-empty" id="today-empty-ex">${todayAiComposer(plan, date, true)}</div>` : `<div class="ex-empty" id="today-empty-ex"><p class="small muted">${esc(t("today.emptyCustomMsg"))}</p></div>`) : plan.ex.map((e,i) => exCard(e, i, d, date, plan)).join("")}
       ${addExercisePanel(plan, date)}
-      <div class="ex"><b>${esc(t("today.feel"))}</b>
+      <div class="ex" id="workout-save-section"><b>${esc(t("today.feel"))}</b>
         <div class="row">${[1,2,3,4,5].map(n => `<button type="button" class="chip ${+d.feel===n?"on":""}" aria-pressed="${+d.feel===n}" data-act="feel" data-v="${n}">${esc(feelLabel(n))}</button>`).join("")}</div>
         <b>${esc(t("today.pain"))}</b>
         <div class="row">${[["none",t("today.painNone")],["mild",t("today.painMild")],["pain",t("today.painBad")]].map(([k,l]) => `<button type="button" class="chip ${d.pain===k?"on":""}" aria-pressed="${d.pain===k}" data-act="pain" data-v="${k}">${esc(l)}</button>`).join("")}</div>
@@ -7056,7 +7671,7 @@ function viewToday(){
         <label>${esc(t("today.note"))}<textarea id="w-note" data-f="note" placeholder="${esc(t("today.notePh"))}">${esc(d.note)}</textarea></label>
       </div>
       ${done ? "" : `<p class="small muted">${esc(t("today.draftHint"))}</p>`}
-      <button type="button" class="btn primary block" data-act="save-workout"${noEx ? " disabled" : ""}>${esc(done ? t("today.updateWorkout") : t("today.saveWorkout"))}</button>
+      <button type="button" class="btn primary block" id="save-workout-btn" data-act="save-workout"${noEx ? " disabled" : ""}>${esc(done ? t("today.updateWorkout") : t("today.saveWorkout"))}</button>
     </section>`;
   } else {
     const next = nextKey(date);
@@ -7068,7 +7683,7 @@ function viewToday(){
       ${overrideRow(plan, day)}
     </section>`;
   }
-  html += saveRoutinePromptCard(date);
+  if (!plan.key || !day.workout?.done) html += saveRoutinePromptCard(date);
   // 有氧运动（力量日与休息日皆可记录，不影响热量目标）
   html += cardioCard(date, day);
   // 打卡
@@ -7096,7 +7711,7 @@ function viewToday(){
   if ((p.supps||[]).includes("vitd")) sup.push(t("today.suppVitd"));
   if ((p.supps||[]).includes("fishoil")) sup.push(t("today.suppFishoil"));
   if (sup.length) html += `<section class="card"><h3>${esc(t("today.suppTitle"))}</h3><ul class="clean small">${sup.map(s=>`<li>${esc(s)}</li>`).join("")}</ul></section>`;
-  return html + weekStrip() + `</div>`;
+  return html + weekStrip() + `</div>` + draftBarHtml(workoutDraftProgress(date)) + missingWeightModalHtml(date);
 }
 function exCard(e, i, d, date, plan){
   const s = suggest(e, date, plan.deload), de = d.exercises[i], exLabel = exName(e.name);
@@ -7142,6 +7757,10 @@ function exCard(e, i, d, date, plan){
         </div>`
       : "";
   const showAddOnHowBar = !!(noteKey && !savedNote && !noteOpen);
+  const weighted = isWeightedEx(e);
+  const lastW = weighted && s.lastW != null && s.lastW > 0 ? s.lastW : null;
+  const locked = !!(plan.custom && isTodayAiLocked(date));
+  const hasEmptyWeight = weighted && de.sets.some(st => String(st.w ?? "").trim() === "");
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
     <div class="ex-h"><b id="ex-h-${i}">${esc(exLabel)}</b><span class="presc">${esc(fmtPresc(e.sets, e.lo, e.hi, tm))}</span></div>
     ${e.why ? `<span class="small muted">${e.name !== e.orig ? esc(t("ex.swappedFrom", {orig:exName(e.orig)})) : ""}${esc(fmtWhy(e.why))}</span>` : ""}
@@ -7151,11 +7770,19 @@ function exCard(e, i, d, date, plan){
     ${s.stall ? `<p class="tip warn">${esc(t("ex.stall"))}</p>` : ""}
     ${warm}
     ${noteHtml}
-    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel, noteBusy })}
+    ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel, noteBusy, dupBase: plan.ex.slice(0, i).some(prev => baseName(prev.name) === baseName(e.name)) })}
+    ${lastW != null ? `<div class="ex-wref" id="ex-wref-${i}">
+      <span class="ex-wref-txt">${esc(t("ex.lastWeightRef", {w: lastW}))}</span>
+      <button type="button" class="chip ex-wref-btn" id="ex-use-last-${i}" data-act="use-last-w" data-v="${i}" data-w="${esc(lastW)}" aria-label="${esc(t("ex.useLastWAria", {ex: exLabel, w: lastW}))}"${!hasEmptyWeight || locked ? " hidden" : ""}>${esc(t("ex.useLastW", {w: lastW}))}</button>
+    </div>` : ""}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
-    ${de.sets.map((st,j) => `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
-      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${s.w!=null?esc(s.w):""}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${plan.custom && isTodayAiLocked(date) ? " disabled" : ""}>
-      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${plan.custom && isTodayAiLocked(date) ? " disabled" : ""}>`).join("")}
+    ${de.sets.map((st,j) => {
+      const prevW = weighted && j > 0 ? numOr(de.sets[j - 1]?.w) : null;
+      const showSame = weighted && j > 0 && !locked && prevW != null && prevW > 0 && String(st.w ?? "").trim() === "";
+      return `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
+      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${weighted ? "kg" : (s.w!=null?esc(s.w):"")}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>
+      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>` + (weighted && j > 0 ? `<div class="set-same-row" id="set-same-row-${i}-${j}"${showSame ? "" : " hidden"}><button type="button" class="chip set-same-btn" id="set-same-${i}-${j}" data-act="copy-prev-w" data-v="${i}.${j}" data-w="${showSame ? esc(prevW) : ""}" aria-label="${esc(t("ex.samePrevWAria", {ex: exLabel, n: j + 1, w: showSame ? prevW : ""}))}">${esc(t("ex.samePrevW"))}</button></div>` : "");
+    }).join("")}
     </div>
     ${!plan.saved && !S.days[date]?.workout?.done ? `<div class="ex-set-bar" role="group" aria-label="${esc(exLabel)}">
       <button type="button" class="btn small" id="ex-set-add-${i}" data-act="ex-set-add" data-v="${i}" aria-label="${esc(t("ex.addSetAria", {ex:exLabel}))}"${de.sets.length >= 10 || (plan.custom && isTodayAiLocked(date)) ? " disabled" : ""}>${esc(t("ex.addSet"))}</button>
@@ -7319,7 +7946,11 @@ function positionExComboList({ allowScroll = false } = {}){
     const vvBottom = vvTop + vvH;
     const bottomNav = $("#tabs");
     const navRect = bottomNav && !bottomNav.hidden && typeof bottomNav.getBoundingClientRect === "function" ? bottomNav.getBoundingClientRect() : null;
-    const usableBottom = Math.min(vvBottom, navRect && navRect.height > 0 && navRect.top < vvBottom ? navRect.top : vvBottom) - 6;
+    const draftBar = $("#draft-bar-wrap");
+    const draftRect = draftBar && !draftBar.hidden && typeof draftBar.getBoundingClientRect === "function" ? draftBar.getBoundingClientRect() : null;
+    const navTop = navRect && navRect.height > 0 && navRect.top < vvBottom ? navRect.top : vvBottom;
+    const draftTop = draftRect && draftRect.height > 0 && draftRect.top < navTop ? draftRect.top : navTop;
+    const usableBottom = Math.min(vvBottom, draftTop) - 6;
     const topBar = $(".top");
     const topRect = topBar && typeof topBar.getBoundingClientRect === "function" ? topBar.getBoundingClientRect() : null;
     const compactVp = vvH < 420;
@@ -8611,8 +9242,13 @@ function macroBars(tg, m){
     const curFmt = fmtMacro(k, cur) || "0", tgtFmt = fmtMacro(k, tgt) || "0";
     return `<div class="macro"><span class="macro-lbl">${esc(l)}</span><div class="bar"><i class="${cur>tgt*1.05?"over":""}" style="width:${pct}%"></i></div><span class="num macro-val">${curFmt} / ${tgtFmt}${unit}</span></div>`;
   };
+  const summary = !m.n
+    ? t("macro.empty")
+    : (m.slots != null && m.slots !== m.n
+        ? t("macro.summaryGrouped", {slots: m.slots, slotWord: fmtPlural(m.slots, "meal time"), n: m.n, itemWord: fmtPlural(m.n, "item"), est: m.est})
+        : t("macro.summary", {n: m.slots ?? m.n, est: m.est, mealWord: fmtPlural(m.slots ?? m.n, "meal")}));
   return `<div class="macro-bars">${row("kcal",t("macro.kcal"),m.kcal,tg.kcal," kcal")}${row("protein",t("macro.protein"),m.protein,tg.protein," g")}${row("carbs",t("macro.carbs"),m.carbs,tg.carbs," g")}${row("fat",t("macro.fat"),m.fat,tg.fat," g")}</div>
-  <p class="small muted">${esc(m.n ? t("macro.summary", {n:m.n, est:m.est, mealWord:fmtPlural(m.n, "meal")}) : t("macro.empty"))}</p>`;
+  <p class="small muted">${esc(summary)}</p>`;
 }
 
 /* ---- 饮食 ---- */
@@ -8841,8 +9477,53 @@ function getMealTextDraft(date = S.date){
 function setMealTextDraft(date = S.date, val = ""){
   lsSet(mealTextKey(date), String(val ?? ""));
 }
+function mealsCompleteSwitchHtml(date, day, m){
+  const meals = Array.isArray(day?.meals) ? day.meals : [];
+  if (!meals.length) return "";
+  const complete = isMealDayComplete(day);
+  const manual = day?.mealsComplete === true || day?.mealsComplete === false;
+  const mainN = m?.mainSlots ?? countDistinctMainMealSlots(meals);
+  const label = date === todayStr() ? t("food.completeToday") : t("food.completeDay");
+  const stateTxt = complete ? t("food.completeOn") : t("food.completeOff");
+  const hint = manual
+    ? t(complete ? "food.completeManualOnHint" : "food.completeManualOffHint")
+    : t(complete ? "food.completeAutoOnHint" : "food.completeAutoOffHint", { main: mainN, mainWord: fmtPlural(mainN, "main meal") });
+  return `<div class="meal-complete-box">
+    <button type="button" id="meals-complete-toggle" role="switch" aria-checked="${complete}" aria-describedby="meals-complete-hint" class="meal-complete-switch${complete ? " on" : ""}" data-act="toggle-meals-complete">
+      <span class="meal-complete-lbl">${esc(label)}</span>
+      <span class="switch-meta"><span class="switch-state">${esc(stateTxt)}</span><span class="switch-track" aria-hidden="true"></span></span>
+    </button>
+    <p id="meals-complete-hint" class="small muted">${esc(hint)}</p>
+  </div>`;
+}
+function renderGroupedMealCards(meals){
+  if (!Array.isArray(meals) || !meals.length) return "";
+  const groups = new Map();
+  for (const slot of MEAL_TYPES) groups.set(slot, []);
+  for (const m of meals) {
+    const slot = normMealSlot(m?.type) || "加餐";
+    if (!groups.has(slot)) groups.set(slot, []);
+    groups.get(slot).push(m);
+  }
+  const out = [];
+  for (const [slot, items] of groups.entries()) {
+    if (!items.length) continue;
+    let slotKcal = 0, hasEst = false;
+    for (const item of items) {
+      if (item?.est && numOr(item.est.kcal) != null) { hasEst = true; slotKcal += +item.est.kcal || 0; }
+    }
+    const meta = hasEst
+      ? t("food.slotItemsKcal", { n: items.length, itemWord: fmtPlural(items.length, "item"), kcal: fmtMacro("kcal", slotKcal) || "0" })
+      : t("food.slotItems", { n: items.length, itemWord: fmtPlural(items.length, "item") });
+    out.push(`<div class="meal-slot-group" data-meal-slot="${esc(slot)}">
+      <div class="meal-slot-head"><b>${esc(mealTypeLabel(slot))}</b><span class="small muted num">${esc(meta)}</span></div>
+      ${items.map(mealCard).join("")}
+    </div>`);
+  }
+  return out.join("");
+}
 function viewFood(){
-  const date = S.date, tg = dayTargets(date), m = dayMacros(date), meals = S.days[date]?.meals || [];
+  const date = S.date, day = S.days[date] || {}, tg = dayTargets(date), m = dayMacros(date), meals = day.meals || [];
   const mode = mealMode();
   const defType = defaultMealType();
   const curType = S.mtype && MEAL_TYPES.includes(S.mtype) ? S.mtype : defType;
@@ -8853,6 +9534,7 @@ function viewFood(){
   const shortcutsHtml = mealShortcutsHtml(curType, savingMeal);
   return `<h1 class="sr">${esc(t("tab.food"))} · ${esc(fmtDate(date))}</h1>` + dateBar() + `<div class="stack">
   <section class="card" id="food-targets-card"><div class="row between"><h2>${esc(t("food.targetsTitle", {suffix}))}</h2><span class="small muted">${esc(stageLabel(tg.st))}</span></div>${foodRemainingHtml(tg, m)}${macroBars(tg, m)}
+    ${mealsCompleteSwitchHtml(date, day, m)}
     <p class="small muted">${esc(t("food.targetsHint"))}</p></section>
   <section class="card"><h2>${esc(t("food.logTitle"))}</h2>
     <div class="row" role="radiogroup" aria-label="${esc(t("food.mealTypeAria"))}">${MEAL_TYPES.map(x => `<label class="checks" style="display:inline-flex"><input type="radio" name="mtype" value="${x}" ${x===curType?"checked":""}><span>${esc(mealTypeLabel(x))}</span></label>`).join("")}</div>
@@ -8876,8 +9558,8 @@ function viewFood(){
     ${mode === "ai" ? `${aiBudgetNotice()}<p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>` : ""}
     ${S.assets ? "" : `<p class="small muted">${esc(t("food.localPhotoHint"))}</p>`}
   </section>
-  <section class="card"><h2>${esc(date === todayStr() ? t("food.eatenTitle") : t("food.eatenTitleDay"))}</h2>
-    ${meals.length ? `<div class="stack">${meals.map(mealCard).join("")}</div>` : `<p class="muted">${esc(t("food.eatenEmpty"))}</p>`}
+  <section class="card" id="food-eaten-card"><h2>${esc(date === todayStr() ? t("food.eatenTitle") : t("food.eatenTitleDay"))}</h2>
+    ${meals.length ? `<div class="stack">${renderGroupedMealCards(meals)}</div>` : `<p class="muted">${esc(t("food.eatenEmpty"))}</p>`}
   </section></div>`;
 }
 function mealCard(m){
@@ -9387,17 +10069,17 @@ function dayTdee(date){
 function balanceSeries(span=14){
   const td = todayStr(), out = [];
   for (let i = span-1; i >= 0; i--) {
-    const date = addDays(td, -i), m = dayMacros(date);
+    const date = addDays(td, -i), day = S.days[date], m = dayMacros(date);
     if (!m.est) { out.push({date, none:true}); continue; }
     const baseTdee = dayTdee(date), cardioKcal = dayCardioBalanceKcal(date), tdee = baseTdee + cardioKcal;
-    // 估算过的餐少于 3 顿，多半没记全：画出来但不算进平均
-    out.push({date, kcal:m.kcal, baseTdee, cardioKcal, tdee, bal:m.kcal - tdee, partial: m.est < 3 && date !== td, today: date === td});
+    const complete = isMealDayComplete(day);
+    out.push({date, kcal:m.kcal, baseTdee, cardioKcal, tdee, bal:m.kcal - tdee, complete, partial: !complete, today: date === td});
   }
   return out;
 }
 function balanceCard(){
   const ser = balanceSeries(14), td = todayStr(), tg = targets(), st = tg.st;
-  const last7 = ser.slice(-7).filter(d => !d.none && !d.partial && !d.today);
+  const last7 = ser.slice(-7).filter(d => !d.none && d.complete);
   const planBal = Math.round((tg.kcal - tg.tdee)/10)*10;
   const range = st === "cut" ? t("log.balRangeCut") : st === "bulk" ? t("log.balRangeBulk") : t("log.balRangeMaintain");
   if (!ser.some(d => !d.none)) return `<section class="card"><h2>${esc(t("log.balTitle"))}</h2><p class="small muted">${esc(t("log.balEmpty"))}</p></section>`;
@@ -9430,11 +10112,11 @@ function balanceChart(ser, planBal){
   const bars = ser.map((d,i) => { if (d.none) return "";
     const y0 = y(0), y1 = y(d.bal), top = Math.min(y0,y1), h = Math.max(1, Math.abs(y1-y0));
     const col = d.bal >= 0 ? "var(--warn)" : "var(--accent)";
-    const flag = d.partial ? t("log.balFlagPartial") : d.today ? t("log.balFlagToday") : "";
+    const flag = d.partial ? t("log.balFlagPartial") : "";
     const title = d.cardioKcal > 0
       ? t("log.balBarTitleCardio", {date:d.date, kcal:d.kcal, tdee:d.tdee, base:d.baseTdee, cardio:d.cardioKcal, bal:(d.bal>0?"+":"")+d.bal, flag})
       : t("log.balBarTitle", {date:d.date, kcal:d.kcal, tdee:d.tdee, bal:(d.bal>0?"+":"")+d.bal, flag});
-    return `<rect x="${(x(i)+bw*0.18).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${col}" opacity="${d.partial||d.today?0.35:1}"><title>${esc(title)}</title></rect>`; }).join("");
+    return `<rect x="${(x(i)+bw*0.18).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${col}" opacity="${d.partial?0.35:1}"><title>${esc(title)}</title></rect>`; }).join("");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("log.balChartAria"))}">
     <g fill="var(--muted)" font-size="10" font-family="Barlow Condensed, sans-serif">
       <text x="2" y="${y(0)+3}">0</text>${hi-pad > 60 ? `<text x="2" y="${y(hi-pad)+3}">+${Math.round(hi-pad)}</text>` : ""}${lo+pad < -60 ? `<text x="2" y="${y(lo+pad)+3}">${Math.round(lo+pad)}</text>` : ""}
@@ -9445,12 +10127,12 @@ function balanceChart(ser, planBal){
   </svg><p class="small muted">${esc(t("log.balLegend", {plan:planBal !== 0 ? t("log.balLegendPlan") : ""}))}</p>`;
 }
 function balanceText(lang = getLang()){
-  const full = balanceSeries(14).filter(d => !d.none && !d.partial && !d.today);
+  const full = balanceSeries(14).filter(d => !d.none && d.complete);
   if (lang === "en") {
-    if (!full.length) return "No days with 3+ estimated meals in the last 14 days";
+    if (!full.length) return "No fully logged nutrition days in the last 14 days";
     return `Across ${full.length} fully logged ${fmtPlural(full.length, "day")} in the last 14 days, avg ${Math.round(mean(full.map(d => d.bal)))} kcal/day (intake − est. expenditure incl. net cardio; negative = deficit)`;
   }
-  if (!full.length) return "最近 14 天没有记全三顿的日子";
+  if (!full.length) return "最近 14 天没有记全饮食的日子";
   return `最近 14 天记全的 ${full.length} 天，平均每天 ${Math.round(mean(full.map(d => d.bal)))} kcal（吃进 − 估算消耗含已记有氧，负数是缺口）`;
 }
 function rateColor(r){ const st = stageOf(S.profile); if (st === "cut") return r <= -0.5 && r >= -1 ? "var(--good)" : "var(--warn)"; if (st === "bulk") return r > 0 && r < 0.3 ? "var(--good)" : "var(--warn)"; return Math.abs(r) < 0.8 ? "var(--good)" : "var(--warn)"; }
@@ -9481,7 +10163,13 @@ function dayRow(d){
     const summary = cardio.map(c => formatCardioDailyItem(c, getLang(), d.date)).join(getLang() === "en" ? ", " : "、");
     tags.push(`<span class="chip">${esc(t("log.cardioChip", {summary}))}</span>`);
   }
-  if (m.n) tags.push(`<span class="chip">${esc(t("log.mealsChip", {n:m.n, mealWord:fmtPlural(m.n, "meal"), macros:m.est?t("log.mealsMacros", {kcal:fmtMacro("kcal", m.kcal) || "0", p:fmtMacro("protein", m.protein) || "0"}):""}))}</span>`);
+  if (m.n) {
+    const macrosTxt = m.est ? t("log.mealsMacros", {kcal:fmtMacro("kcal", m.kcal) || "0", p:fmtMacro("protein", m.protein) || "0"}) : "";
+    const chipTxt = m.slots != null && m.slots !== m.n
+      ? t("log.mealsChipGrouped", {slots:m.slots, slotWord:fmtPlural(m.slots, "meal time"), n:m.n, itemWord:fmtPlural(m.n, "item"), macros:macrosTxt})
+      : t("log.mealsChip", {n:m.slots ?? m.n, mealWord:fmtPlural(m.slots ?? m.n, "meal"), macros:macrosTxt});
+    tags.push(`<span class="chip">${esc(chipTxt)}</span>`);
+  }
   if (d.checkin?.sleep) tags.push(`<span class="chip">${esc(t("log.sleepChip", {h:d.checkin.sleep}))}</span>`);
   return `<button class="day" data-act="goto" data-v="${esc(d.date)}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;text-align:left">
     <div class="stack" style="gap:4px;min-width:0"><b class="small">${esc(fmtDate(d.date))}</b><div class="row">${tags.join("")||`<span class="small muted">${esc(t("log.checkinOnly"))}</span>`}</div></div>
@@ -9527,7 +10215,7 @@ function insights(){
   const sl = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && numOr(d.checkin?.sleep) != null).map(d => +d.checkin.sleep);
   if (sl.length >= 3) { const a = mean(sl); out.push(a < 7 ? {lv:"warn", title:t("ins.sleepLowTitle"), text:t("ins.sleepLowBody", {h:a.toFixed(1)})} : {lv:"good", title:t("ins.sleepGoodTitle"), text:t("ins.sleepGoodBody", {h:a.toFixed(1)})}); }
   // 蛋白
-  const pd = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && d.date < today).map(d => dayMacros(d.date)).filter(m => m.n && m.est === m.n);
+  const pd = Object.values(S.days).filter(d => diffDays(today, d.date) >= 0 && diffDays(today, d.date) < 7 && isMealDayComplete(d)).map(d => dayMacros(d.date)).filter(m => m.est > 0);
   if (pd.length >= 3) { const a = mean(pd.map(m => m.protein)); out.push(a < tg.protein*0.9 ? {lv:"warn", title:t("ins.protLowTitle"), text:t("ins.protLowBody", {n:pd.length, avg:Math.round(a), tgt:tg.protein})} : {lv:"good", title:t("ins.protGoodTitle"), text:t("ins.protGoodBody", {n:pd.length, avg:Math.round(a)})}); }
   return out;
 }
@@ -9792,7 +10480,7 @@ function dataDigest(lang = getLang()){
       if (cardio.length) {
         s += ` | Cardio: ` + cardio.map(x => `${formatCardioDailyItem(x, "en", date)}${x.note ? " [" + x.note + "]" : ""}`).join("; ");
       }
-      if (m.n) s += ` | Meals ${m.n}` + (m.est ? ` est ${m.kcal}kcal P${m.protein}g C${m.carbs}g F${m.fat}g` : "") + ": " + d.meals.map(x => `${I18N.en["mealType."+x.type]||x.type}:${(x.text||"").slice(0,40)}`).join("; ");
+      if (m.n) s += ` | Meals ${m.slots} slots/${m.n} items (${isMealDayComplete(d) ? "complete" : "partial"})` + (m.est ? ` est ${m.kcal}kcal P${m.protein}g C${m.carbs}g F${m.fat}g` : "") + ": " + d.meals.map(x => `${I18N.en["mealType."+x.type]||x.type}:${(x.text||"").slice(0,40)}`).join("; ");
       lines.push(s);
     }
     const plan = planFor(today);
@@ -9827,7 +10515,7 @@ ${lines.join("\n") || "(no logs yet)"}`;
     if (cardio.length) {
       s += ` | 有氧：` + cardio.map(x => `${formatCardioDailyItem(x, "zh", date)}${x.note ? " 备注:" + x.note : ""}`).join("；");
     }
-    if (m.n) s += ` | 饮食${m.n}餐` + (m.est ? ` 估算${m.kcal}kcal 蛋白${m.protein}g 碳水${m.carbs}g 脂肪${m.fat}g` : "") + "：" + d.meals.map(x => `${x.type}:${(x.text||"").slice(0,40)}`).join("；");
+    if (m.n) s += ` | 饮食${m.slots}个餐次/${m.n}项（${isMealDayComplete(d) ? "已记全" : "未记全"}）` + (m.est ? ` 估算${m.kcal}kcal 蛋白${m.protein}g 碳水${m.carbs}g 脂肪${m.fat}g` : "") + "：" + d.meals.map(x => `${x.type}:${(x.text||"").slice(0,40)}`).join("；");
     lines.push(s);
   }
   const plan = planFor(today);
@@ -10890,9 +11578,21 @@ document.addEventListener("keydown", ev => {
       return;
     }
   }
+  if (S.missingWeightModal && ev.key === "Tab") {
+    const dlg = $("#missing-weight-dialog");
+    if (dlg && typeof dlg.querySelectorAll === "function") {
+      const focusables = [...dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (focusables.length) {
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); return; }
+        if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); return; }
+      }
+    }
+  }
   if (ev.key !== "Escape") return;
   const curTodayAi = S.todayAiByDate?.[S.date] || null;
-  if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
+  if (S.missingWeightModal) { S.missingWeightModal = null; render(); focusEl($("#save-workout-btn")); ev.preventDefault(); }
+  else if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
   else if (S.switchConfirm) { S.switchConfirm = null; render(); ev.preventDefault(); }
   else if (curTodayAi && (curTodayAi.confirmReplace || curTodayAi.pending) && !curTodayAi.busy) { curTodayAi.confirmReplace = false; curTodayAi.pending = null; render(); focusEl($("#today-ai-replace-btn")); ev.preventDefault(); }
@@ -10964,7 +11664,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -10985,8 +11685,8 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -11322,64 +12022,93 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "feel": case "pain": { const plan = planFor(S.date); const d = getDraft(S.date, plan); d[act] = act === "feel" ? +v : v; persistDrafts(); syncDraft(S.date, plan.key); render(); break; }
-    case "save-workout": {
-      if (S.busy.saveWorkout) break;
+    case "use-last-w": {
+      flushTodayDomInputs();
+      const idx = +v, w = numOr(b.dataset?.w);
+      if (w == null || w <= 0) break;
       const plan = planFor(S.date), d = getDraft(S.date, plan);
-      if (!plan.ex.length) { toast(t("today.emptyCustomMsg")); return; }
-      const any = d.exercises.some(e => e.sets.some(s => s.r !== ""));
-      if (!any) { toast(t("toast.needOneSet")); return; }
-      const date = S.date;
-      clearSyncDraftTimers(draftKey(date, plan.key));
-      S.busy.saveWorkout = true; b.disabled = true;
-      const prevDay = S.days[date] || {};
-      const prevSess = sessionBucket(prevDay, plan.key);
-      const hadCustomizations = plan.key === "custom"
-        || !!plan.isSnapshot
-        || !!(prevSess?.exEdits && Object.keys(prevSess.exEdits).length)
-        || !!(prevSess?.extra?.ex?.length)
-        || !!(prevSess?.removedEx?.length)
-        || !!(prevDay.exEdits && Object.keys(prevDay.exEdits).length)
-        || !!(prevDay.extra?.ex?.length)
-        || !!(prevDay.removedEx?.length)
-        || plan.ex.some(e => e.extra || e.why === "只今天替换" || e.why === "只今天调整");
-      const routineId = plan.routineId || (isCustomRoutineKey(plan.key) ? plan.key : undefined);
-      const routineName = plan.routineName || (routineId ? findCustomRoutine(routineId)?.name : undefined);
-      const w = JSON.parse(JSON.stringify({...clone(d), key:plan.key, ...(routineId ? {routineId} : {}), ...(routineName ? {routineName} : {}), slot:plan.slot, deload:!!plan.deload, done:true, savedAt:new Date().toISOString(),
-        plan:plan.ex.map(e => ({...(e.exId ? {exId:e.exId} : {}), name:e.name, sets:e.sets, lo:e.lo, hi:e.hi, timed:isTimedEx(e), ...(e.restSec ? {restSec:e.restSec} : {}), rest:e.rest, inc:e.inc, ...(e.bw ? {bw:true} : {}), orig:e.orig, why:e.why, ...(e.extra ? {extra:true} : {})}))}));
-      try {
-        await updateDay(date, day => {
-          day.workout = {...(day.workout || {}), ...clone(w)};
-          delete day.override;
-          delete day.workoutDraft;
-          delete day.extra;
-          delete day.lockedKey;
-          delete day.removedEx;
-          if (day.sessions && hasOwn(day.sessions, plan.key)) {
-            delete day.sessions[plan.key];
-            if (!Object.keys(day.sessions).length) delete day.sessions;
-          }
-        }, {quiet:true});
-        backupWorkout(date, w);
-        if (S.restTimer && (!S.restTimer.date || S.restTimer.date === date)) resetRestTimerState();
-        delete S.drafts[draftKey(date, plan.key)];
-        delete S.lastSyncedDrafts[draftKey(date, plan.key)];
-        persistDrafts();
-        persistDraftBaselines();
-        S.ed = null; S.addEx = null; resetTodayAiForDate(date); S.switchConfirm = null;
-        const srpSeenIds = new Set();
-        const cleanPlanEx = w.plan.map(x => { const { exId: _dropExId, ...rest } = x || {}; return sanitizeCustomExercise(rest, { generateId: true, seenExIds: srpSeenIds }); }).filter(Boolean);
-        if (hadCustomizations && cleanPlanEx.length && getCustomRoutines().length < CUSTOM_ROUTINES_MAX && !routineMatchesExisting(cleanPlanEx)) {
-          const defName = (plan.key === "custom" || plan.isSnapshot)
-            ? (cleanRoutineText(routineName, CUSTOM_ROUTINE_NAME_MAX) || t("rt.defaultName", { n: getCustomRoutines().length + 1 }))
-            : cleanRoutineText((routineName || progLabel(plan.key)) + t("rt.customSuffix"), CUSTOM_ROUTINE_NAME_MAX);
-          S.saveRoutinePrompt = { date, name: defName, exercises: cleanPlanEx, baseKey: plan.key };
-        }
-        render();
-        toast(t("toast.workoutSaved"));
-      } catch {
-        rearmSyncDraftIfPending(date, plan.key);
+      const sets = d?.exercises?.[idx]?.sets;
+      if (!Array.isArray(sets) || !sets.length) break;
+      const withRepsBlankW = [];
+      for (let j = 0; j < sets.length; j++) {
+        const r = numOr(sets[j]?.r);
+        if (r != null && r > 0 && String(sets[j]?.w ?? "").trim() === "") withRepsBlankW.push(j);
       }
-      finally { S.busy.saveWorkout = false; b.disabled = false; }
+      let targetFocusIdx = -1;
+      if (withRepsBlankW.length) {
+        for (const j of withRepsBlankW) sets[j].w = String(w);
+        targetFocusIdx = withRepsBlankW[0];
+      } else {
+        const firstEmpty = sets.findIndex(st => String(st?.w ?? "").trim() === "");
+        if (firstEmpty >= 0) {
+          sets[firstEmpty].w = String(w);
+          targetFocusIdx = firstEmpty;
+        }
+      }
+      if (targetFocusIdx >= 0) {
+        persistDrafts();
+        syncDraft(S.date, plan.key);
+        render();
+        focusEl($(`#w-${idx}-${targetFocusIdx}-r`) || $(`#w-${idx}-${targetFocusIdx}-w`));
+      }
+      break;
+    }
+    case "copy-prev-w": {
+      flushTodayDomInputs();
+      const [iStr, jStr] = String(v || "").split(".");
+      const idx = +iStr, setIdx = +jStr;
+      const plan = planFor(S.date), d = getDraft(S.date, plan);
+      const sets = d?.exercises?.[idx]?.sets;
+      if (!Array.isArray(sets) || setIdx <= 0 || setIdx >= sets.length) break;
+      const prevW = numOr(sets[setIdx - 1]?.w);
+      if (prevW == null || prevW <= 0) break;
+      sets[setIdx].w = String(prevW);
+      const wEl = $(`#w-${idx}-${setIdx}-w`);
+      if (wEl) wEl.value = String(prevW);
+      persistDrafts();
+      syncDraft(S.date, plan.key);
+      syncTodaySetHelpers(idx);
+      syncDraftBar();
+      focusEl($(`#w-${idx}-${setIdx}-r`) || wEl);
+      break;
+    }
+    case "jump-save-workout": {
+      scrollElBelowDateBar($("#workout-save-section") || $("#save-workout-btn"));
+      focusEl($("#save-workout-btn"), { preventScroll: true });
+      break;
+    }
+    case "scroll-logged-sets": {
+      scrollElBelowDateBar($("#ex-h-0") || $("#today-plan-card"));
+      focusEl($("#w-0-0-w") || $("#today-plan-heading"), { preventScroll: true });
+      break;
+    }
+    case "mw-backdrop": {
+      if (ev.target !== b) break;
+      S.missingWeightModal = null;
+      render();
+      focusEl($("#save-workout-btn"));
+      break;
+    }
+    case "mw-back": {
+      const firstItem = S.missingWeightModal?.items?.[0];
+      const targetId = firstItem ? `#w-${firstItem.i}-${firstItem.missingSets[0]}-w` : "#save-workout-btn";
+      S.missingWeightModal = null;
+      render();
+      const targetEl = $(targetId);
+      scrollElBelowDateBar(targetEl);
+      focusEl(targetEl, { preventScroll: true });
+      break;
+    }
+    case "mw-fill-save": {
+      await commitWorkoutSave({ fillMissingWeights: true, skipMissingWeightCheck: true, triggerBtn: b });
+      break;
+    }
+    case "mw-reps-only": {
+      await commitWorkoutSave({ skipMissingWeightCheck: true, triggerBtn: b });
+      break;
+    }
+    case "save-workout": {
+      await commitWorkoutSave({ triggerBtn: b });
       break;
     }
     case "rest-start": {
@@ -11641,11 +12370,30 @@ document.addEventListener("click", async ev => {
         if (p.id && S.assets) S.assets.delete(p.id).catch(()=>{}); toast(t("toast.photoDeleted")); } catch {}
       break;
     }
+    case "toggle-meals-complete": {
+      if (S.busy.mealsComplete) break;
+      const date = S.date, curDay = S.days[date];
+      if (!curDay?.meals?.length) break;
+      const nextComplete = !isMealDayComplete(curDay);
+      S.busy.mealsComplete = true;
+      if (b) b.disabled = true;
+      try {
+        await updateDay(date, day => {
+          if (day.meals.length) day.mealsComplete = nextComplete;
+          else delete day.mealsComplete;
+        });
+        const msg = t(nextComplete ? "food.toastCompleteOn" : "food.toastCompleteOff");
+        toast(msg);
+        announce(msg);
+      } catch {}
+      finally { S.busy.mealsComplete = false; if (b) b.disabled = false; }
+      break;
+    }
     case "del-meal": {
       if (S.confirmDel !== v) { S.confirmDel = v; render(); return; }
       S.confirmDel = null;
       const m = (S.days[S.date]?.meals || []).find(x => x.id === v);
-      try { await updateDay(S.date, day => { day.meals = day.meals.filter(x => x.id !== v); }); if (S.files[v]?.url) { try { URL.revokeObjectURL(S.files[v].url); } catch {} } delete S.files[v]; if (m?.photo && S.assets) S.assets.delete(m.photo).catch(()=>{}); if (S.assets) moreOf(m).forEach(p => p.id && S.assets.delete(p.id).catch(()=>{})); toast(t("toast.deleted")); } catch {}
+      try { await updateDay(S.date, day => { day.meals = day.meals.filter(x => x.id !== v); if (!day.meals.length) delete day.mealsComplete; }); if (S.files[v]?.url) { try { URL.revokeObjectURL(S.files[v].url); } catch {} } delete S.files[v]; if (m?.photo && S.assets) S.assets.delete(m.photo).catch(()=>{}); if (S.assets) moreOf(m).forEach(p => p.id && S.assets.delete(p.id).catch(()=>{})); toast(t("toast.deleted")); } catch {}
       break;
     }
     case "ai-run": runAI(); break;
@@ -11662,13 +12410,70 @@ document.addEventListener("click", async ev => {
     case "stop-deload": S.undoConflict = null; updateProfile(p => { p.deloadFrom = null; }).catch(()=>{}); break;
     case "reset-kcal": { S.undoConflict = null; const td = todayStr(); updateProfile(p => { p.kcalAdjust = 0; (p.adjustLog = p.adjustLog||[]).push({date:td, text:"热量调整归零"}); }).catch(()=>{}); break; }
     case "save-lib": {
-      const inp = document.getElementById("lib-" + v); const url = (inp?.value || "").trim();
-      if (url && !/^https:\/\/\S+$/.test(url)) { toast(t("toast.httpsOnly")); return; }
-      S.library = S.library || {links:{}}; S.library.links = {...(S.library.links||{})};
-      if (url) S.library.links[v] = url; else delete S.library.links[v];
-      if (S.libDrafts && hasOwn(S.libDrafts, v)) delete S.libDrafts[v];
-      render();
-      try { S.library = await mutate("app/library", cur => { const l = cur || {links:{}}; l.links = {...(l.links||{})}; if (url) l.links[v] = url; else delete l.links[v]; return l; }); render(); toast(url ? t("toast.favSaved") : t("toast.favRemoved")); } catch (e) { saveErr(e); }
+      if (S.signingOut || S.busy.lib) break;
+      flushTodayDomInputs();
+      const formBox = b.closest?.(".ex-vid-form");
+      const escCss = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(v) : v.replace(/["\\]/g, "\\$&");
+      const urlInp = formBox?.querySelector?.("input[data-lib]") || document.querySelector?.(`input[data-lib="${escCss}"]`);
+      const lblInp = formBox?.querySelector?.("input[data-lib-lbl]") || document.querySelector?.(`input[data-lib-lbl="${escCss}"]`);
+      const rawUrl = String(urlInp?.value ?? (S.libDrafts && hasOwn(S.libDrafts, v) ? S.libDrafts[v] : "")).trim();
+      const url = parseSafeVideoUrl(rawUrl);
+      if (!url) { toast(t("toast.httpHttpsOnly")); break; }
+      const label = cleanVideoLabel(String(lblInp?.value ?? (S.libLabelDrafts && hasOwn(S.libLabelDrafts, v) ? S.libLabelDrafts[v] : "")));
+      const curList = getExerciseVideos(v);
+      const isUpdate = curList.some(x => x.url === url);
+      if (!isUpdate && curList.length >= VIDEO_LINKS_MAX_PER_EX) { toast(t("toast.maxVideos")); break; }
+      const applyAdd = doc => {
+        const l = normLibraryDoc(doc);
+        const list = hasOwn(l.links, v) ? l.links[v].slice() : [];
+        const existingIdx = list.findIndex(x => x.url === url);
+        if (existingIdx >= 0) list[existingIdx] = { url, label };
+        else if (list.length < VIDEO_LINKS_MAX_PER_EX) list.push({ url, label });
+        l.links[v] = list;
+        return l;
+      };
+      S.busy.lib = true;
+      if (b) b.disabled = true;
+      try {
+        const saved = await mutate("app/library", cur => applyAdd(cur));
+        S.library = normLibraryDoc(saved);
+        if (S.libDrafts && hasOwn(S.libDrafts, v)) delete S.libDrafts[v];
+        if (S.libLabelDrafts && hasOwn(S.libLabelDrafts, v)) delete S.libLabelDrafts[v];
+        render();
+        toast(t("toast.favSaved"));
+      } catch (e) {
+        saveErr(e);
+      } finally {
+        S.busy.lib = false;
+        if (b) b.disabled = false;
+      }
+      break;
+    }
+    case "del-lib": {
+      if (S.signingOut || S.busy.lib) break;
+      flushTodayDomInputs();
+      const targetUrl = String(b.dataset?.url || "");
+      if (!targetUrl) break;
+      const applyDel = doc => {
+        const l = normLibraryDoc(doc);
+        const list = (hasOwn(l.links, v) ? l.links[v] : []).filter(x => x.url !== targetUrl);
+        if (list.length) l.links[v] = list;
+        else delete l.links[v];
+        return l;
+      };
+      S.busy.lib = true;
+      if (b) b.disabled = true;
+      try {
+        const saved = await mutate("app/library", cur => applyDel(cur));
+        S.library = normLibraryDoc(saved);
+        render();
+        toast(t("toast.favRemoved"));
+      } catch (e) {
+        saveErr(e);
+      } finally {
+        S.busy.lib = false;
+        if (b) b.disabled = false;
+      }
       break;
     }
     case "ex-note-open": {
@@ -11910,6 +12715,7 @@ document.addEventListener("click", async ev => {
       const ui = syncSetupFormIntoUi();
       ui.planSource = v === "custom" ? "custom" : "program";
       if (ui.planSource === "custom") ui.scheduleMode = "flexible";
+      else ui.scheduleMode = ui.programScheduleMode === "flexible" ? "flexible" : "fixed";
       render();
       break;
     }
@@ -13395,6 +14201,8 @@ function clearUserLocal(id = S.uid || storageUser){
   S.exNoteConflicts = Object.create(null);
   S.exNoteBusy = Object.create(null);
   S.libDrafts = Object.create(null);
+  S.libLabelDrafts = Object.create(null);
+  S.missingWeightModal = null;
   S.openCues = new Set();
   S.todayAiByDate = {};
   S.todayAiCommitLocks = {};
@@ -13774,6 +14582,8 @@ async function logout(btn){
     S.exNoteConflicts = Object.create(null);
     S.exNoteBusy = Object.create(null);
     S.libDrafts = Object.create(null);
+  S.libLabelDrafts = Object.create(null);
+  S.missingWeightModal = null;
     S.openCues = new Set();
     S.drafts = {};
     S.lastSyncedDrafts = {};
@@ -14007,6 +14817,11 @@ document.addEventListener("input", ev => {
     S.libDrafts[el.dataset.lib] = el.value;
     return;
   }
+  if (el.dataset?.libLbl) {
+    S.libLabelDrafts = ensureNullMap(S.libLabelDrafts);
+    S.libLabelDrafts[el.dataset.libLbl] = el.value;
+    return;
+  }
   if (el.dataset?.rtImportText) {
     const st = el.dataset.rtImportText === "setup" ? ensureSetupUi() : (S.meImport = S.meImport || { open:true, importText:"", routines:[], busy:false, err:null, msg:null });
     st.importText = el.value;
@@ -14036,8 +14851,11 @@ document.addEventListener("input", ev => {
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
     const pl = planFor(S.date), d = getDraft(S.date, pl); d.exercises[+i].sets[+j][k] = el.value; persistDrafts(); syncDraft(S.date, pl.key);
+    syncTodaySetHelpers(+i);
+    syncDraftBar();
   } else if (el.dataset.f) {
     const pl = planFor(S.date), d = getDraft(S.date, pl); d[el.dataset.f] = el.value; persistDrafts(); syncDraft(S.date, pl.key);
+    syncDraftBar();
   } else if (el.id === "m-text") setMealTextDraft(S.date, el.value);
   else if (el.id === "fb-text") lsSet("bj-fbtext", el.value);
   else if (el.id === "ufb-msg" && S.ufb) { S.ufb.message = el.value; const c = $("#ufb-count"); if (c) c.textContent = `${Array.from(el.value).length} / 2000`; }
@@ -14089,6 +14907,7 @@ document.addEventListener("change", async ev => {
   if (el.id === "setup-flex-chk") {
     const ui = syncSetupFormIntoUi();
     ui.scheduleMode = el.checked ? "flexible" : "fixed";
+    ui.programScheduleMode = ui.scheduleMode;
     render();
     return;
   }

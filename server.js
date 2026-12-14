@@ -131,6 +131,14 @@ function mergeDoc(old, patch){
   return o;
 }
 const { prepareProfileDocForWrite } = require("./lib/exercise-notes");
+const { prepareLibraryDocForWrite } = require("./lib/library-links");
+const { prepareDayDocForWrite } = require("./lib/day-doc");
+function prepareDocForWrite(docPath, oldDoc, nextDoc, opts) {
+  let out = prepareProfileDocForWrite(docPath, oldDoc, nextDoc, opts);
+  out = prepareLibraryDocForWrite(docPath, oldDoc, out, opts);
+  out = prepareDayDocForWrite(docPath, oldDoc, out, opts);
+  return out;
+}
 
 /* ---------- AI 代理 ---------- */
 const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.id}/app/app/profile`)?.lang : null; } catch { return null; } };
@@ -328,7 +336,7 @@ async function handle(req, res){
         }
         for (const {path, before, after} of changes) {
           if (after !== undefined) {
-            const next = prepareProfileDocForWrite(path, before, after);
+            const next = prepareDocForWrite(path, before, after);
             putDoc(path, user.id, next, docQuota.writeInTransaction);
             written[path] = next;
           }
@@ -346,7 +354,7 @@ async function handle(req, res){
         if (!b || !b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw httpErr(400, "bad_request");
         docQuota.transaction(() => {
           const old = getDoc(dp);
-          const next = prepareProfileDocForWrite(dp, old, b.data);
+          const next = prepareDocForWrite(dp, old, b.data);
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
         });
         return send(res, 200, { ok: true });
@@ -360,7 +368,7 @@ async function handle(req, res){
           if (!old) throw httpErr(404, "not_found");
           const deletedExNotes = !!(Object.prototype.hasOwnProperty.call(b.data, "exNotes") && b.data.exNotes && typeof b.data.exNotes === "object" && b.data.exNotes.__delete__ === true);
           const merged = mergeDoc(old, b.data);
-          const next = prepareProfileDocForWrite(dp, old, merged, { deletedExNotes });
+          const next = prepareDocForWrite(dp, old, merged, { deletedExNotes });
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
         });
         return send(res, 200, { ok: true });
