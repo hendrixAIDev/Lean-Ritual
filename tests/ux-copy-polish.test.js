@@ -613,10 +613,11 @@ test('all 30 bilingual microcopy improvements render cleanly across Today, Meals
   assert.match(zh.appEl.innerHTML, /60kg × 6次/);
   assert.match(zh.appEl.innerHTML, /预计变化/);
 
-  // #4 Review tab
+  // #4 Review tab (updated for Wave 2 two-part Review split)
   vm.runInContext('S.tab = "fb"; render();', zh.ctx);
-  assert.match(zh.appEl.innerHTML, />AI 复盘</);
-  assert.match(zh.appEl.innerHTML, />生成 14 天 AI 复盘</);
+  assert.match(zh.appEl.innerHTML, />本周自动检查</);
+  assert.match(zh.appEl.innerHTML, />请 AI 教练复盘近 14 天</);
+  assert.match(zh.appEl.innerHTML, />开始 AI 复盘</);
   assert.match(zh.appEl.innerHTML, /AI 教练复盘 · 2026-12-01/);
 
   // #17, #19, #20, #29 Me tab & error messages
@@ -670,10 +671,11 @@ test('all 30 bilingual microcopy improvements render cleanly across Today, Meals
   assert.match(en.appEl.innerHTML, /60kg × 6 reps/);
   assert.equal(CJK_RE.test(visibleTextOf(en.appEl.innerHTML)), false, 'EN Progress must contain zero CJK');
 
-  // #4, #27, #28 Review tab
+  // #4, #27, #28 Review tab (updated for Wave 2 two-part Review split)
   vm.runInContext('S.tab = "fb"; render();', en.ctx);
-  assert.match(en.appEl.innerHTML, />Coach Review</);
-  assert.match(en.appEl.innerHTML, />Run 14-day AI Review</);
+  assert.match(en.appEl.innerHTML, />Automatic Check-In</);
+  assert.match(en.appEl.innerHTML, />14-Day AI Coach Review</);
+  assert.match(en.appEl.innerHTML, />Run 14-day AI review</);
   assert.match(en.appEl.innerHTML, />Reconsider</);
   assert.match(en.appEl.innerHTML, /Clear pain logged in 1 session over 14 days/);
   assert.equal(CJK_RE.test(visibleTextOf(en.appEl.innerHTML)), false, 'EN Review must contain zero CJK');

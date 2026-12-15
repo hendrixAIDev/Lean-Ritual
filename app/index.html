@@ -373,6 +373,47 @@ body.has-draft-bar .toast{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
 .ex-vid-form{display:flex;flex-direction:column;gap:6px}
 .ex-vid-form-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .ex-vid-form-row input{flex:1 1 150px}
+.rt-ex-edit-box{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:10px}
+.rt-ex-edit-row{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--sunk);display:flex;flex-direction:column;gap:8px;min-width:0}
+.rt-ex-edit-top{display:flex;align-items:center;gap:6px;min-width:0}
+.rt-ex-edit-idx{font-family:var(--f-num);font-size:14px;font-weight:700;color:var(--muted);min-width:1.4em;flex:none}
+.rt-ex-edit-fields{display:grid;grid-template-columns:5.2em 1fr;gap:8px;align-items:end}
+.rt-ex-edit-toggles{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.rt-ex-edit-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.done-bt-box{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.done-bt-list{display:flex;flex-direction:column;gap:6px}
+.done-bt-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--ink);font-size:13px;font-weight:600;text-align:left;cursor:pointer;line-height:1.35}
+.done-bt-arrow{flex:none;color:var(--accent);font-weight:700}
+#log-lift-card{scroll-margin-top:72px}
+.bal-details{border-top:1px solid var(--line);padding-top:6px}
+.bal-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);min-height:44px;display:flex;align-items:center;list-style:none}
+.bal-details summary::-webkit-details-marker{display:none}
+.bal-details summary::after{content:" ▾";margin-left:4px;font-size:12px}
+.bal-details[open] summary::after{content:" ▴"}
+.bal-details-body{padding-top:4px}
+.lift-recent{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.lift-recent-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lift-recent-list li{display:flex;align-items:baseline;gap:8px;font-size:13px;line-height:1.45;padding:6px 8px;background:var(--sunk);border-radius:8px;flex-wrap:wrap}
+.lift-recent-date{font-weight:700;color:var(--muted);flex:none}
+.lift-recent-sets{min-width:0;color:var(--ink);overflow-wrap:anywhere}
+.day-card,div.day{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.day-card:first-child,div.day:first-child{border-top:none;padding-top:0}
+.day-head-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:4px 0;background:none;border:0;color:inherit;text-align:left;cursor:pointer}
+.day-weight{font-size:20px;white-space:nowrap;flex:none}
+.day-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.day-card .chip,div.day .chip{white-space:normal;text-align:left;max-width:100%;line-height:1.25}
+.day-meal-chip{border-color:var(--line);background:var(--surface)}
+.stall-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.stall-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--sunk);border-radius:8px;flex-wrap:wrap}
+.stall-name{font-size:13px;font-weight:600;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.stall-jump-btn{flex:none;background:var(--surface);border-color:var(--accent);color:var(--ink);font-weight:600}
+.stall-more{margin-top:4px}
+.stall-more summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);min-height:44px;display:flex;align-items:center;list-style:none}
+.stall-more summary::-webkit-details-marker{display:none}
+.stall-more summary::after{content:" ▾";margin-left:4px;font-size:12px}
+.stall-more[open] summary::after{content:" ▴"}
+.review-ai-card{border-color:var(--accent)}
+.review-readiness{background:var(--sunk);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);font-weight:500}
 @media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
@@ -1222,7 +1263,7 @@ const I18N = {
     "ins.sleepGoodTitle":"睡眠达标", "ins.sleepGoodBody":"近 7 天平均 {h} 小时。",
     "ins.protLowTitle":"蛋白质吃少了", "ins.protLowBody":"完整记录的 {n} 天平均 {avg} g，目标 {tgt} g。每顿加一份肉蛋奶，或用蛋白粉补。",
     "ins.protGoodTitle":"蛋白质达标", "ins.protGoodBody":"完整记录的 {n} 天平均 {avg} g。",
-    "fb.eyebrow":"AI 复盘", "fb.title":"按纲领自动检查", "fb.sub":"根据你的打卡、训练和饮食记录，每次打开都会重新算。",
+    "fb.eyebrow":"复盘", "fb.title":"训练与饮食复盘", "fb.sub":"上方按本地记录即时检查（不消耗 AI）；下方按需请 AI 教练复盘近 14 天。",
     "fb.reverted":"（已撤销）", "common.undo":"撤销",
     "pager.prev":"上一页", "pager.next":"下一页",
     "pager.info":"{page} / {totalPages} · 共 {total} 条",
@@ -1234,10 +1275,10 @@ const I18N = {
     "pager.section.feedback":"AI 复盘",
     "pager.section.adjust":"已采纳的调整",
     "pager.section.profileHistory":"资料变更记录",
-    "fb.aiTitle":"让 AI 看看", "fb.stop":"停止",
-    "fb.aiIntro":"写下你的感受或问题（比如哪里疼、哪个动作太难、最近很累），AI 会结合最近 14 天的记录和纲领评估，给出可以一键采纳的计划调整。不写也可以，直接分析记录。",
+    "fb.aiTitle":"请 AI 教练复盘近 14 天", "fb.stop":"停止",
+    "fb.aiIntro":"仅在你点击下方按钮时才会调用 AI。写下你的感受或问题（如关节不适、动作停滞、最近很累），AI 会结合最近 14 天的记录和纲领评估，给出可一键采纳的调整建议；留空也可以直接复盘。",
     "fb.myNote":"给 AI 教练的补充说明（可选）", "fb.myNotePh":"例如：深蹲到第三组膝盖有点酸；引体一个都拉不起来；这周睡得不好，训练很吃力",
-    "fb.analyzing":"分析中…", "fb.submitAi":"生成 14 天 AI 复盘",
+    "fb.analyzing":"分析中…", "fb.submitAi":"开始 AI 复盘",
     "fb.noAi":"服务器还没开通 AI。你仍然可以记录训练和饮食。",
     "fb.writing":"正在写…", "fb.thinking":"正在思考，通常需要半分钟到一分钟。",
     "fb.appliedList":"已采纳的调整",
@@ -1588,7 +1629,53 @@ const I18N = {
     "today.doneSummaryStats":"已完成 {ex} 个动作 · 共 {sets} 组",
     "today.doneSummaryEdit":"修改已记录动作",
     "toast.httpHttpsOnly":"请粘贴以 http:// 或 https:// 开头的有效链接",
-    "toast.maxVideos":"每个动作最多收藏 3 条视频，请先移除旧链接"
+    "toast.maxVideos":"每个动作最多收藏 3 条视频，请先移除旧链接",
+    "rt.editExercises":"编辑动作",
+    "rt.editExTitle":"编辑动作 · {name}",
+    "rt.saveRoutine":"保存模板",
+    "rt.addExBtn":"+ 添加动作",
+    "rt.editExNote":"修改从下次训练生效，已保存的历史记录不会改变",
+    "rt.repsRangeLbl":"目标次数 / 秒数",
+    "rt.repsRangePh":"如 8-12",
+    "rt.secRangePh":"如 30-60",
+    "rt.exNamePh":"选择或输入动作名",
+    "rt.modeReps":"按次数",
+    "rt.modeSec":"按秒数",
+    "rt.bwToggle":"自重",
+    "rt.moveExUpAria":"上移：{ex}",
+    "rt.moveExDownAria":"下移：{ex}",
+    "rt.removeExAria":"移除：{ex}",
+    "rt.emptyEditorHint":"当前没有动作，请至少添加 1 个动作再保存。",
+    "rt.errExNameEmpty":"第 {n} 个动作还没有填写名称",
+    "rt.errExSets":"第 {n} 个动作的组数请填 1–10 的整数",
+    "rt.errExReps":"第 {n} 个动作的目标次数/秒数格式有误（如 8-12 或 30-60）",
+    "rt.exMaxLimit":"每套模板最多保留 {max} 个动作",
+    "today.btTitle":"本次力量突破（点击看曲线）",
+    "today.btWeight":"{ex}：比上次 +{d} kg（{w} kg × {r}次）",
+    "today.btWeightVsFirst":" · 比首次 +{d} kg",
+    "today.btReps":"{ex}：{w} kg 多做 {d} 次（{r}次）",
+    "today.btEst1rm":"{ex}：估算 1RM 新高 {est} kg（+{d} kg）",
+    "today.btTimed":"{ex}：最长一组 +{d} 秒（{r}秒）",
+    "today.btBw":"{ex}：自重多做 {d} 次（{r}次）",
+    "log.jumpLift":"看力量进步 ↓",
+    "log.balHowSummary":"怎么算？",
+    "log.liftEst1rm":"图表按估算 1RM（约 {est} kg）绘趋势",
+    "log.liftRecentTitle":"最近 3 次记录",
+    "log.liftRecentTagActual":"实练每组（非估算 1RM）",
+    "log.liftRecentTagBw":"实练每组",
+    "log.setRepsOnly":"{r}次（未填重量）",
+    "log.openTodayAria":"查看 {date} 的训练与打卡",
+    "log.openWorkoutAria":"查看 {date} 的训练记录",
+    "log.openMealsAria":"查看 {date} 的饮食记录",
+    "fb.autoTitle":"本周自动检查",
+    "fb.autoBadge":"即时本地",
+    "fb.earlyCounts":"已记录 {w} 天体重 · {tr} 次训练 · {m} 天完整饮食",
+    "fb.viewLift":"看记录 →",
+    "fb.viewLiftAria":"看记录：{ex}",
+    "fb.stallMore":"展开其余 {n} 项停滞动作",
+    "ins.stallBodyShort":"{n} 个动作连续 3 次持平，先看睡眠和热量是否够，再点右侧看具体记录。",
+    "fb.aiOnDemandBadge":"点击才运行",
+    "fb.aiReadiness":"近 14 天可用数据：{w} 天体重 · {m} 天完整饮食 · {tr} 次训练"
   },
   en: {
     "app.title":"Lean Ritual",
@@ -1938,7 +2025,7 @@ const I18N = {
     "ins.sleepGoodTitle":"Sleep on target", "ins.sleepGoodBody":"Averaging {h} hrs over the past 7 days.",
     "ins.protLowTitle":"Protein below target", "ins.protLowBody":"Averaging {avg} g across {n} fully logged days (target {tgt} g). Add lean protein to meals or top up with a shake.",
     "ins.protGoodTitle":"Protein on target", "ins.protGoodBody":"Averaging {avg} g across {n} fully logged days.",
-    "fb.eyebrow":"Coach Review", "fb.title":"Plan Check-in", "fb.sub":"Re-evaluated automatically from your check-ins, workouts, and meals.",
+    "fb.eyebrow":"Review", "fb.title":"Progress Review", "fb.sub":"Instant local check-in above (no AI used); optional 14-day AI coach review below.",
     "fb.reverted":"(Undone)", "common.undo":"Undo",
     "pager.prev":"Prev", "pager.next":"Next",
     "pager.info":"{page} / {totalPages} · {total} total",
@@ -1950,10 +2037,10 @@ const I18N = {
     "pager.section.feedback":"AI Reviews",
     "pager.section.adjust":"Applied Adjustments",
     "pager.section.profileHistory":"Profile History",
-    "fb.aiTitle":"Ask AI Coach", "fb.stop":"Stop",
-    "fb.aiIntro":"Share how training feels (joint discomfort, stalled lifts, fatigue) and AI will review your last 14 days against the program to suggest one-tap adjustments — or leave blank for a general review.",
+    "fb.aiTitle":"14-Day AI Coach Review", "fb.stop":"Stop",
+    "fb.aiIntro":"AI only runs when you tap the button below. Share how training feels (joint discomfort, stalled lifts, fatigue) — or leave blank for a 14-day review with one-tap adjustments.",
     "fb.myNote":"Note for AI Coach (optional)", "fb.myNotePh":"e.g. Knees ache by set 3 of squats; can't do a pull-up yet; poor sleep this week",
-    "fb.analyzing":"Analyzing…", "fb.submitAi":"Run 14-day AI Review",
+    "fb.analyzing":"Analyzing…", "fb.submitAi":"Run 14-day AI review",
     "fb.noAi":"AI isn't enabled on this server. You can still log workouts and meals.",
     "fb.writing":"Writing…", "fb.thinking":"Thinking — usually takes 30–60 seconds.",
     "fb.appliedList":"Applied Adjustments",
@@ -2304,7 +2391,53 @@ const I18N = {
     "today.doneSummaryStats":"{ex} {exWord} · {sets} {setWord} logged",
     "today.doneSummaryEdit":"Edit logged sets",
     "toast.httpHttpsOnly":"Please paste a valid link starting with http:// or https://",
-    "toast.maxVideos":"Up to 3 videos per exercise — remove one first"
+    "toast.maxVideos":"Up to 3 videos per exercise — remove one first",
+    "rt.editExercises":"Edit exercises",
+    "rt.editExTitle":"Edit exercises · {name}",
+    "rt.saveRoutine":"Save routine",
+    "rt.addExBtn":"+ Add exercise",
+    "rt.editExNote":"Applies to upcoming workouts; past logged sessions stay unchanged.",
+    "rt.repsRangeLbl":"Target reps / sec",
+    "rt.repsRangePh":"e.g. 8-12",
+    "rt.secRangePh":"e.g. 30-60",
+    "rt.exNamePh":"Select or type exercise",
+    "rt.modeReps":"Reps",
+    "rt.modeSec":"Seconds",
+    "rt.bwToggle":"Bodyweight",
+    "rt.moveExUpAria":"Move up: {ex}",
+    "rt.moveExDownAria":"Move down: {ex}",
+    "rt.removeExAria":"Remove: {ex}",
+    "rt.emptyEditorHint":"No exercises left — add at least 1 exercise before saving.",
+    "rt.errExNameEmpty":"Exercise #{n} needs a name",
+    "rt.errExSets":"Exercise #{n} sets must be a whole number from 1 to 10",
+    "rt.errExReps":"Exercise #{n} target reps/seconds is invalid (e.g. 8-12 or 30-60)",
+    "rt.exMaxLimit":"Up to {max} exercises per routine",
+    "today.btTitle":"Strength breakthroughs (tap for chart)",
+    "today.btWeight":"{ex}: +{d} kg vs last ({w} kg × {r} {repWord})",
+    "today.btWeightVsFirst":" · +{d} kg vs first",
+    "today.btReps":"{ex}: +{d} {dWord} at {w} kg ({r} {repWord})",
+    "today.btEst1rm":"{ex}: new Est. 1RM {est} kg (+{d} kg)",
+    "today.btTimed":"{ex}: longest hold +{d}s ({r}s)",
+    "today.btBw":"{ex}: +{d} {dWord} BW ({r} {repWord})",
+    "log.jumpLift":"Strength progress ↓",
+    "log.balHowSummary":"How is this calculated?",
+    "log.liftEst1rm":"Chart plots Est. 1RM (~{est} kg)",
+    "log.liftRecentTitle":"Last 3 sessions",
+    "log.liftRecentTagActual":"Actual sets (not Est. 1RM)",
+    "log.liftRecentTagBw":"Actual sets",
+    "log.setRepsOnly":"{r} {repWord} (no wt)",
+    "log.openTodayAria":"Open workout and check-in for {date}",
+    "log.openWorkoutAria":"Open workout log for {date}",
+    "log.openMealsAria":"Open meals log for {date}",
+    "fb.autoTitle":"Automatic Check-In",
+    "fb.autoBadge":"Instant · Local",
+    "fb.earlyCounts":"Logged so far: {w} weight {wWord} · {tr} {trWord} · {m} complete meal {mWord}",
+    "fb.viewLift":"View lift →",
+    "fb.viewLiftAria":"View lift: {ex}",
+    "fb.stallMore":"Show {n} more stalled {exWord}",
+    "ins.stallBodyShort":"{n} {exWord} stalled for 3 sessions. Check sleep and calories, or tap to inspect lift history.",
+    "fb.aiOnDemandBadge":"Runs on tap",
+    "fb.aiReadiness":"Last 14 days available: {w} {wWord} · {m} complete meal {mWord} · {tr} {trWord}"
   }
 };
 
@@ -2987,7 +3120,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -6069,18 +6202,26 @@ function renderRoutinePreviewList(routines, ctx){
         <label style="flex:1 1 160px">${esc(t("rt.routineNameLbl"))}<input id="${ctx}-rt-name-${ri}" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-field="name" value="${esc(rt.name)}" placeholder="${esc(t("rt.routineNamePh"))}"></label>
         <button type="button" class="btn danger small" data-act="rt-prev-del" data-ctx="${ctx}" data-v="${ri}">${esc(t("rt.removeRoutine"))}</button>
       </div>
-      <ul class="rt-ex-list">${(rt.exercises || []).map((ex, ei) => `<li class="rt-ex-row">
+      <ul class="rt-ex-list">${(rt.exercises || []).map((ex, ei) => {
+        const exDisp = exName(ex.name) || String(ei + 1);
+        const atTop = ei === 0, atBot = ei === (rt.exercises.length - 1);
+        return `<li class="rt-ex-row">
         <div class="row between" style="width:100%">
           <input id="${ctx}-rt-${ri}-ex-${ei}-name" type="text" maxlength="${CUSTOM_EX_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.exNameShort"))}" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="name" value="${esc(exName(ex.name))}" style="flex:1 1 140px">
           <span class="chip">${esc(fmtPresc(ex.sets, ex.lo, ex.hi, isTimedEx(ex)))}</span>
-          <button type="button" class="btn danger small" data-act="rt-prev-ex-del" data-ctx="${ctx}" data-v="${ri}:${ei}">${esc(t("rt.removeExShort"))}</button>
         </div>
         <div class="rt-ex-inputs">
           <label>${esc(t("today.sets"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="10" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="sets" value="${esc(ex.sets)}"></label>
           <label>${esc(t("today.minReps"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="300" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="lo" value="${esc(ex.lo)}"></label>
           <label>${esc(t("today.maxReps"))}<input type="number" inputmode="numeric" autocomplete="off" min="1" max="600" data-rt-ctx="${ctx}" data-rt-idx="${ri}" data-rt-ex="${ei}" data-rt-field="hi" value="${esc(ex.hi)}"></label>
         </div>
-      </li>`).join("")}</ul>
+        <div class="row" style="width:100%">
+          <button type="button" class="btn small" data-act="rt-prev-ex-move" data-ctx="${ctx}" data-v="${ri}:${ei}:-1" aria-label="${esc(t("rt.moveExUpAria", { ex: exDisp }))}"${atTop ? " disabled" : ""}>${esc(t("rt.moveUp"))}</button>
+          <button type="button" class="btn small" data-act="rt-prev-ex-move" data-ctx="${ctx}" data-v="${ri}:${ei}:1" aria-label="${esc(t("rt.moveExDownAria", { ex: exDisp }))}"${atBot ? " disabled" : ""}>${esc(t("rt.moveDown"))}</button>
+          <button type="button" class="btn danger small" data-act="rt-prev-ex-del" data-ctx="${ctx}" data-v="${ri}:${ei}" aria-label="${esc(t("rt.removeExAria", { ex: exDisp }))}">${esc(t("rt.removeExShort"))}</button>
+        </div>
+      </li>`;
+      }).join("")}</ul>
       <div><button type="button" class="chip" data-act="rt-prev-ex-add" data-ctx="${ctx}" data-v="${ri}">${esc(t("rt.addExToRoutine"))}</button></div>
     </div>`).join("")}</div>
   </div>`;
@@ -7337,7 +7478,7 @@ function scrollElBelowDateBar(el, { focus = false } = {}){
   const behavior = prefersReducedMotion() ? "auto" : "smooth";
   if (typeof window !== "undefined" && typeof window.scrollTo === "function" && typeof el.getBoundingClientRect === "function") {
     const topBar = $("#dateBar");
-    const barH = topBar && typeof topBar.getBoundingClientRect === "function" ? topBar.getBoundingClientRect().height : 56;
+    const barH = topBar && typeof topBar.getBoundingClientRect === "function" ? topBar.getBoundingClientRect().height : 8;
     const targetY = Math.max(0, Math.round(el.getBoundingClientRect().top + (window.scrollY || 0) - barH - 8));
     try { window.scrollTo({ top: targetY, behavior }); } catch { try { window.scrollTo(0, targetY); } catch {} }
   } else if (typeof el.scrollIntoView === "function") {
@@ -7489,6 +7630,155 @@ function syncTodaySetHelpers(i){
     }
   }
 }
+function fmtBtNum(v){
+  const r = Math.round(Number(v) * 100) / 100;
+  return Number.isFinite(r) ? String(r) : "0";
+}
+function summarizeExSetsForProgress(sets, { timed = false, bwEx = false } = {}){
+  let topW = 0, bestRepAtTopW = 0, bestSc = 0, maxR = 0, anyWeighted = false, anyBw = false;
+  for (const st of (Array.isArray(sets) ? sets : [])) {
+    const r = numOr(st?.r);
+    if (r == null || r <= 0) continue;
+    const rawW = numOr(st?.w);
+    if (rawW != null && rawW > 0) {
+      anyWeighted = true;
+      const sc = rawW * (1 + r / 30);
+      if (sc > bestSc) bestSc = sc;
+      if (rawW > topW) { topW = rawW; bestRepAtTopW = r; }
+      else if (rawW === topW && r > bestRepAtTopW) bestRepAtTopW = r;
+      if (r > maxR) maxR = r;
+    } else if (rawW === 0 || (rawW == null && (timed || bwEx))) {
+      anyBw = true;
+      if (r > maxR) maxR = r;
+      if (!anyWeighted && r > bestSc) bestSc = r;
+    }
+  }
+  if (!anyWeighted && !anyBw) return null;
+  return { topW, bestRepAtTopW, bestSc, maxR, anyWeighted, anyBw, timed: !!timed, bwEx: !!bwEx };
+}
+function collectWorkoutExSummaries(workout){
+  const map = Object.create(null);
+  const order = [];
+  if (!workout?.done || workout.deload) return { map, order };
+  const planList = Array.isArray(workout.plan) ? workout.plan : [];
+  (workout.exercises || []).forEach((e, idx) => {
+    const canon = canonExName(e?.name);
+    if (!canon) return;
+    const planItem = planList[idx];
+    const timed = !!(planItem?.timed || isTimed(canon));
+    const bwEx = isBodyweightEx(planItem) || (!planItem && exMeta(canon)?.inc === 0);
+    if (!hasOwn(map, canon)) {
+      map[canon] = { canon, timed, bwEx, sets: [] };
+      order.push(canon);
+    } else {
+      if (timed) map[canon].timed = true;
+      if (bwEx) map[canon].bwEx = true;
+    }
+    if (Array.isArray(e.sets)) map[canon].sets.push(...e.sets);
+  });
+  return { map, order };
+}
+function computeWorkoutBreakthroughs(date, day){
+  const w = day?.workout;
+  if (!w?.done || w.deload) return [];
+  const { map: todayMap, order: todayOrder } = collectWorkoutExSummaries(w);
+  if (!todayOrder.length) return [];
+  const priorDays = Object.values(S.days || {})
+    .filter(d => d?.date && d.date < date && d.workout?.done && !d.workout.deload)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!priorDays.length) return [];
+  const priorByEx = Object.create(null);
+  for (const pd of priorDays) {
+    const { map: pm, order: po } = collectWorkoutExSummaries(pd.workout);
+    for (const canon of po) {
+      if (!hasOwn(todayMap, canon)) continue;
+      const entry = pm[canon];
+      const sum = summarizeExSetsForProgress(entry.sets, entry);
+      if (sum) (priorByEx[canon] = priorByEx[canon] || []).push({ date: pd.date, ...sum });
+    }
+  }
+  const found = [];
+  todayOrder.forEach((canon, idx) => {
+    const prior = priorByEx[canon];
+    if (!prior || !prior.length) return;
+    const curRaw = todayMap[canon];
+    const cur = summarizeExSetsForProgress(curRaw.sets, curRaw);
+    if (!cur) return;
+    const lastPrev = prior[prior.length - 1];
+    const firstPrev = prior[0];
+    const label = exName(canon);
+    const isTimedLift = cur.timed || prior.some(p => p.timed);
+    if (isTimedLift && !cur.anyWeighted) {
+      const priorMaxR = Math.max(...prior.map(p => p.maxR));
+      if (cur.maxR > lastPrev.maxR) {
+        const d = cur.maxR - lastPrev.maxR;
+        found.push({
+          canon, idx, rank: cur.maxR > priorMaxR ? 1 : 2,
+          text: t("today.btTimed", { ex: label, d: fmtBtNum(d), r: fmtBtNum(cur.maxR) })
+        });
+      }
+      return;
+    }
+    if (!cur.anyWeighted && cur.anyBw) {
+      const priorMaxR = Math.max(...prior.map(p => p.maxR));
+      if (cur.maxR > lastPrev.maxR) {
+        const d = cur.maxR - lastPrev.maxR;
+        found.push({
+          canon, idx, rank: cur.maxR > priorMaxR ? 1 : 2,
+          text: t("today.btBw", { ex: label, d: fmtBtNum(d), dWord: fmtPlural(d, "rep"), r: fmtBtNum(cur.maxR), repWord: fmtPlural(cur.maxR, "rep") })
+        });
+      }
+      return;
+    }
+    if (!cur.anyWeighted) return;
+    const weightedPrior = prior.filter(p => p.anyWeighted);
+    if (!weightedPrior.length) return;
+    const lastWPrev = weightedPrior[weightedPrior.length - 1];
+    const firstWPrev = weightedPrior[0];
+    const priorMaxW = Math.max(...weightedPrior.map(p => p.topW));
+    const priorMaxSc = Math.max(...weightedPrior.map(p => p.bestSc));
+    if (cur.topW > lastWPrev.topW) {
+      const dLast = cur.topW - lastWPrev.topW;
+      const dFirst = weightedPrior.length >= 2 && cur.topW > firstWPrev.topW ? cur.topW - firstWPrev.topW : null;
+      const vsFirst = dFirst != null && dFirst > dLast + 0.01 ? t("today.btWeightVsFirst", { d: fmtBtNum(dFirst) }) : "";
+      found.push({
+        canon, idx, rank: cur.topW > priorMaxW ? 1 : 2,
+        text: t("today.btWeight", { ex: label, d: fmtBtNum(dLast), w: fmtBtNum(cur.topW), r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") }) + vsFirst
+      });
+    } else if (cur.topW === lastWPrev.topW && cur.bestRepAtTopW > lastWPrev.bestRepAtTopW) {
+      const dReps = cur.bestRepAtTopW - lastWPrev.bestRepAtTopW;
+      found.push({
+        canon, idx, rank: cur.bestSc > priorMaxSc + 0.05 ? 1 : 2,
+        text: t("today.btReps", { ex: label, w: fmtBtNum(cur.topW), d: fmtBtNum(dReps), dWord: fmtPlural(dReps, "rep"), r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") })
+      });
+    } else if (cur.bestSc > priorMaxSc + 0.1) {
+      const estNow = Math.round(cur.bestSc * 10) / 10;
+      const estDelta = Math.round((cur.bestSc - priorMaxSc) * 10) / 10;
+      found.push({
+        canon, idx, rank: 2,
+        text: t("today.btEst1rm", { ex: label, est: fmtBtNum(estNow), d: fmtBtNum(estDelta) })
+      });
+    }
+  });
+  found.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  return found.slice(0, 3);
+}
+function openLiftProgress(rawName){
+  const canon = canonExName(String(rawName || ""));
+  if (canon) {
+    S.liftSel = canon;
+    lsSet("bj-lift", canon);
+  }
+  syncCardioInputsFromDom(S.date);
+  syncQuickstartWeightFromDom();
+  closeCleanExNoteEditorOnLeave();
+  S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null;
+  if (S.date > todayStr()) S.date = todayStr();
+  S.tab = "log";
+  lsSet("bj-tab", "log");
+  render();
+  scrollElBelowDateBar($("#log-lift-card"), { focus: true });
+}
 function workoutDoneSummaryHtml(date, plan, day){
   const w = day?.workout;
   if (!w?.done || !plan?.key) return "";
@@ -7507,12 +7797,17 @@ function workoutDoneSummaryHtml(date, plan, day){
   const planHeading = progTitle(plan.key, plan.routineName);
   const stats = t("today.doneSummaryStats", { ex: loggedEx, sets: loggedSets, exWord: fmtPlural(loggedEx, "exercise"), setWord: fmtPlural(loggedSets, "set") });
   const feelTxt = w.feel ? feelLabel(w.feel) : "";
+  const bts = computeWorkoutBreakthroughs(date, day);
   return `<section class="card" id="workout-done-summary" tabindex="-1" aria-labelledby="workout-done-summary-title">
     <div class="row between">
       <div><span class="eyebrow">${esc(title)}</span><h2 id="workout-done-summary-title">${esc(planHeading)}</h2></div>
       <span class="chip on">${esc(t("today.done"))}</span>
     </div>
     <p class="small">${esc(stats)}${feelTxt ? ` · ${esc(feelTxt)}` : ""}</p>
+    ${bts.length ? `<div class="done-bt-box" id="workout-breakthroughs">
+      <span class="small muted">${esc(t("today.btTitle"))}</span>
+      <div class="done-bt-list">${bts.map(bt => `<button type="button" class="done-bt-pill" data-act="open-lift" data-v="${esc(bt.canon)}"><span>${esc(bt.text)}</span><span class="done-bt-arrow" aria-hidden="true">→</span></button>`).join("")}</div>
+    </div>` : ""}
     <div class="row"><button type="button" class="btn small" data-act="scroll-logged-sets">${esc(t("today.doneSummaryEdit"))}</button></div>
   </section>`;
 }
@@ -9996,7 +10291,7 @@ function viewLog(){
   const rate = a7 && p7 ? (a7-p7)/p7*100 : null;
   const daysPg = paginate(pageItems("daily"), "daily");
   const w7 = Object.values(S.days).filter(d => diffDays(td, d.date) < 7 && d.workout?.done).length;
-  return `<div class="stack"><div class="hero"><span class="eyebrow">${esc(t("log.eyebrow"))}</span><h1>${esc(t("log.title"))}</h1></div>
+  return `<div class="stack"><div class="hero"><div class="row between"><div><span class="eyebrow">${esc(t("log.eyebrow"))}</span><h1>${esc(t("log.title"))}</h1></div><button type="button" class="chip" id="log-jump-lift" data-act="jump-lift">${esc(t("log.jumpLift"))}</button></div></div>
   <section class="card"><div class="kpis">
     <div class="kpi"><span class="v">${a7?a7.toFixed(1):"–"}</span><span class="k">${esc(t("log.kpiWeight"))}</span></div>
     <div class="kpi"><span class="v" style="color:${rate==null?"inherit":rateColor(rate)}">${rate==null?"–":(rate>0?"+":"")+rate.toFixed(2)+"%"}</span><span class="k">${esc(t("log.kpiRate"))}</span></div>
@@ -10005,40 +10300,106 @@ function viewLog(){
   </div>${chart(cs)}${(() => { const b = avgBf(td), pb = avgBf(addDays(td,-7)); return b != null ? `<p class="small muted">${esc(t("log.bfAvgNote", {b:b.toFixed(1), prev:pb != null ? t("log.bfPrev", {pb:pb.toFixed(1)}) : ""}))}</p>` : ""; })()}</section>
   ${balanceCard()}
   ${liftCard()}
-  <section class="card"><h2>${esc(t("log.dailyTitle"))}</h2>${daysPg.total ? `<div>${daysPg.items.map(dayRow).join("")}</div>${renderPager(daysPg, "daily")}` : `<p class="muted">${esc(t("log.dailyEmpty"))}</p>`}</section></div>`;
+  <section class="card" id="log-daily-card"><h2>${esc(t("log.dailyTitle"))}</h2>${daysPg.total ? `<div>${daysPg.items.map(dayRow).join("")}</div>${renderPager(daysPg, "daily")}` : `<p class="muted">${esc(t("log.dailyEmpty"))}</p>`}</section></div>`;
 }
 /* ---- 动作进步曲线（只读已有 workout 记录，不写数据） ---- */
 function liftSeries(){
-  const by = {};
+  const by = Object.create(null);
   Object.values(S.days).filter(d => d.workout?.done && !d.workout.deload).sort((a,b)=>a.date.localeCompare(b.date)).forEach(d => {
     const planList = Array.isArray(d.workout.plan) ? d.workout.plan : [];
     (d.workout.exercises || []).forEach((e, idx) => {
-      let best = null;
-      (e.sets || []).forEach(st => { const w = numOr(st.w), r = numOr(st.r); if (w == null || r == null || r <= 0) return;
-        const sc = w > 0 ? w*(1 + r/30) : r; if (!best || sc > best.sc) best = {w, r, sc}; });
       const key = canonExName(e.name);
-      if (best && key) {
-        const timed = !!(planList[idx]?.timed || isTimed(key));
-        (by[key] = by[key] || []).push({date:d.date, timed, ...best});
+      if (!key) return;
+      const planItem = planList[idx];
+      const timed = !!(planItem?.timed || isTimed(key));
+      const bwEx = isBodyweightEx(planItem) || (!planItem && exMeta(key)?.inc === 0);
+      let best = null;
+      (e.sets || []).forEach(st => {
+        const rawW = numOr(st.w), r = numOr(st.r);
+        if (r == null || r <= 0) return;
+        const w = rawW != null ? rawW : ((timed || bwEx) ? 0 : null);
+        if (w == null) return;
+        const sc = w > 0 ? w*(1 + r/30) : r;
+        if (!best || sc > best.sc) best = {w, r, sc};
+      });
+      if (best) {
+        (by[key] = by[key] || []).push({date:d.date, timed, bwEx, ...best});
       }
     });
   });
   return by;
 }
+function formatLoggedSetForHistory(st, { timed = false, bwEx = false } = {}){
+  const r = numOr(st?.r);
+  if (r == null || r <= 0) return null;
+  const w = numOr(st?.w);
+  const en = getLang() === "en";
+  if (timed) {
+    const dur = `${fmtBtNum(r)}${t("ex.secSuffix")}`;
+    return w != null && w > 0 ? `${fmtBtNum(w)} kg · ${dur}` : dur;
+  }
+  if (w != null && w > 0) {
+    return en ? `${fmtBtNum(w)} kg × ${fmtBtNum(r)} ${fmtPlural(r, "rep")}` : `${fmtBtNum(w)} kg × ${fmtBtNum(r)}次`;
+  }
+  if (w === 0 || (w == null && bwEx)) {
+    return en ? `${t("unit.bw")} × ${fmtBtNum(r)} ${fmtPlural(r, "rep")}` : `${t("unit.bw")} × ${fmtBtNum(r)}次`;
+  }
+  return t("log.setRepsOnly", { r: fmtBtNum(r), repWord: fmtPlural(r, "rep") });
+}
+function liftRecentSessions(sel, limit = 3){
+  if (!sel) return [];
+  const out = [];
+  const days = Object.values(S.days || {})
+    .filter(d => d?.workout?.done && !d.workout.deload)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const d of days) {
+    const planList = Array.isArray(d.workout.plan) ? d.workout.plan : [];
+    const formatted = [];
+    (d.workout.exercises || []).forEach((e, idx) => {
+      if (!sameExName(e?.name, sel)) return;
+      const planItem = planList[idx];
+      const timed = !!(planItem?.timed || isTimed(sel));
+      const bwEx = isBodyweightEx(planItem) || (!planItem && exMeta(sel)?.inc === 0);
+      for (const st of (e.sets || [])) {
+        const s = formatLoggedSetForHistory(st, { timed, bwEx });
+        if (s) formatted.push(s);
+      }
+    });
+    if (formatted.length) {
+      out.push({ date: d.date, sets: formatted, text: formatted.join(" · ") });
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+function matchLiftKey(by, names, target){
+  if (!target || typeof target !== "string") return null;
+  if (hasOwn(by, target)) return target;
+  const canon = canonExName(target);
+  if (canon && hasOwn(by, canon)) return canon;
+  return names.find(n => sameExName(n, target)) || null;
+}
 function liftCard(){
   const by = liftSeries(), names = Object.keys(by).sort((a,b) => by[b].length - by[a].length);
-  if (!names.length) return `<section class="card"><h2>${esc(t("log.liftTitle"))}</h2><p class="small muted">${esc(t("log.liftEmpty"))}</p></section>`;
-  const sel = names.includes(S.liftSel) ? S.liftSel : (names.includes(lsGet("bj-lift","")) ? lsGet("bj-lift","") : names[0]);
+  if (!names.length) return `<section class="card" id="log-lift-card" tabindex="-1"><h2>${esc(t("log.liftTitle"))}</h2><p class="small muted">${esc(t("log.liftEmpty"))}</p></section>`;
+  const sel = matchLiftKey(by, names, S.liftSel) || matchLiftKey(by, names, lsGet("bj-lift","")) || names[0];
   const pts = by[sel].slice(-20), bw = pts.every(p => p.w === 0);
   const first = pts[0], last = pts[pts.length-1];
   const tm = isTimed(sel) || pts.some(p => p.timed), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
   let delta = "";
   if (pts.length >= 2) { const d = bw ? last.r - first.r : Math.round((last.sc - first.sc)/first.sc*100);
     delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):(getLang()==="en"?fmtPlural(Math.abs(d), "rep"):t("log.unitReps"))}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
-  return `<section class="card"><div class="row between"><h2>${esc(t("log.liftTitle"))}</h2>
+  const estNote = !bw ? `<p class="small muted">${esc(t("log.liftEst1rm", { est: fmtBtNum(Math.round(last.sc * 10) / 10) }))}</p>` : "";
+  const recent = liftRecentSessions(sel, 3);
+  return `<section class="card" id="log-lift-card" tabindex="-1"><div class="row between"><h2>${esc(t("log.liftTitle"))}</h2>
     <select id="lift-sel" aria-label="${esc(t("log.liftSelectAria"))}" style="max-width:60%">${names.map(n => `<option value="${esc(n)}" ${n===sel?"selected":""}>${esc(exName(n))}${getLang()==="en"?` (${by[n].length})`:`（${by[n].length}）`}</option>`).join("")}</select></div>
     ${liftChart(pts, bw, fmt)}
     <p class="small">${pts.length>=2 ? t("log.liftSummary2", {last:esc(fmt(last)), first:esc(fmt(first)), delta:esc(delta)}) : t("log.liftSummary1", {last:esc(fmt(last))})}</p>
+    ${estNote}
+    ${recent.length ? `<div class="lift-recent" id="lift-recent-sessions">
+      <div class="row between"><b class="small">${esc(t("log.liftRecentTitle"))}</b><span class="small muted">${esc(bw ? t("log.liftRecentTagBw") : t("log.liftRecentTagActual"))}</span></div>
+      <ul class="lift-recent-list">${recent.map(sess => `<li><span class="num lift-recent-date">${esc(sess.date.slice(5))}</span><span aria-hidden="true">·</span><span class="lift-recent-sets">${esc(sess.text)}</span></li>`).join("")}</ul>
+    </div>` : ""}
     <p class="small muted">${esc(bw ? t("log.liftHintBw") : t("log.liftHintWeight"))}</p></section>`;
 }
 function liftChart(pts, bw, fmt){
@@ -10102,7 +10463,13 @@ function balanceCard(){
     </div>
     ${balanceChart(ser, planBal)}
     <p class="small">${read}</p>
-    <p class="small muted">${esc(t("log.balFoot", {stage:stageLabel(st), range}))}</p></section>`;
+    <details class="bal-details" id="log-bal-details">
+      <summary>${esc(t("log.balHowSummary"))}</summary>
+      <div class="bal-details-body stack" style="gap:6px">
+        <p class="small muted">${esc(t("log.balLegend", {plan:planBal !== 0 ? t("log.balLegendPlan") : ""}))}</p>
+        <p class="small muted">${esc(t("log.balFoot", {stage:stageLabel(st), range}))}</p>
+      </div>
+    </details></section>`;
 }
 function balColor(v, st){ const ok = st === "cut" ? v <= -300 && v >= -600 : st === "bulk" ? v >= 100 && v <= 300 : Math.abs(v) <= 150; return ok ? "var(--good)" : "var(--warn)"; }
 function balanceChart(ser, planBal){
@@ -10124,7 +10491,7 @@ function balanceChart(ser, planBal){
     <line x1="${P}" x2="${W-8}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-width="1"/>
     ${planBal !== 0 ? `<line x1="${P}" x2="${W-8}" y1="${y(planBal)}" y2="${y(planBal)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
     ${bars}
-  </svg><p class="small muted">${esc(t("log.balLegend", {plan:planBal !== 0 ? t("log.balLegendPlan") : ""}))}</p>`;
+  </svg>`;
 }
 function balanceText(lang = getLang()){
   const full = balanceSeries(14).filter(d => !d.none && d.complete);
@@ -10156,27 +10523,49 @@ function chart(cs){
 }
 function dayRow(d){
   const m = dayMacros(d.date), w = d.workout, cardio = sanitizeCardioList(d.cardio);
-  const tags = [];
-  if (w?.done) tags.push(`<span class="chip on">${esc(progLabel(w.key, w.routineName))}${w.feel?" · "+esc(feelLabel(w.feel)):""}</span>`);
-  if (w?.pain && w.pain !== "none") tags.push(`<span class="chip ${w.pain==="pain"?"bad":"warn"}">${esc(w.pain==="pain"?t("log.painHard"):t("log.painMild"))}</span>`);
+  const dateLbl = fmtDate(d.date);
+  const items = [];
+  if (w?.done) {
+    items.push(`<button type="button" class="chip on day-act-chip" data-act="goto" data-v="${esc(d.date)}">${esc(progLabel(w.key, w.routineName))}${w.feel?" · "+esc(feelLabel(w.feel)):""}<span class="sr"> · ${esc(t("log.openWorkoutAria", { date: dateLbl }))}</span></button>`);
+  }
+  if (w?.pain && w.pain !== "none") items.push(`<span class="chip ${w.pain==="pain"?"bad":"warn"}">${esc(w.pain==="pain"?t("log.painHard"):t("log.painMild"))}</span>`);
   if (cardio.length) {
     const summary = cardio.map(c => formatCardioDailyItem(c, getLang(), d.date)).join(getLang() === "en" ? ", " : "、");
-    tags.push(`<span class="chip">${esc(t("log.cardioChip", {summary}))}</span>`);
+    items.push(`<button type="button" class="chip day-act-chip" data-act="goto" data-v="${esc(d.date)}">${esc(t("log.cardioChip", {summary}))}<span class="sr"> · ${esc(t("log.openWorkoutAria", { date: dateLbl }))}</span></button>`);
   }
   if (m.n) {
     const macrosTxt = m.est ? t("log.mealsMacros", {kcal:fmtMacro("kcal", m.kcal) || "0", p:fmtMacro("protein", m.protein) || "0"}) : "";
     const chipTxt = m.slots != null && m.slots !== m.n
       ? t("log.mealsChipGrouped", {slots:m.slots, slotWord:fmtPlural(m.slots, "meal time"), n:m.n, itemWord:fmtPlural(m.n, "item"), macros:macrosTxt})
       : t("log.mealsChip", {n:m.slots ?? m.n, mealWord:fmtPlural(m.slots ?? m.n, "meal"), macros:macrosTxt});
-    tags.push(`<span class="chip">${esc(chipTxt)}</span>`);
+    items.push(`<button type="button" class="chip day-meal-chip" data-act="goto-meals" data-v="${esc(d.date)}"><span>${esc(chipTxt)}</span><span aria-hidden="true">→</span><span class="sr"> · ${esc(t("log.openMealsAria", { date: dateLbl }))}</span></button>`);
   }
-  if (d.checkin?.sleep) tags.push(`<span class="chip">${esc(t("log.sleepChip", {h:d.checkin.sleep}))}</span>`);
-  return `<button class="day" data-act="goto" data-v="${esc(d.date)}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;text-align:left">
-    <div class="stack" style="gap:4px;min-width:0"><b class="small">${esc(fmtDate(d.date))}</b><div class="row">${tags.join("")||`<span class="small muted">${esc(t("log.checkinOnly"))}</span>`}</div></div>
-    <span class="num" style="font-size:20px;white-space:nowrap;flex:none">${d.checkin?.weight != null ? `${esc(d.checkin.weight)} kg` : ""}</span></button>`;
+  if (d.checkin?.sleep) items.push(`<span class="chip">${esc(t("log.sleepChip", {h:d.checkin.sleep}))}</span>`);
+  return `<div class="day" data-day-row="${esc(d.date)}">
+    <button type="button" class="day-head-btn" data-act="goto" data-v="${esc(d.date)}">
+      <b class="small">${esc(dateLbl)}</b>
+      <span class="num day-weight">${d.checkin?.weight != null ? `${esc(d.checkin.weight)} kg` : ""}</span>
+      <span class="sr"> · ${esc(t("log.openTodayAria", { date: dateLbl }))}</span>
+    </button>
+    <div class="day-chips">${items.join("") || `<span class="small muted">${esc(t("log.checkinOnly"))}</span>`}</div>
+  </div>`;
 }
 
 /* ---- 反馈 ---- */
+function reviewDataCounts(windowDays = 14, today = todayStr()){
+  let weightDays = 0, workouts = 0, completeMealDays = 0;
+  for (const d of Object.values(S.days || {})) {
+    if (!d?.date || d.date > today) continue;
+    if (windowDays != null) {
+      const diff = diffDays(today, d.date);
+      if (diff < 0 || diff >= windowDays) continue;
+    }
+    if (numOr(d.checkin?.weight) != null) weightDays++;
+    if (d.workout?.done) workouts++;
+    if (isMealDayComplete(d)) completeMealDays++;
+  }
+  return { weightDays, workouts, completeMealDays };
+}
 function insights(){
   const out = [], p = S.profile, tg = targets(), today = todayStr(), st = tg.st;
   const a7 = avgWeight(today), p7 = avgWeight(addDays(today,-7)), p14 = avgWeight(addDays(today,-14));
@@ -10194,7 +10583,15 @@ function insights(){
     } else {
       out.push({lv: Math.abs(a7-p7) > 0.8 ? "warn" : "good", title: Math.abs(a7-p7) > 0.8 ? t("ins.maintVarTitle") : t("ins.maintOkTitle"), text: txt + t("ins.maintBody")});
     }
-  } else out.push({lv:"info", title:t("ins.needWeightTitle"), text:t("ins.needWeightBody")});
+  } else {
+    const c = reviewDataCounts(null, today);
+    const countsLine = t("fb.earlyCounts", {
+      w: c.weightDays, wWord: fmtPlural(c.weightDays, "day"),
+      tr: c.workouts, trWord: fmtPlural(c.workouts, "workout"),
+      m: c.completeMealDays, mWord: fmtPlural(c.completeMealDays, "day")
+    });
+    out.push({lv:"info", kind:"early", title:t("ins.needWeightTitle"), sub:countsLine, text:t("ins.needWeightBody")});
+  }
   // 训练出勤
   const done7 = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && d.workout?.done);
   const plannedN = getDaysPerWeek(p);
@@ -10206,11 +10603,29 @@ function insights(){
   const recent = Object.values(S.days).filter(d => d.workout?.done && d.workout.feel).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
   if (recent.length === 3 && recent.every(d => +d.workout.feel >= 4) && !isDeload(today)) out.push({lv:"warn", title:t("ins.fatigueTitle"), text:t("ins.fatigueBody"), action:{kind:"deload"}});
   // 停滞
-  const stalls = [];
-  const lastW = Object.values(S.days).filter(d => d.workout?.done).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
-  const names = [...new Set(lastW.flatMap(d => (d.workout.exercises||[]).map(e => e.name)))];
-  names.forEach(n => { const h = history(n, addDays(today,1), 3); if (h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r) stalls.push(exName(n)); });
-  if (stalls.length) out.push({lv:"warn", title:t("ins.stallTitle"), text:t("ins.stallBody", {names:joinList(stalls)})});
+  const seenCanon = new Set();
+  const stalledItems = [];
+  const lastW = Object.values(S.days).filter(d => d.workout?.done && !d.workout.deload).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
+  for (const d of lastW) {
+    for (const e of (d.workout.exercises || [])) {
+      const canon = canonExName(e?.name);
+      if (!canon || seenCanon.has(canon)) continue;
+      seenCanon.add(canon);
+      const h = history(canon, addDays(today, 1), 3);
+      if (h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r) {
+        stalledItems.push({ canon, label: exName(canon), w: h[0].w, r: h[0].r, timed: isTimed(canon) });
+      }
+    }
+  }
+  if (stalledItems.length) {
+    out.push({
+      lv:"warn",
+      kind:"stall",
+      title:t("ins.stallTitle"),
+      text:t("ins.stallBodyShort", { n: stalledItems.length, exWord: fmtPlural(stalledItems.length, "exercise") }),
+      stalls: stalledItems
+    });
+  }
   // 睡眠
   const sl = Object.values(S.days).filter(d => diffDays(today, d.date) < 7 && numOr(d.checkin?.sleep) != null).map(d => +d.checkin.sleep);
   if (sl.length >= 3) { const a = mean(sl); out.push(a < 7 ? {lv:"warn", title:t("ins.sleepLowTitle"), text:t("ins.sleepLowBody", {h:a.toFixed(1)})} : {lv:"good", title:t("ins.sleepGoodTitle"), text:t("ins.sleepGoodBody", {h:a.toFixed(1)})}); }
@@ -10219,8 +10634,15 @@ function insights(){
   if (pd.length >= 3) { const a = mean(pd.map(m => m.protein)); out.push(a < tg.protein*0.9 ? {lv:"warn", title:t("ins.protLowTitle"), text:t("ins.protLowBody", {n:pd.length, avg:Math.round(a), tgt:tg.protein})} : {lv:"good", title:t("ins.protGoodTitle"), text:t("ins.protGoodBody", {n:pd.length, avg:Math.round(a)})}); }
   return out;
 }
+function renderStallRow(item){
+  return `<div class="stall-row">
+    <span class="stall-name">${esc(item.label)}</span>
+    <button type="button" class="chip stall-jump-btn" data-act="open-lift" data-v="${esc(item.canon)}" aria-label="${esc(t("fb.viewLiftAria", { ex: item.label }))}">${esc(t("fb.viewLift"))}</button>
+  </div>`;
+}
 function viewFeedback(){
   const ins = insights(), ai = S.ai;
+  const ready14 = reviewDataCounts(14);
   const fbPg = paginate(pageItems("feedback"), "feedback");
   const adjPg = paginate(pageItems("adjust"), "adjust");
   const logItems = adjPg.items.map(a => {
@@ -10232,10 +10654,33 @@ function viewFeedback(){
     }
     return `<li>${dt} ${tx}</li>`;
   }).join("");
+  const renderIns = (x, i) => {
+    const dec = !!S.ruleDeclined?.[`rule:${i}`];
+    let extra = "";
+    if (x.sub) extra += `<p class="small" style="font-weight:600;margin-top:2px" id="review-early-counts">${esc(x.sub)}</p>`;
+    if (x.kind === "stall" && Array.isArray(x.stalls) && x.stalls.length) {
+      const visible = x.stalls.slice(0, 2);
+      const overflow = x.stalls.slice(2);
+      extra += `<div class="stall-list" id="review-stall-inline">${visible.map(renderStallRow).join("")}</div>`;
+      if (overflow.length) {
+        extra += `<details class="stall-more" id="review-stall-more"><summary>${esc(t("fb.stallMore", { n: overflow.length, exWord: fmtPlural(overflow.length, "exercise") }))}</summary><div class="stall-list">${overflow.map(renderStallRow).join("")}</div></details>`;
+      }
+    }
+    return `<div class="ins ${dec?"declined":x.lv}"><span class="s"></span><div class="b"><b>${esc(x.title)}</b><p class="small">${esc(x.text)}</p>${extra}${actionBtn(x.action, "rule", null, i)}</div></div>`;
+  };
+  const readinessTxt = t("fb.aiReadiness", {
+    w: ready14.weightDays, wWord: fmtPlural(ready14.weightDays, "weight"),
+    m: ready14.completeMealDays, mWord: fmtPlural(ready14.completeMealDays, "day"),
+    tr: ready14.workouts, trWord: fmtPlural(ready14.workouts, "workout")
+  });
   return `<div class="stack"><div class="hero"><span class="eyebrow">${esc(t("fb.eyebrow"))}</span><h1>${esc(t("fb.title"))}</h1><p class="muted small">${esc(t("fb.sub"))}</p></div>
-  <section class="card">${ins.map((x, i) => { const dec = !!S.ruleDeclined?.[`rule:${i}`]; return `<div class="ins ${dec?"declined":x.lv}"><span class="s"></span><div class="b"><b>${esc(x.title)}</b><p class="small">${esc(x.text)}</p>${actionBtn(x.action, "rule", null, i)}</div></div>`; }).join("")}</section>
-  <section class="card"><div class="row between"><h2>${esc(t("fb.aiTitle"))}</h2>${ai?.running?`<button class="chip" data-act="ai-stop">${esc(t("fb.stop"))}</button>`:""}</div>
+  <section class="card" id="review-auto-card" aria-labelledby="review-auto-title">
+    <div class="row between"><h2 id="review-auto-title">${esc(t("fb.autoTitle"))}</h2><span class="chip">${esc(t("fb.autoBadge"))}</span></div>
+    ${ins.map(renderIns).join("")}
+  </section>
+  <section class="card review-ai-card" id="review-ai-card" aria-labelledby="review-ai-title"><div class="row between"><h2 id="review-ai-title">${esc(t("fb.aiTitle"))}</h2>${ai?.running?`<button class="chip" data-act="ai-stop">${esc(t("fb.stop"))}</button>`:`<span class="chip">${esc(t("fb.aiOnDemandBadge"))}</span>`}</div>
     <p class="small muted">${esc(t("fb.aiIntro"))}</p>
+    <p class="review-readiness" id="review-ai-readiness">${esc(readinessTxt)}</p>
     <label>${esc(t("fb.myNote"))}<textarea id="fb-text" rows="3" placeholder="${esc(t("fb.myNotePh"))}" ${ai?.running?"disabled":""}>${esc(lsGet("bj-fbtext",""))}</textarea></label>
     ${S.sample ? `<button class="btn primary" data-act="ai-run" ${ai?.running?"disabled":""}>${esc(ai?.running ? t("fb.analyzing") : t("fb.submitAi"))}</button>${aiBudgetNotice()}<p class="small muted ai-disclaimer">${esc(t("ai.disclaimer"))}</p>` : `<p class="tip">${esc(t("fb.noAi"))}</p>`}
     ${ai?.running ? `<p class="small muted">${esc(ai.stream ? t("fb.writing") : t("fb.thinking"))}</p>` : ""}
@@ -11311,6 +11756,246 @@ function viewTesterFeedback(){
     <div class="row"><button type="button" class="btn primary block" data-act="ufb-submit" ${f.busy?"disabled":""}>${esc(f.busy ? t("ufb.sending") : t("ufb.submitBtn"))}</button></div>
   </section>`;
 }
+function formatRoutineRepsRange(lo, hi){
+  const a = clampIntVal(lo, 1, 300, 8);
+  const b = Math.max(a, clampIntVal(hi, 1, 600, Math.max(a, 12)));
+  return a === b ? String(a) : `${a}-${b}`;
+}
+function parseRoutineRepsRange(raw){
+  const s = String(raw ?? "").trim();
+  const m = s.match(/^(\d+)\s*(?:[-–—~]\s*(\d+))?\s*(?:次|秒|reps?|secs?|s)?$/i);
+  if (!m) return { ok: false };
+  const lo = Number(m[1]);
+  const hi = m[2] != null ? Number(m[2]) : lo;
+  if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || lo > 300 || hi < lo || hi > 600) return { ok: false };
+  return { ok: true, lo, hi };
+}
+function openMeRoutineExEditor(rtId){
+  const rt = findCustomRoutine(rtId);
+  if (!rt) return;
+  const p = S.profile;
+  S.meEditRt = null;
+  S.meDelRt = null;
+  S.meEditRtEx = {
+    id: rt.id,
+    name: rt.name,
+    busy: false,
+    exercises: (rt.exercises || []).map(ex => {
+      const resolved = resolveCustomRoutineEx(ex, p, { sessionKey: rt.id, applyProfileEdits: true, allowLegacyNameEdits: true });
+      const timed = isTimedEx(resolved);
+      const bw = isBodyweightEx(resolved);
+      return {
+        exId: ex.exId || null,
+        name: exName(resolved.name),
+        sets: String(resolved.sets ?? 3),
+        reps: formatRoutineRepsRange(resolved.lo, resolved.hi),
+        timed,
+        timedTouched: false,
+        repsTouched: true,
+        bw,
+        bwTouched: false,
+        restSec: resolved.restSec ?? null,
+        inc: resolved.inc ?? null
+      };
+    })
+  };
+}
+function syncMeRtExInputsFromDom(){
+  const ed = S.meEditRtEx;
+  if (!ed || !Array.isArray(ed.exercises)) return;
+  ed.exercises.forEach((ex, i) => {
+    const nEl = $(`#me-rt-ex-${i}-name`);
+    const sEl = $(`#me-rt-ex-${i}-sets`);
+    const rEl = $(`#me-rt-ex-${i}-reps`);
+    if (nEl && nEl.value !== undefined) ex.name = nEl.value;
+    if (sEl && sEl.value !== undefined) ex.sets = sEl.value;
+    if (rEl && rEl.value !== undefined) ex.reps = rEl.value;
+  });
+}
+function applyMeRtExAutoDetect(ex, idx){
+  if (!ex) return;
+  const canon = canonExName(cleanRoutineText(ex.name, CUSTOM_EX_NAME_MAX));
+  const meta = canon ? exMeta(canon) : null;
+  if (!ex.timedTouched) {
+    const nextTimed = meta && typeof meta.timed === "boolean" ? meta.timed : isLikelyTimedName(canon || ex.name);
+    if (nextTimed !== !!ex.timed) {
+      ex.timed = nextTimed;
+      if (!ex.repsTouched) {
+        ex.reps = nextTimed ? "30-60" : (meta?.lo && meta?.hi ? formatRoutineRepsRange(meta.lo, meta.hi) : "8-12");
+        const rEl = $(`#me-rt-ex-${idx}-reps`);
+        if (rEl) rEl.value = ex.reps;
+      }
+      const bReps = $(`#me-rt-ex-${idx}-timed-reps`);
+      const bSec = $(`#me-rt-ex-${idx}-timed-sec`);
+      if (bReps) { bReps.classList?.toggle?.("on", !ex.timed); bReps.setAttribute?.("aria-pressed", String(!ex.timed)); }
+      if (bSec) { bSec.classList?.toggle?.("on", ex.timed); bSec.setAttribute?.("aria-pressed", String(ex.timed)); }
+      const rEl = $(`#me-rt-ex-${idx}-reps`);
+      if (rEl) rEl.setAttribute?.("placeholder", ex.timed ? t("rt.secRangePh") : t("rt.repsRangePh"));
+    }
+  }
+  if (!ex.bwTouched && meta) {
+    const nextBw = meta.inc === 0;
+    if (nextBw !== !!ex.bw) {
+      ex.bw = nextBw;
+      const bBw = $(`#me-rt-ex-${idx}-bw`);
+      if (bBw) { bBw.classList?.toggle?.("on", ex.bw); bBw.setAttribute?.("aria-pressed", String(ex.bw)); }
+    }
+  }
+}
+async function saveMeRoutineExercises(){
+  const ed = S.meEditRtEx;
+  if (!ed || ed.busy) return;
+  syncMeRtExInputsFromDom();
+  const rawList = Array.isArray(ed.exercises) ? ed.exercises : [];
+  if (!rawList.length) {
+    toast(t("rt.errNoEx"));
+    return;
+  }
+  const seenExIds = new Set();
+  const cleaned = [];
+  for (let i = 0; i < rawList.length && cleaned.length < CUSTOM_ROUTINE_EX_MAX; i++) {
+    const item = rawList[i];
+    const cleanNm = cleanRoutineText(item?.name, CUSTOM_EX_NAME_MAX);
+    const canon = canonExName(cleanNm);
+    if (!canon) {
+      toast(t("rt.errExNameEmpty", { n: i + 1 }));
+      focusEl($(`#me-rt-ex-${i}-name`));
+      return;
+    }
+    const setsRaw = String(item?.sets ?? "").trim();
+    const setsN = STRICT_NUM_RE.test(setsRaw) ? Number(setsRaw) : NaN;
+    if (!Number.isInteger(setsN) || setsN < 1 || setsN > 10) {
+      toast(t("rt.errExSets", { n: i + 1 }));
+      focusEl($(`#me-rt-ex-${i}-sets`));
+      return;
+    }
+    const repRes = parseRoutineRepsRange(item?.reps);
+    if (!repRes.ok) {
+      toast(t("rt.errExReps", { n: i + 1 }));
+      focusEl($(`#me-rt-ex-${i}-reps`));
+      return;
+    }
+    const bw = !!item.bw;
+    const rawEx = {
+      ...(item.exId ? { exId: item.exId } : {}),
+      name: canon,
+      sets: setsN,
+      lo: repRes.lo,
+      hi: repRes.hi,
+      timed: !!item.timed,
+      bw,
+      ...(item.restSec != null ? { restSec: item.restSec } : {}),
+      ...(bw ? { inc: 0 } : (item.inc != null && item.inc > 0 ? { inc: item.inc } : {}))
+    };
+    const san = sanitizeCustomExercise(rawEx, { generateId: true, seenExIds });
+    if (!san) {
+      toast(t("rt.errNoEx"));
+      return;
+    }
+    cleaned.push(san);
+  }
+  if (!cleaned.length) {
+    toast(t("rt.errNoEx"));
+    return;
+  }
+  const targetId = ed.id;
+  ed.busy = true;
+  render();
+  let saved = false;
+  try {
+    await updateProfile(p => {
+      const rts = getCustomRoutines(p);
+      const idx = rts.findIndex(r => r.id === targetId);
+      if (idx < 0) return;
+      const prevExIds = new Set((rts[idx].exercises || []).map(x => x?.exId).filter(Boolean));
+      rts[idx] = { ...rts[idx], exercises: cleaned };
+      p.customRoutines = rts;
+      const nextExEdits = p.exEdits && typeof p.exEdits === "object" ? { ...p.exEdits } : {};
+      let touched = false;
+      const rtPrefix = `id:${targetId}:`;
+      for (const k of Object.keys(nextExEdits)) {
+        if (k.startsWith(rtPrefix)) {
+          delete nextExEdits[k];
+          touched = true;
+        }
+      }
+      for (const exId of new Set([...prevExIds, ...cleaned.map(x => x.exId).filter(Boolean)])) {
+        const unscoped = `id:${exId}`;
+        if (hasOwn(nextExEdits, unscoped)) {
+          delete nextExEdits[unscoped];
+          touched = true;
+        }
+      }
+      for (const ex of cleaned) {
+        if (!ex?.exId || !ex?.name) continue;
+        const hasLegacy = !!(hasOwn(nextExEdits, ex.name) || (p.swaps && hasOwn(p.swaps, ex.name)));
+        if (hasLegacy) {
+          const sk = scopedProfileExEditKey(targetId, ex.exId);
+          if (sk) {
+            nextExEdits[sk] = { __reset: true };
+            touched = true;
+          }
+        }
+      }
+      if (touched) p.exEdits = nextExEdits;
+      saved = true;
+    }, { quiet: true });
+    if (saved) {
+      S.meEditRtEx = null;
+      render();
+      toast(t("me.toastRoutineSaved"));
+      focusEl($(`[data-me-rt="${targetId}"] [data-act="me-rt-ex-open"]`));
+    } else {
+      S.meEditRtEx = null;
+      render();
+    }
+  } catch {
+    if (S.meEditRtEx && S.meEditRtEx.id === targetId) S.meEditRtEx.busy = false;
+    render();
+  }
+}
+function renderMeRoutineExEditor(ed){
+  const list = Array.isArray(ed.exercises) ? ed.exercises : [];
+  const catalogOpts = allExNames().map(n => `<option value="${esc(exName(n))}"></option>`).join("");
+  return `<div class="rt-ex-edit-box" id="me-rt-ex-editor" role="region" aria-label="${esc(t("rt.editExTitle", { name: ed.name }))}">
+    <datalist id="me-rt-ex-catalog">${catalogOpts}</datalist>
+    ${list.length ? `<div class="stack" style="gap:8px">${list.map((ex, ei) => {
+      const exDisp = String(ex.name || "").trim() || String(ei + 1);
+      const atTop = ei === 0, atBot = ei === list.length - 1;
+      const timed = !!ex.timed, bw = !!ex.bw;
+      return `<div class="rt-ex-edit-row" data-me-rtex-row="${ei}">
+        <div class="rt-ex-edit-top">
+          <span class="rt-ex-edit-idx">${ei + 1}.</span>
+          <input id="me-rt-ex-${ei}-name" type="text" list="me-rt-ex-catalog" maxlength="${CUSTOM_EX_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.exNameShort"))}" placeholder="${esc(t("rt.exNamePh"))}" data-me-rtex="${ei}" data-me-rtex-field="name" value="${esc(ex.name)}" ${ed.busy?"disabled":""}>
+        </div>
+        <div class="rt-ex-edit-fields">
+          <label>${esc(t("today.sets"))}<input id="me-rt-ex-${ei}-sets" type="number" inputmode="numeric" autocomplete="off" min="1" max="10" data-me-rtex="${ei}" data-me-rtex-field="sets" value="${esc(ex.sets)}" ${ed.busy?"disabled":""}></label>
+          <label>${esc(t("rt.repsRangeLbl"))}<input id="me-rt-ex-${ei}-reps" type="text" inputmode="text" autocomplete="off" placeholder="${esc(timed ? t("rt.secRangePh") : t("rt.repsRangePh"))}" data-me-rtex="${ei}" data-me-rtex-field="reps" value="${esc(ex.reps)}" ${ed.busy?"disabled":""}></label>
+        </div>
+        <div class="rt-ex-edit-toggles">
+          <div class="row" style="gap:6px">
+            <button type="button" id="me-rt-ex-${ei}-timed-reps" class="chip ${!timed?"on":""}" aria-pressed="${!timed}" data-act="me-rt-ex-timed" data-v="${ei}:reps" ${ed.busy?"disabled":""}>${esc(t("rt.modeReps"))}</button>
+            <button type="button" id="me-rt-ex-${ei}-timed-sec" class="chip ${timed?"on":""}" aria-pressed="${timed}" data-act="me-rt-ex-timed" data-v="${ei}:sec" ${ed.busy?"disabled":""}>${esc(t("rt.modeSec"))}</button>
+            <button type="button" id="me-rt-ex-${ei}-bw" class="chip ${bw?"on":""}" aria-pressed="${bw}" data-act="me-rt-ex-bw" data-v="${ei}" ${ed.busy?"disabled":""}>${esc(t("rt.bwToggle"))}</button>
+          </div>
+          <div class="rt-ex-edit-acts">
+            <button type="button" id="me-rt-ex-${ei}-up" class="btn small" data-act="me-rt-ex-move" data-v="${ei}:-1" aria-label="${esc(t("rt.moveExUpAria", { ex: exDisp }))}"${atTop || ed.busy ? " disabled" : ""}>${esc(t("rt.moveUp"))}</button>
+            <button type="button" id="me-rt-ex-${ei}-down" class="btn small" data-act="me-rt-ex-move" data-v="${ei}:1" aria-label="${esc(t("rt.moveExDownAria", { ex: exDisp }))}"${atBot || ed.busy ? " disabled" : ""}>${esc(t("rt.moveDown"))}</button>
+            <button type="button" id="me-rt-ex-${ei}-del" class="btn danger small" data-act="me-rt-ex-del" data-v="${ei}" aria-label="${esc(t("rt.removeExAria", { ex: exDisp }))}"${ed.busy ? " disabled" : ""}>${esc(t("rt.removeExShort"))}</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("")}</div>` : `<p class="small muted">${esc(t("rt.emptyEditorHint"))}</p>`}
+    <div class="row">
+      <button type="button" class="chip" id="me-rt-ex-add-btn" data-act="me-rt-ex-add" ${ed.busy || list.length >= CUSTOM_ROUTINE_EX_MAX ? "disabled" : ""}>${esc(t("rt.addExBtn"))}</button>
+    </div>
+    <p class="small muted">${esc(t("rt.editExNote"))}</p>
+    <div class="row">
+      <button type="button" class="btn primary" id="me-rt-ex-save-btn" data-act="me-rt-ex-save" ${ed.busy ? "disabled" : ""}>${esc(ed.busy ? t("food.saving") : t("rt.saveRoutine"))}</button>
+      <button type="button" class="btn" id="me-rt-ex-cancel-btn" data-act="me-rt-ex-cancel" ${ed.busy ? "disabled" : ""}>${esc(t("common.cancel"))}</button>
+    </div>
+  </div>`;
+}
 function viewMeRoutines(){
   const p = S.profile;
   const schedMode = getScheduleMode(p);
@@ -11342,19 +12027,24 @@ function viewMeRoutines(){
     </div>` : ""}
     ${rts.length ? `<div class="rt-list" id="me-routines-list">${rts.map((rt, idx) => {
       const editingName = S.meEditRt && S.meEditRt.id === rt.id;
+      const editingEx = S.meEditRtEx && S.meEditRtEx.id === rt.id;
       const confirmingDel = S.meDelRt === rt.id;
       return `<div class="rt-item" data-me-rt="${esc(rt.id)}">
         <div class="rt-head">
           ${editingName ? `<div class="row" style="width:100%"><input id="me-rt-rename-inp" type="text" maxlength="${CUSTOM_ROUTINE_NAME_MAX}" autocomplete="off" aria-label="${esc(t("rt.routineNameLbl"))}" value="${esc(S.meEditRt.name)}" style="flex:1 1 140px"><button type="button" class="btn primary small" data-act="me-rt-rename-save" data-v="${esc(rt.id)}">${esc(t("rt.saveName"))}</button><button type="button" class="btn small" data-act="me-rt-rename-cancel">${esc(t("common.cancel"))}</button></div>`
             : `<div><b>${esc(rt.name)}</b> <span class="small muted">${esc(t("rt.exCount", {n: rt.exercises.length, exWord: fmtPlural(rt.exercises.length, "exercise")}))}</span></div>`}
-          ${!editingName ? `<div class="row">
+          ${!editingName && !editingEx ? `<div class="row">
             ${idx > 0 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:-1">${esc(t("rt.moveUp"))}</button>` : ""}
             ${idx < rts.length - 1 ? `<button type="button" class="btn small" data-act="me-rt-move" data-v="${esc(rt.id)}:1">${esc(t("rt.moveDown"))}</button>` : ""}
+            <button type="button" class="btn small" data-act="me-rt-ex-open" data-v="${esc(rt.id)}">${esc(t("rt.editExercises"))}</button>
             <button type="button" class="btn small" data-act="me-rt-rename-open" data-v="${esc(rt.id)}">${esc(t("rt.rename"))}</button>
             <button type="button" class="btn danger small" data-act="me-rt-del" data-v="${esc(rt.id)}">${esc(confirmingDel ? t("rt.removeRoutineConfirm") : t("common.delete"))}</button>
           </div>` : ""}
         </div>
-        <ul class="clean small">${rt.exercises.map(ex => `<li>${esc(exName(ex.name))} · ${esc(fmtPresc(ex.sets, ex.lo, ex.hi, isTimedEx(ex)))}</li>`).join("")}</ul>
+        ${editingEx ? renderMeRoutineExEditor(S.meEditRtEx) : `<ul class="clean small">${rt.exercises.map(ex => {
+          const eff = resolveCustomRoutineEx(ex, p, { sessionKey: rt.id, applyProfileEdits: true, allowLegacyNameEdits: true });
+          return `<li>${esc(exName(eff.name))} · ${esc(fmtPresc(eff.sets, eff.lo, eff.hi, isTimedEx(eff)))}</li>`;
+        }).join("")}</ul>`}
       </div>`;
     }).join("")}</div>` : `<p class="small muted">${esc(t("me.routinesEmpty"))}</p>`}
     <div class="row">
@@ -11664,7 +12354,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -11686,7 +12376,10 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "today"; render(); window.scrollTo(0,0); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "today"; lsSet("bj-tab", "today"); render(); window.scrollTo(0,0); break;
+    case "goto-meals": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "food"; lsSet("bj-tab", "food"); render(); window.scrollTo(0,0); break;
+    case "open-lift": openLiftProgress(v); break;
+    case "jump-lift": scrollElBelowDateBar($("#log-lift-card"), { focus: true }); break;
     case "qs-toggle": {
       syncCardioInputsFromDom(S.date);
       syncQuickstartWeightFromDom();
@@ -12768,6 +13461,19 @@ document.addEventListener("click", async ev => {
       render();
       break;
     }
+    case "rt-prev-ex-move": {
+      const ctxName = b.dataset.ctx || "setup";
+      const st = ctxName === "setup" ? syncSetupFormIntoUi() : S.meImport;
+      const [ri, ei, dir] = String(v || "").split(":").map(Number);
+      const rt = st?.routines?.[ri];
+      const nextIdx = ei + dir;
+      if (!rt || !Array.isArray(rt.exercises) || (dir !== -1 && dir !== 1) || ei < 0 || nextIdx < 0 || nextIdx >= rt.exercises.length) break;
+      const tmp = rt.exercises[ei];
+      rt.exercises[ei] = rt.exercises[nextIdx];
+      rt.exercises[nextIdx] = tmp;
+      render();
+      break;
+    }
     case "me-schedule-mode": {
       const mode = v === "flexible" ? "flexible" : "fixed";
       try {
@@ -12829,6 +13535,7 @@ document.addEventListener("click", async ev => {
           if (!p.daysPerWeek) p.daysPerWeek = Math.max(2, Math.min(6, (p.trainDays || []).length || 3));
         }, { quiet: true });
         S.meImport = null;
+        if (mode === "replace") S.meEditRtEx = null;
         render();
         toast(t("me.toastRoutineSaved"));
       } catch { render(); }
@@ -12853,11 +13560,115 @@ document.addEventListener("click", async ev => {
     case "me-rt-rename-open": {
       const rt = findCustomRoutine(v);
       if (!rt) break;
+      S.meEditRtEx = null;
       S.meEditRt = { id: rt.id, name: rt.name };
       render();
       focusEl($("#me-rt-rename-inp"));
       break;
     }
+    case "me-rt-ex-open": {
+      openMeRoutineExEditor(v);
+      if (!S.meEditRtEx) break;
+      render();
+      focusEl($("#me-rt-ex-0-name") || $("#me-rt-ex-add-btn"));
+      break;
+    }
+    case "me-rt-ex-cancel": {
+      const targetId = S.meEditRtEx?.id;
+      S.meEditRtEx = null;
+      render();
+      if (targetId) focusEl($(`[data-me-rt="${targetId}"] [data-act="me-rt-ex-open"]`));
+      break;
+    }
+    case "me-rt-ex-move": {
+      syncMeRtExInputsFromDom();
+      const ed = S.meEditRtEx;
+      if (!ed || ed.busy) break;
+      const [ei, dir] = String(v || "").split(":").map(Number);
+      const nextIdx = ei + dir;
+      if ((dir !== -1 && dir !== 1) || ei < 0 || nextIdx < 0 || nextIdx >= ed.exercises.length) break;
+      const tmp = ed.exercises[ei];
+      ed.exercises[ei] = ed.exercises[nextIdx];
+      ed.exercises[nextIdx] = tmp;
+      render();
+      const btnId = dir < 0
+        ? (nextIdx > 0 ? `#me-rt-ex-${nextIdx}-up` : `#me-rt-ex-${nextIdx}-down`)
+        : (nextIdx < ed.exercises.length - 1 ? `#me-rt-ex-${nextIdx}-down` : `#me-rt-ex-${nextIdx}-up`);
+      focusEl($(btnId) || $(`#me-rt-ex-${nextIdx}-name`));
+      break;
+    }
+    case "me-rt-ex-timed": {
+      syncMeRtExInputsFromDom();
+      const ed = S.meEditRtEx;
+      if (!ed || ed.busy) break;
+      const [idxStr, mode] = String(v || "").split(":");
+      const ei = Number(idxStr);
+      const ex = ed.exercises?.[ei];
+      if (!ex) break;
+      const nextTimed = mode === "sec";
+      const prevTimed = !!ex.timed;
+      ex.timed = nextTimed;
+      ex.timedTouched = true;
+      if (nextTimed !== prevTimed) {
+        const curReps = String(ex.reps || "").trim();
+        if (nextTimed && (!ex.repsTouched || curReps === "8-12" || curReps === "10-15" || curReps === "")) ex.reps = "30-60";
+        else if (!nextTimed && (!ex.repsTouched || curReps === "30-60" || curReps === "20-40" || curReps === "")) ex.reps = "8-12";
+      }
+      render();
+      focusEl($(`#me-rt-ex-${ei}-timed-${nextTimed ? "sec" : "reps"}`));
+      break;
+    }
+    case "me-rt-ex-bw": {
+      syncMeRtExInputsFromDom();
+      const ed = S.meEditRtEx;
+      if (!ed || ed.busy) break;
+      const ei = Number(v);
+      const ex = ed.exercises?.[ei];
+      if (!ex) break;
+      ex.bw = !ex.bw;
+      ex.bwTouched = true;
+      if (ex.bw) ex.inc = 0;
+      else if (ex.inc === 0) ex.inc = null;
+      render();
+      focusEl($(`#me-rt-ex-${ei}-bw`));
+      break;
+    }
+    case "me-rt-ex-add": {
+      syncMeRtExInputsFromDom();
+      const ed = S.meEditRtEx;
+      if (!ed || ed.busy) break;
+      if (ed.exercises.length >= CUSTOM_ROUTINE_EX_MAX) { toast(t("rt.exMaxLimit", { max: CUSTOM_ROUTINE_EX_MAX })); break; }
+      ed.exercises.push({
+        exId: null,
+        name: "",
+        sets: "3",
+        reps: "8-12",
+        timed: false,
+        timedTouched: false,
+        repsTouched: false,
+        bw: false,
+        bwTouched: false,
+        restSec: null,
+        inc: null
+      });
+      const newIdx = ed.exercises.length - 1;
+      render();
+      focusEl($(`#me-rt-ex-${newIdx}-name`));
+      break;
+    }
+    case "me-rt-ex-del": {
+      syncMeRtExInputsFromDom();
+      const ed = S.meEditRtEx;
+      if (!ed || ed.busy) break;
+      const ei = Number(v);
+      if (ei < 0 || ei >= ed.exercises.length) break;
+      ed.exercises.splice(ei, 1);
+      render();
+      const nextFocus = ed.exercises.length ? $(`#me-rt-ex-${Math.min(ei, ed.exercises.length - 1)}-name`) : $("#me-rt-ex-add-btn");
+      focusEl(nextFocus);
+      break;
+    }
+    case "me-rt-ex-save": await saveMeRoutineExercises(); break;
     case "me-rt-rename-cancel": S.meEditRt = null; render(); break;
     case "me-rt-rename-save": {
       const raw = $("#me-rt-rename-inp")?.value ?? S.meEditRt?.name ?? "";
@@ -12876,8 +13687,9 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "me-rt-del": {
-      if (S.meDelRt !== v) { S.meDelRt = v; render(); break; }
+      if (S.meDelRt !== v) { S.meEditRtEx = null; S.meDelRt = v; render(); break; }
       S.meDelRt = null;
+      if (S.meEditRtEx?.id === v) S.meEditRtEx = null;
       try {
         await preserveRemovedRoutinesFailClosed({ removedIds: new Set([v]) });
         await updateProfile(p => {
@@ -14211,6 +15023,7 @@ function clearUserLocal(id = S.uid || storageUser){
   S.setupUi = null;
   S.meImport = null;
   S.meEditRt = null;
+  S.meEditRtEx = null;
   S.meDelRt = null;
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
@@ -14847,6 +15660,23 @@ document.addEventListener("input", ev => {
   }
   if (el.id === "srp-name" && S.saveRoutinePrompt) { S.saveRoutinePrompt.name = el.value; return; }
   if (el.id === "me-rt-rename-inp" && S.meEditRt) { S.meEditRt.name = el.value; return; }
+  if (el.dataset?.meRtex !== undefined && S.meEditRtEx) {
+    const ei = Number(el.dataset.meRtex);
+    const ex = S.meEditRtEx.exercises?.[ei];
+    if (ex) {
+      const f = el.dataset.meRtexField;
+      if (f === "name") {
+        ex.name = el.value;
+        applyMeRtExAutoDetect(ex, ei);
+      } else if (f === "sets") {
+        ex.sets = el.value;
+      } else if (f === "reps") {
+        ex.reps = el.value;
+        ex.repsTouched = true;
+      }
+    }
+    return;
+  }
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
@@ -14916,11 +15746,25 @@ document.addEventListener("change", async ev => {
     const ex = st?.routines?.[+el.dataset.rtIdx]?.exercises?.[+el.dataset.rtEx];
     if (ex) {
       const f = el.dataset.rtField;
-      if (f === "name") ex.name = canonExName(cleanRoutineText(el.value, CUSTOM_EX_NAME_MAX));
-      else if (f === "sets") ex.sets = clampIntVal(el.value, 1, 10, 3);
-      else if (f === "lo") { ex.lo = clampIntVal(el.value, 1, 300, 8); if (ex.hi < ex.lo) ex.hi = ex.lo; }
-      else if (f === "hi") ex.hi = Math.max(ex.lo || 1, clampIntVal(el.value, 1, 600, 12));
-      render();
+      if (f === "name") {
+        ex.name = canonExName(cleanRoutineText(el.value, CUSTOM_EX_NAME_MAX));
+      } else {
+        if (f === "sets") ex.sets = clampIntVal(el.value, 1, 10, 3);
+        else if (f === "lo") { ex.lo = clampIntVal(el.value, 1, 300, 8); if (ex.hi < ex.lo) ex.hi = ex.lo; }
+        else if (f === "hi") ex.hi = Math.max(ex.lo || 1, clampIntVal(el.value, 1, 600, 12));
+        render();
+      }
+    }
+    return;
+  }
+  if (el.dataset?.meRtex !== undefined && S.meEditRtEx) {
+    const ei = Number(el.dataset.meRtex);
+    const ex = S.meEditRtEx.exercises?.[ei];
+    if (ex) {
+      const f = el.dataset.meRtexField;
+      if (f === "name") { ex.name = el.value; applyMeRtExAutoDetect(ex, ei); }
+      else if (f === "sets") ex.sets = el.value;
+      else if (f === "reps") { ex.reps = el.value; ex.repsTouched = true; }
     }
     return;
   }
