@@ -628,7 +628,7 @@ test('Record Daily Breakdown (cardio-only rest days + pagination) and 14-day AI 
   assert.ok(logEn.includes('Cardio: Incline Walk 20 min (Low · ~79 kcal burned), Intervals (HIIT) 15 min (High / Intervals · ~161 kcal burned)'));
   assert.ok(logEn.includes('1 / 2 · 12 total'));
   // Strip any stored Chinese meal text from non-cardio checks; verify cardio chip itself has zero CJK
-  const cardioChipEn = logEn.match(/<span class="chip">Cardio:[^<]+<\/span>/);
+  const cardioChipEn = logEn.match(/<(?:span|button)\b[^>]*class="chip[^"]*"[^>]*>Cardio:[^<]+/);
   assert.ok(cardioChipEn, 'English cardio chip rendered');
   assert.equal(CJK_RE.test(cardioChipEn[0]), false, `English cardio chip must have zero CJK: ${cardioChipEn[0]}`);
 
