@@ -34,7 +34,7 @@ function extractInlineScript(html) {
 
 const PAGE_SCRIPT = extractInlineScript(APP_HTML).split('/* ============ 启动 ============ */')[0];
 
-function mountUnitApp({ lang = 'zh', fixedIso = '2026-11-20T12:00:00Z', profile = undefined, days = {}, library = null } = {}) {
+function mountUnitApp({ lang = 'zh', fixedIso = '2026-11-20T12:00:00Z', profile = undefined, days = {}, library = null, querySelectorAll = null } = {}) {
   const RealDate = Date;
   const fixedMs = RealDate.parse(fixedIso);
   class MockDate extends RealDate {
@@ -138,7 +138,7 @@ function mountUnitApp({ lang = 'zh', fixedIso = '2026-11-20T12:00:00Z', profile 
       if (sel.startsWith('#')) return this.getElementById(sel.slice(1));
       return null;
     },
-    querySelectorAll() { return []; }
+    querySelectorAll(sel) { return typeof querySelectorAll === 'function' ? querySelectorAll(sel) : []; }
   };
 
   const windowObj = {
@@ -446,6 +446,155 @@ test('unit #1: external last-weight reference, 1-tap reuse, Same-set copy, and m
   assert.equal(vm.runInContext('!!S.days["2026-11-20"]?.workout?.done', repsOnlyApp.ctx), true);
   assert.equal(vm.runInContext('S.days["2026-11-20"].workout.exercises[0].sets[0].w', repsOnlyApp.ctx), '');
   assert.doesNotThrow(() => vm.runInContext('S.tab = "log"; render();', repsOnlyApp.ctx));
+});
+
+test('unit #1b: Same-set copy (同上组 / Same) flushes live DOM, copies weight + reps/seconds, preserves partial pre-fills, and works on bodyweight & timed exercises', async () => {
+  // 1. Live DOM flush before copy: Set 1 draft has w="10", r="" while live DOM input[data-set="0.0.r"] holds "15"
+  let liveSetEls = [
+    { dataset: { set: '0.0.w' }, value: '10' },
+    { dataset: { set: '0.0.r' }, value: '15' },
+    { dataset: { set: '0.1.w' }, value: '' },
+    { dataset: { set: '0.1.r' }, value: '' },
+    { dataset: { set: '0.2.w' }, value: '' },
+    { dataset: { set: '0.2.r' }, value: '' }
+  ];
+  const app = mountUnitApp({
+    lang: 'zh',
+    fixedIso: '2026-11-20T12:00:00Z',
+    querySelectorAll: sel => (sel === 'input[data-set]' ? liveSetEls : []),
+    days: {
+      '2026-11-20': {
+        date: '2026-11-20',
+        meals: [],
+        override: 'custom',
+        custom: {
+          ex: [
+            { name: '哑铃卧推', sets: 3, lo: 10, hi: 15, bw: false, inc: 2.5, timed: false },
+            { name: '俯卧撑', sets: 3, lo: 10, hi: 15, bw: true, inc: 0, timed: false },
+            { name: '平板支撑（秒）', sets: 2, lo: 30, hi: 60, bw: true, inc: 0, timed: true }
+          ]
+        }
+      }
+    }
+  });
+  await app.boot();
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[0].sets = [{ w: "10", r: "" }, { w: "", r: "" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+
+  // Clicking Same on Set 2 flushes live DOM "15" into Set 1 first and copies BOTH "10" and "15" to Set 2!
+  await app.click('copy-prev-w', '0.1');
+  let sets0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[0].sets)', app.ctx));
+  assert.deepEqual(sets0, [{ w: '10', r: '15' }, { w: '10', r: '15' }, { w: '', r: '' }]);
+  liveSetEls = [];
+
+  // Re-render to verify Set 2 Same pill is hidden and Set 3 Same pill is visible with updated aria-label
+  vm.runInContext('render();', app.ctx);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-0-1" hidden/);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-0-2"(?! hidden)/);
+  assert.match(app.appEl.innerHTML, /id="set-same-0-2"[^>]*aria-label="同上组（哑铃卧推 第3组，10 kg × 15 次）"/);
+
+  // Clicking Same on Set 3 copies both 10 & 15 to Set 3
+  await app.click('copy-prev-w', '0.2');
+  sets0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[0].sets)', app.ctx));
+  assert.deepEqual(sets0, [{ w: '10', r: '15' }, { w: '10', r: '15' }, { w: '10', r: '15' }]);
+
+  // 2. Partial pre-fill preservation: Set 2 has reps=12, weight empty -> fills weight=10, keeps reps=12
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[0].sets = [{ w: "10", r: "15" }, { w: "", r: "12" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-0-1"(?! hidden)/);
+  assert.match(app.appEl.innerHTML, /id="set-same-0-1"[^>]*aria-label="同上组（哑铃卧推 第2组，10 kg）"/);
+  await app.click('copy-prev-w', '0.1');
+  sets0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[0].sets)', app.ctx));
+  assert.deepEqual(sets0, [{ w: '10', r: '15' }, { w: '10', r: '12' }, { w: '', r: '' }]);
+
+  // 3. Partial pre-fill preservation (reverse): Set 2 has weight=12.5, reps empty -> fills reps=15, keeps weight=12.5
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[0].sets = [{ w: "10", r: "15" }, { w: "12.5", r: "" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-0-1"(?! hidden)/);
+  assert.match(app.appEl.innerHTML, /id="set-same-0-1"[^>]*aria-label="同上组（哑铃卧推 第2组，15 次）"/);
+  await app.click('copy-prev-w', '0.1');
+  sets0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[0].sets)', app.ctx));
+  assert.deepEqual(sets0, [{ w: '10', r: '15' }, { w: '12.5', r: '15' }, { w: '', r: '' }]);
+
+  // 4. Weight-only Set 1 (10 kg, empty reps) -> copies 10 kg and leaves Set 2 reps empty
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[0].sets = [{ w: "10", r: "" }, { w: "", r: "" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-0-1"(?! hidden)/);
+  await app.click('copy-prev-w', '0.1');
+  sets0 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[0].sets)', app.ctx));
+  assert.deepEqual(sets0, [{ w: '10', r: '' }, { w: '10', r: '' }, { w: '', r: '' }]);
+
+  // 5. Bodyweight exercise (12 reps, blank weight) & Timed exercise (45 sec, blank weight) in zh & en
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[1].sets = [{ w: "", r: "12" }, { w: "", r: "" }, { w: "", r: "" }];
+    d.exercises[2].sets = [{ w: "", r: "45" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-1-1"(?! hidden)/);
+  assert.match(app.appEl.innerHTML, /id="set-same-1-1"[^>]*aria-label="同上组（俯卧撑 第2组，12 次）"/);
+  assert.match(app.appEl.innerHTML, /id="set-same-row-2-1"(?! hidden)/);
+  assert.match(app.appEl.innerHTML, /id="set-same-2-1"[^>]*aria-label="同上组（平板支撑（秒） 第2组，45 秒）"/);
+
+  await app.click('copy-prev-w', '1.1');
+  await app.click('copy-prev-w', '2.1');
+  const sets1 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[1].sets)', app.ctx));
+  const sets2 = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[2].sets)', app.ctx));
+  assert.deepEqual(sets1, [{ w: '', r: '12' }, { w: '', r: '12' }, { w: '', r: '' }]);
+  assert.deepEqual(sets2, [{ w: '', r: '45' }, { w: '', r: '45' }]);
+
+  // Bodyweight with added weight (+5 kg × 10 reps) copies both added weight and reps
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[1].sets = [{ w: "5", r: "10" }, { w: "", r: "" }, { w: "", r: "" }];
+    render();
+  })()`, app.ctx);
+  await app.click('copy-prev-w', '1.1');
+  const sets1Weighted = JSON.parse(vm.runInContext('JSON.stringify(getDraft("2026-11-20", planFor("2026-11-20")).exercises[1].sets)', app.ctx));
+  assert.deepEqual(sets1Weighted, [{ w: '5', r: '10' }, { w: '5', r: '10' }, { w: '', r: '' }]);
+
+  // English aria-labels for weighted, bodyweight, and timed cards
+  const enApp = mountUnitApp({
+    lang: 'en',
+    fixedIso: '2026-11-20T12:00:00Z',
+    days: {
+      '2026-11-20': {
+        date: '2026-11-20',
+        meals: [],
+        override: 'custom',
+        custom: {
+          ex: [
+            { name: '哑铃卧推', sets: 2, lo: 10, hi: 15, bw: false, inc: 2.5, timed: false },
+            { name: '俯卧撑', sets: 2, lo: 10, hi: 15, bw: true, inc: 0, timed: false },
+            { name: '平板支撑（秒）', sets: 2, lo: 30, hi: 60, bw: true, inc: 0, timed: true }
+          ]
+        }
+      }
+    }
+  });
+  await enApp.boot();
+  vm.runInContext(`(() => {
+    const d = getDraft("2026-11-20", planFor("2026-11-20"));
+    d.exercises[0].sets = [{ w: "10", r: "15" }, { w: "", r: "" }];
+    d.exercises[1].sets = [{ w: "", r: "12" }, { w: "", r: "" }];
+    d.exercises[2].sets = [{ w: "", r: "45" }, { w: "", r: "" }];
+    render();
+  })()`, enApp.ctx);
+  assert.match(enApp.appEl.innerHTML, /id="set-same-0-1"[^>]*aria-label="Same as previous set \([^"]+ Set 2: 10 kg × 15 reps\)"/);
+  assert.match(enApp.appEl.innerHTML, /id="set-same-1-1"[^>]*aria-label="Same as previous set \([^"]+ Set 2: 12 reps\)"/);
+  assert.match(enApp.appEl.innerHTML, /id="set-same-2-1"[^>]*aria-label="Same as previous set \([^"]+ Set 2: 45s\)"/);
 });
 
 // =========================================================================
@@ -996,4 +1145,228 @@ test('HTTP API + cookie-only hydration + 390x844 Chromium Playwright + axe-core 
   assert.deepEqual(pageErrors, [], 'zero uncaught page errors');
   assert.ok(firstExName.length > 0);
   await freshDarkCtx.close();
+});
+
+test('390x844 Chromium Playwright + axe-core: Same-set copy (同上组 / Same) live focus-to-click, multi-digit typing, partial pre-fill, bodyweight & timed cards (zh/en light & dark)', async t => {
+  const pw = resolvePlaywright();
+  if (!pw) { t.skip('Playwright/Chromium not installed'); return; }
+
+  const axeSource = fs.readFileSync(AXE_PATH, 'utf8');
+  const srv = await startTestServer(t);
+  const email = 'sameset@example.com';
+  const pwStr = 'sameset-strong-pass-123';
+  const issued = spawnSync(process.execPath, ['scripts/auth-admin.js', 'invite', email], {
+    cwd: ROOT, env: srv.env, encoding: 'utf8', timeout: 5000
+  });
+  assert.equal(issued.status, 0, issued.stderr);
+  const invite = JSON.parse(issued.stdout);
+
+  const browser = await pw.chromium.launch({ executablePath: pw.executablePath, headless: true, args: ['--no-sandbox'] });
+  t.after(async () => { await browser.close(); });
+
+  const runAxe = async (page, label) => {
+    const res = await page.evaluate(async src => {
+      if (!window.axe) (0, eval)(src);
+      return window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        rules: { 'nested-interactive': { enabled: true }, 'target-size': { enabled: true } }
+      });
+    }, axeSource);
+    const bad = res.violations.filter(v => v.impact === 'serious' || v.impact === 'critical' || v.id === 'nested-interactive');
+    assert.deepEqual(bad.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => n.html.slice(0, 120)) })), [], `axe violations on ${label}`);
+  };
+
+  const assertNoOverflow = async (page, label) => {
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(ov <= 1, `horizontal overflow ${ov}px on ${label}`);
+  };
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'light' });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(String(e)));
+
+  await page.goto(`${srv.base}/login.html?lang=zh&invite=${encodeURIComponent(invite.token)}&email=${encodeURIComponent(invite.email)}`);
+  await page.fill('#n', 'SameSet');
+  await page.fill('#p', pwStr);
+  await page.check('#c-terms');
+  await page.check('#c-sensitive');
+  await page.click('#go');
+  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor({ timeout: 8000 });
+
+  const mailDir = path.join(srv.dir, 'mail');
+  const mail = fs.readdirSync(mailDir)
+    .map(f => JSON.parse(fs.readFileSync(path.join(mailDir, f), 'utf8')))
+    .find(m => m.kind === 'verify');
+  assert.ok(mail?.url, 'verify-email link found');
+  const verifyUrl = new URL(mail.url);
+  await page.goto(`${srv.base}${verifyUrl.pathname}${verifyUrl.search}`);
+  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor({ timeout: 8000 });
+  await page.fill('#e', email);
+  await page.fill('#p', pwStr);
+  await page.click('#go');
+  await page.waitForURL(u => u.pathname === '/' || u.pathname === '/index.html', { timeout: 10000 });
+  await page.locator('#setup').waitFor({ state: 'visible', timeout: 8000 });
+
+  await page.fill('#f-age', '28');
+  await page.fill('#f-height', '175');
+  await page.fill('#f-weight', '72');
+  for (const d of ['0', '1', '2', '3', '4', '5', '6']) {
+    const chk = page.locator(`input[name="trainDays"][value="${d}"]`);
+    if (!(await chk.isChecked())) await chk.evaluate(el => el.click());
+  }
+  await page.click('#setup button[type="submit"]');
+  await page.locator('#today-plan-card').waitFor({ state: 'visible', timeout: 8000 });
+
+  // Seed Today with 1 weighted (3 sets), 1 bodyweight (3 sets), and 1 timed (2 sets) exercise
+  await page.evaluate(async () => {
+    const td = todayStr();
+    await S.store.set(`days/${td}`, {
+      date: td,
+      meals: [],
+      override: 'custom',
+      custom: {
+        ex: [
+          { name: '哑铃卧推', sets: 3, lo: 10, hi: 15, bw: false, inc: 2.5, timed: false },
+          { name: '俯卧撑', sets: 3, lo: 10, hi: 15, bw: true, inc: 0, timed: false },
+          { name: '平板支撑（秒）', sets: 2, lo: 30, hi: 60, bw: true, inc: 0, timed: true }
+        ]
+      }
+    });
+    await loadAll();
+    render();
+  });
+  await page.locator('#w-0-0-w').waitFor({ state: 'visible' });
+
+  // 1. Real focus-to-click gesture: click Set 1 weight -> type "10" -> click Set 1 reps -> type "1" then "5" (multi-digit typing keeps focus!) -> immediately click 同上组 without blurring!
+  await page.click('#w-0-0-w');
+  await page.keyboard.type('10');
+  assert.equal(await page.locator('#w-0-0-w').inputValue(), '10');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-0-0-w');
+  assert.equal(await page.locator('#set-same-row-0-1').isVisible(), true);
+
+  await page.click('#w-0-0-r');
+  await page.keyboard.type('1');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-0-0-r', 'focus must stay on reps after 1st digit');
+  assert.equal(await page.locator('#w-0-0-r').inputValue(), '1');
+  await page.keyboard.type('5');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-0-0-r', 'focus must stay on reps after 2nd digit');
+  assert.equal(await page.locator('#w-0-0-r').inputValue(), '15', 'multi-digit typing must produce "15", never drop "1"');
+  assert.match(await page.locator('#set-same-0-1').getAttribute('aria-label'), /10 kg × 15 次/);
+
+  // Axe + overflow check in zh Light while 同上组 is visible on weighted card
+  await runAxe(page, 'same-set zh light 390x844');
+  await assertNoOverflow(page, 'same-set zh light');
+
+  // Immediately click 同上组 on Set 2 while Set 1 reps is still focused!
+  await page.click('#set-same-0-1');
+  assert.equal(await page.locator('#w-0-1-w').inputValue(), '10', 'Set 2 weight copied');
+  assert.equal(await page.locator('#w-0-1-r').inputValue(), '15', 'Set 2 reps copied');
+  assert.equal(await page.locator('#set-same-row-0-1').isHidden(), true, 'Set 2 同上组 hides once Set 2 is filled');
+  assert.equal(await page.locator('#set-same-row-0-2').isVisible(), true, 'Set 3 同上组 immediately appears');
+
+  // Click 同上组 on Set 3 -> fills both 10 & 15 on Set 3
+  await page.click('#set-same-0-2');
+  assert.equal(await page.locator('#w-0-2-w').inputValue(), '10');
+  assert.equal(await page.locator('#w-0-2-r').inputValue(), '15');
+  assert.equal(await page.locator('#set-same-row-0-2').isHidden(), true);
+
+  // 2. Partial pre-fill preservation: Set 2 has 12 reps pre-typed and weight empty -> fills 10 kg, keeps 12 reps
+  await page.fill('#w-0-1-w', '');
+  await page.fill('#w-0-1-r', '12');
+  assert.equal(await page.locator('#set-same-row-0-1').isVisible(), true);
+  assert.match(await page.locator('#set-same-0-1').getAttribute('aria-label'), /10 kg/);
+  await page.click('#set-same-0-1');
+  assert.equal(await page.locator('#w-0-1-w').inputValue(), '10');
+  assert.equal(await page.locator('#w-0-1-r').inputValue(), '12');
+
+  // Reverse partial pre-fill: Set 2 has 12.5 kg pre-typed and reps empty -> fills 15 reps, keeps 12.5 kg
+  await page.fill('#w-0-1-w', '12.5');
+  await page.fill('#w-0-1-r', '');
+  assert.equal(await page.locator('#set-same-row-0-1').isVisible(), true);
+  assert.match(await page.locator('#set-same-0-1').getAttribute('aria-label'), /15 次/);
+  await page.click('#set-same-0-1');
+  assert.equal(await page.locator('#w-0-1-w').inputValue(), '12.5');
+  assert.equal(await page.locator('#w-0-1-r').inputValue(), '15');
+
+  // 3. Weight-only Set 1 (10 kg, empty reps) -> copies 10 kg and leaves Set 2 reps empty
+  await page.fill('#w-0-0-r', '');
+  await page.fill('#w-0-1-w', '');
+  await page.fill('#w-0-1-r', '');
+  assert.equal(await page.locator('#set-same-row-0-1').isVisible(), true);
+  await page.click('#set-same-0-1');
+  assert.equal(await page.locator('#w-0-1-w').inputValue(), '10');
+  assert.equal(await page.locator('#w-0-1-r').inputValue(), '');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-0-1-r', 'focus moves to empty reps after weight-only copy');
+
+  // 4. Bodyweight card (12 reps) & Timed card (45 sec) -> 1-tap Same-set copy without blurring first
+  await page.click('#w-1-0-r');
+  await page.keyboard.type('12');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-1-0-r');
+  assert.equal(await page.locator('#set-same-row-1-1').isVisible(), true);
+  await page.click('#set-same-1-1');
+  assert.equal(await page.locator('#w-1-1-w').inputValue(), '');
+  assert.equal(await page.locator('#w-1-1-r').inputValue(), '12');
+  assert.equal(await page.locator('#set-same-row-1-1').isHidden(), true);
+  assert.equal(await page.locator('#set-same-row-1-2').isVisible(), true);
+
+  await page.click('#w-2-0-r');
+  await page.keyboard.type('45');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'w-2-0-r');
+  assert.equal(await page.locator('#set-same-row-2-1').isVisible(), true);
+  assert.match(await page.locator('#set-same-2-1').getAttribute('aria-label'), /45 秒/);
+  await page.click('#set-same-2-1');
+  assert.equal(await page.locator('#w-2-1-w').inputValue(), '');
+  assert.equal(await page.locator('#w-2-1-r').inputValue(), '45');
+  assert.equal(await page.locator('#set-same-row-2-1').isHidden(), true);
+
+  // 5. Axe checks in zh Dark, en Light, and en Dark with Same pills actively visible across all 3 cards!
+  await page.fill('#w-0-0-r', '15');
+  await page.fill('#w-0-1-w', '');
+  await page.fill('#w-0-1-r', '');
+  await page.fill('#w-1-1-r', '');
+  await page.fill('#w-2-1-r', '');
+  assert.equal(await page.locator('#set-same-row-0-1').isVisible(), true);
+  assert.equal(await page.locator('#set-same-row-1-1').isVisible(), true);
+  assert.equal(await page.locator('#set-same-row-2-1').isVisible(), true);
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await runAxe(page, 'same-set zh dark 390x844');
+  await assertNoOverflow(page, 'same-set zh dark');
+
+  const cookies = await ctx.cookies();
+  await ctx.close();
+
+  const enCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'light' });
+  await enCtx.addCookies(cookies);
+  const enPage = await enCtx.newPage();
+  enPage.on('pageerror', e => pageErrors.push(String(e)));
+
+  await enPage.goto(`${srv.base}/?lang=en`);
+  await enPage.locator('#w-0-0-w').waitFor({ state: 'visible', timeout: 8000 });
+  await enPage.fill('#w-0-0-w', '10');
+  await enPage.fill('#w-0-0-r', '15');
+  await enPage.fill('#w-1-0-r', '12');
+  await enPage.fill('#w-2-0-r', '45');
+  assert.equal(await enPage.locator('#set-same-row-0-1').isVisible(), true);
+  assert.equal(await enPage.locator('#set-same-row-1-1').isVisible(), true);
+  assert.equal(await enPage.locator('#set-same-row-2-1').isVisible(), true);
+  assert.equal((await enPage.locator('#set-same-0-1').textContent()).trim(), 'Same');
+  assert.match(await enPage.locator('#set-same-0-1').getAttribute('aria-label'), /Same as previous set \(.*10 kg × 15 reps\)/);
+  assert.match(await enPage.locator('#set-same-1-1').getAttribute('aria-label'), /Same as previous set \(.*12 reps\)/);
+  assert.match(await enPage.locator('#set-same-2-1').getAttribute('aria-label'), /Same as previous set \(.*45s\)/);
+
+  await runAxe(enPage, 'same-set en light 390x844');
+  await assertNoOverflow(enPage, 'same-set en light');
+
+  await enPage.emulateMedia({ colorScheme: 'dark' });
+  await runAxe(enPage, 'same-set en dark 390x844');
+  await assertNoOverflow(enPage, 'same-set en dark');
+
+  await enPage.click('#set-same-0-1');
+  assert.equal(await enPage.locator('#w-0-1-w').inputValue(), '10');
+  assert.equal(await enPage.locator('#w-0-1-r').inputValue(), '15');
+
+  assert.deepEqual(pageErrors, [], 'zero uncaught page errors');
+  await enCtx.close();
 });

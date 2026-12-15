@@ -1596,7 +1596,8 @@ const I18N = {
     "ex.useLastW":"沿用 {w} kg",
     "ex.useLastWAria":"沿用 {w} kg（{ex}）",
     "ex.samePrevW":"同上组",
-    "ex.samePrevWAria":"同上组（{ex} 第{n}组，{w} kg）",
+    "ex.samePrevWAria":"同上组（{ex} 第{n}组，{val}）",
+    "ex.samePrevAriaPlain":"同上组（{ex} 第{n}组）",
     "mw.title":"有动作填了次数，还没填重量",
     "mw.desc":"以下负重动作有组数只填了次数、未填重量。不填重量的组不会计入「记录 → 力量进步」曲线：",
     "mw.itemSets":"{ex}（第 {sets} 组）",
@@ -2358,7 +2359,8 @@ const I18N = {
     "ex.useLastW":"Use {w} kg",
     "ex.useLastWAria":"Use {w} kg ({ex})",
     "ex.samePrevW":"Same",
-    "ex.samePrevWAria":"Same ({ex} Set {n}, {w} kg)",
+    "ex.samePrevWAria":"Same as previous set ({ex} Set {n}: {val})",
+    "ex.samePrevAriaPlain":"Same as previous set ({ex} Set {n})",
     "mw.title":"Reps entered without weight",
     "mw.desc":"These weighted exercises have sets with reps entered but blank weight. Sets without weight are excluded from Progress → Strength:",
     "mw.itemSets":"{ex} (Set {sets})",
@@ -4144,7 +4146,7 @@ function flushTodayDomInputs(){
     if (setEls && setEls.length) {
       const d = getDraft(S.date, plan);
       for (const el of setEls) {
-        const parts = String(el.dataset?.set || "").split(".");
+        const parts = String(el.dataset?.set || el.getAttribute?.("data-set") || "").split(".");
         if (parts.length !== 3) continue;
         const i = +parts[0], j = +parts[1], k = parts[2];
         const cell = d?.exercises?.[i]?.sets?.[j];
@@ -7601,16 +7603,44 @@ function syncDraftBar(){
     document.body.classList.toggle("has-draft-bar", visible);
   }
 }
+function prevSetCopyInfo(e, prevSet, curSet, locked){
+  if (!e || locked || !prevSet || !curSet) return { show: false, copyW: null, copyR: null };
+  const weighted = isWeightedEx(e);
+  const prevWStr = String(prevSet.w ?? "").trim();
+  const prevWNum = prevWStr !== "" ? numOr(prevWStr) : null;
+  const validPrevW = prevWNum != null && Number.isFinite(prevWNum) && (weighted ? prevWNum > 0 : prevWNum >= 0);
+  const curWBlank = String(curSet.w ?? "").trim() === "";
+  const copyW = validPrevW && curWBlank ? prevWNum : null;
+  const prevRStr = String(prevSet.r ?? "").trim();
+  const prevRNum = prevRStr !== "" ? numOr(prevRStr) : null;
+  const validPrevR = prevRNum != null && Number.isFinite(prevRNum) && prevRNum > 0;
+  const curRBlank = String(curSet.r ?? "").trim() === "";
+  const copyR = validPrevR && curRBlank ? prevRNum : null;
+  return { show: copyW != null || copyR != null, copyW, copyR };
+}
+function prevSetCopyAria(e, exLabel, setNum, info){
+  if (!info || !info.show) return t("ex.samePrevAriaPlain", { ex: exLabel, n: setNum });
+  const tm = isTimedEx(e);
+  const en = getLang() === "en";
+  const parts = [];
+  if (info.copyW != null) parts.push(`${fmtBtNum(info.copyW)} kg`);
+  if (info.copyR != null) {
+    const rTxt = fmtBtNum(info.copyR);
+    parts.push(tm ? `${rTxt}${t("ex.secSuffix")}` : (en ? `${rTxt} ${fmtPlural(info.copyR, "rep")}` : `${rTxt} 次`));
+  }
+  const val = parts.join(tm ? " · " : " × ");
+  return val ? t("ex.samePrevWAria", { ex: exLabel, n: setNum, val }) : t("ex.samePrevAriaPlain", { ex: exLabel, n: setNum });
+}
 function syncTodaySetHelpers(i){
   if (typeof document === "undefined" || S.tab !== "today" || !S.profile) return;
   const plan = planFor(S.date);
   const e = plan?.ex?.[i];
-  if (!e || !isWeightedEx(e)) return;
+  if (!e) return;
   const d = getDraft(S.date, plan);
   const sets = d?.exercises?.[i]?.sets || [];
   const locked = !!(plan.custom && isTodayAiLocked(S.date));
   const useLastBtn = document.getElementById ? document.getElementById(`ex-use-last-${i}`) : null;
-  if (useLastBtn) {
+  if (useLastBtn && isWeightedEx(e)) {
     const anyEmptyW = sets.some(st => String(st?.w ?? "").trim() === "");
     useLastBtn.hidden = locked || !anyEmptyW;
   }
@@ -7619,15 +7649,18 @@ function syncTodaySetHelpers(i){
     const row = document.getElementById ? document.getElementById(`set-same-row-${i}-${j}`) : null;
     const btn = document.getElementById ? document.getElementById(`set-same-${i}-${j}`) : null;
     if (!row || !btn) continue;
-    const prevW = numOr(sets[j - 1]?.w);
-    const curBlank = String(sets[j]?.w ?? "").trim() === "";
-    const show = !locked && prevW != null && prevW > 0 && curBlank;
-    row.hidden = !show;
-    if (show) {
-      if (btn.dataset) btn.dataset.w = String(prevW);
-      else btn.setAttribute?.("data-w", String(prevW));
-      btn.setAttribute?.("aria-label", t("ex.samePrevWAria", {ex: exLabel, n: j + 1, w: prevW}));
+    const info = prevSetCopyInfo(e, sets[j - 1], sets[j], locked);
+    row.hidden = !info.show;
+    const wVal = info.copyW != null ? String(info.copyW) : "";
+    const rVal = info.copyR != null ? String(info.copyR) : "";
+    if (btn.dataset) {
+      btn.dataset.w = wVal;
+      btn.dataset.r = rVal;
+    } else {
+      btn.setAttribute?.("data-w", wVal);
+      btn.setAttribute?.("data-r", rVal);
     }
+    btn.setAttribute?.("aria-label", prevSetCopyAria(e, exLabel, j + 1, info));
   }
 }
 function fmtBtNum(v){
@@ -8072,11 +8105,10 @@ function exCard(e, i, d, date, plan){
     </div>` : ""}
     <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => {
-      const prevW = weighted && j > 0 ? numOr(de.sets[j - 1]?.w) : null;
-      const showSame = weighted && j > 0 && !locked && prevW != null && prevW > 0 && String(st.w ?? "").trim() === "";
+      const sameInfo = j > 0 ? prevSetCopyInfo(e, de.sets[j - 1], st, locked) : null;
       return `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
       <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${weighted ? "kg" : (s.w!=null?esc(s.w):"")}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>
-      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>` + (weighted && j > 0 ? `<div class="set-same-row" id="set-same-row-${i}-${j}"${showSame ? "" : " hidden"}><button type="button" class="chip set-same-btn" id="set-same-${i}-${j}" data-act="copy-prev-w" data-v="${i}.${j}" data-w="${showSame ? esc(prevW) : ""}" aria-label="${esc(t("ex.samePrevWAria", {ex: exLabel, n: j + 1, w: showSame ? prevW : ""}))}">${esc(t("ex.samePrevW"))}</button></div>` : "");
+      <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>` + (j > 0 ? `<div class="set-same-row" id="set-same-row-${i}-${j}"${sameInfo.show ? "" : " hidden"}><button type="button" class="chip set-same-btn" id="set-same-${i}-${j}" data-act="copy-prev-w" data-v="${i}.${j}" data-w="${sameInfo.copyW != null ? esc(sameInfo.copyW) : ""}" data-r="${sameInfo.copyR != null ? esc(sameInfo.copyR) : ""}" aria-label="${esc(prevSetCopyAria(e, exLabel, j + 1, sameInfo))}">${esc(t("ex.samePrevW"))}</button></div>` : "");
     }).join("")}
     </div>
     ${!plan.saved && !S.days[date]?.workout?.done ? `<div class="ex-set-bar" role="group" aria-label="${esc(exLabel)}">
@@ -12751,18 +12783,38 @@ document.addEventListener("click", async ev => {
       const [iStr, jStr] = String(v || "").split(".");
       const idx = +iStr, setIdx = +jStr;
       const plan = planFor(S.date), d = getDraft(S.date, plan);
+      const ex = plan?.ex?.[idx];
       const sets = d?.exercises?.[idx]?.sets;
-      if (!Array.isArray(sets) || setIdx <= 0 || setIdx >= sets.length) break;
-      const prevW = numOr(sets[setIdx - 1]?.w);
-      if (prevW == null || prevW <= 0) break;
-      sets[setIdx].w = String(prevW);
+      const locked = !!(plan?.custom && isTodayAiLocked(S.date));
+      if (!ex || locked || !Array.isArray(sets) || setIdx <= 0 || setIdx >= sets.length) break;
       const wEl = $(`#w-${idx}-${setIdx}-w`);
-      if (wEl) wEl.value = String(prevW);
+      const rEl = $(`#w-${idx}-${setIdx}-r`);
+      const info = prevSetCopyInfo(ex, sets[setIdx - 1], sets[setIdx], locked);
+      const copyW = info.copyW != null && !(wEl && wEl.disabled) ? info.copyW : null;
+      const copyR = info.copyR != null && !(rEl && rEl.disabled) ? info.copyR : null;
+      if (copyW == null && copyR == null) break;
+      if (copyW != null) {
+        sets[setIdx].w = String(copyW);
+        if (wEl) wEl.value = String(copyW);
+      }
+      if (copyR != null) {
+        sets[setIdx].r = String(copyR);
+        if (rEl) rEl.value = String(copyR);
+      }
       persistDrafts();
       syncDraft(S.date, plan.key);
       syncTodaySetHelpers(idx);
       syncDraftBar();
-      focusEl($(`#w-${idx}-${setIdx}-r`) || wEl);
+      const stillNeedsR = String(sets[setIdx].r ?? "").trim() === "";
+      const stillNeedsW = isWeightedEx(ex) && String(sets[setIdx].w ?? "").trim() === "";
+      const nextSameRow = $(`#set-same-row-${idx}-${setIdx + 1}`);
+      const nextSameBtn = nextSameRow && !nextSameRow.hidden ? $(`#set-same-${idx}-${setIdx + 1}`) : null;
+      const addSetBtn = $(`#ex-set-add-${idx}`);
+      if (stillNeedsR && rEl) focusEl(rEl);
+      else if (stillNeedsW && wEl) focusEl(wEl);
+      else if (nextSameBtn) focusEl(nextSameBtn);
+      else if (addSetBtn && !addSetBtn.disabled) focusEl(addSetBtn);
+      else focusEl(rEl || wEl);
       break;
     }
     case "jump-save-workout": {
