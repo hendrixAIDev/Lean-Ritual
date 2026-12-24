@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const sharp = require('sharp');
+const { captureScreenshot } = require('./helpers/screenshot');
 
 let playwright = null;
 try { playwright = require('playwright'); } catch { playwright = null; }
@@ -138,7 +139,7 @@ async function contrastFailures(page) {
     return out;
   });
   await page.addStyleTag({ content: '*,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important}' });
-  const { data, info } = await sharp(await page.screenshot({ fullPage: true })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(await captureScreenshot(page, { fullPage: true })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const lum = (r, g, b) => [r, g, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const bad = [];
   let checked = 0;

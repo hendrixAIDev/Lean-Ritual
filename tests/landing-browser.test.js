@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const sharp = require('sharp');
+const { captureScreenshot } = require('./helpers/screenshot');
 
 let playwright = null;
 try { playwright = require('playwright'); } catch { playwright = null; }
@@ -109,7 +110,7 @@ async function contrastFailures(page, fullPage) {
     return out;
   });
   await page.addStyleTag({ content: '*{color:transparent!important;-webkit-text-fill-color:transparent!important;text-decoration-color:transparent!important}.l2{background:none!important}.hero .card,.hero .device{z-index:0}' });
-  const { data, info } = await sharp(await page.screenshot({ fullPage })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(await captureScreenshot(page, { fullPage })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const lum = (r, g, b) => [r, g, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const bad = [];
   let checked = 0;
@@ -478,7 +479,7 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
       assert.equal(await opacity(), '1');
       assert.ok(await page.evaluate(() => { const r = document.querySelector('.step h3').getBoundingClientRect(); return r.top < 60 && r.bottom > 10; }), 'a heading really is behind the header');
       const header = await page.evaluate(() => { const b = document.querySelector('.brand').getBoundingClientRect(), l = document.querySelector('.lang').getBoundingClientRect(); return { x: 0, y: 0, width: innerWidth, height: 66, gap: [b.right + 40, l.left - 2], edge: b.left - 2 }; });
-      const { data, info } = await sharp(await page.screenshot({ clip: { x: 0, y: 0, width: header.width, height: header.height } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { data, info } = await sharp(await captureScreenshot(page, { clip: { x: 0, y: 0, width: header.width, height: header.height } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
       for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
         if (!(x < header.edge - 30 || (x > header.gap[0] && x < header.gap[1]))) continue;
         const i = (y * info.width + x) * 3;
