@@ -976,7 +976,11 @@ const I18N = {
     "ai.budgetReached":"本月 AI 额度已用完，下月（UTC）自动重置。你仍可继续手动记录饮食和训练。",
     "ai.budgetGlobalPaused":"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可继续手动记录饮食和训练。",
     "setup.sec1":"身体指标", "setup.sex":"性别", "setup.male":"男", "setup.female":"女",
-    "setup.age":"年龄 岁", "setup.height":"身高 cm", "setup.weight":"体重 kg",
+    "setup.age":"年龄 岁", "setup.height":"身高 cm", "setup.weight":"体重 {u}",
+    "unit.label":"体重与负重单位", "unit.aria":"切换体重与负重单位",
+    "unit.kgOpt":"kg（公斤）", "unit.lbOpt":"lb（磅）",
+    "unit.toastKg":"已切换为公斤（kg）", "unit.toastLb":"已切换为磅（lb）",
+    "setup.unitHint":"用于体重打卡与训练负重显示，随时可在「我的」里一键切换。",
     "setup.bf":"体脂率 %（不知道可空）", "setup.bfPh":"例如 16",
     "setup.steps":"日均步数",
     "setup.steps4000":"5000 以下", "setup.steps6500":"5000–8000", "setup.steps9500":"8000–11000", "setup.steps12000":"11000 以上",
@@ -1060,7 +1064,7 @@ const I18N = {
     "today.suppProtein":"蛋白粉只用来补当天的蛋白缺口",
     "today.suppVitd":"维生素 D3 1000–2000 IU",
     "today.suppFishoil":"鱼油 EPA+DHA 1–2 g",
-    "ex.warmup":"热身：{w1}kg × 10次、{w2}kg × 4次、{w3}kg × 1次，每组间休息 1 分钟。",
+    "ex.warmup":"热身：{w1} {u} × 10次、{w2} {u} × 4次、{w3} {u} × 1次，每组间休息 1 分钟。",
     "ex.secSuffix":" 秒", "ex.setsSuffix":" 组", "ex.setLabel":"第{n}组",
     "ex.swappedFrom":"替换自「{orig}」· ",
     "ex.delExtraConfirm":"再点一次确认删除", "ex.delExtra":"删除这个加练",
@@ -1079,7 +1083,7 @@ const I18N = {
     "rest.announceResumed":"休息计时继续，剩余 {time}",
     "rest.announceDone":"{ex} 休息结束，开始下一组",
     "ex.stall":"连续 3 次没进步。先检查睡眠和热量，再考虑换动作变体。",
-    "ex.addedWeight":"负重 kg（自重填 0）", "ex.weight":"重量 kg",
+    "ex.addedWeight":"负重 {u}（自重填 0）", "ex.weight":"重量 {u}",
     "ex.secCol":"秒数", "ex.repsCol":"次数",
     "ex.ariaWeight":"{ex} 第{n}组 重量", "ex.ariaSec":"{ex} 第{n}组 秒数", "ex.ariaReps":"{ex} 第{n}组 次数",
     "sug.firstTimed":"第一次做：每组撑到动作开始变形前停（目标 {lo}–{hi} 秒），记下秒数，负重填 0。",
@@ -1208,7 +1212,7 @@ const I18N = {
     "err.suggestCode":"推荐失败（{code}），稍后再试。", "err.suggest":"推荐失败，稍后再试。",
     "err.analyzeCode":"分析失败（{code}），稍后再试。", "err.analyze":"分析失败，稍后再试。",
     "log.eyebrow":"记录", "log.title":"最近六周",
-    "log.kpiWeight":"7 日均重 kg", "log.kpiRate":"比上周", "log.kpiWorkouts":"7 天训练", "log.kpiWeek":"当前周次",
+    "log.kpiWeight":"7 日均重 {u}", "log.kpiRate":"比上周", "log.kpiWorkouts":"7 天训练", "log.kpiWeek":"当前周次",
     "log.bfAvgNote":"体脂秤最近 14 天平均 {b}%{prev}。单次读数波动大，看这个平均就好。",
     "log.bfPrev":"，一周前 {pb}%",
     "log.dailyTitle":"每日明细", "log.dailyEmpty":"打卡、训练、饮食记录都会出现在这里。",
@@ -1223,9 +1227,9 @@ const I18N = {
     "log.liftChartAria":"动作进步趋势",
     "log.balTitle":"热量收支", "log.balEmpty":"记了饮食并估算后，这里会算每天吃进去的热量比消耗多还是少。",
     "log.balRangeCut":"每天少吃 400–500 kcal", "log.balRangeBulk":"每天多吃 150–250 kcal", "log.balRangeMaintain":"收支在 ±100 kcal 内",
-    "log.balReadSurplus":"最近 7 天里记全的 {n} 天，平均每天多吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} kg",
-    "log.balReadDeficit":"最近 7 天里记全的 {n} 天，平均每天少吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} kg",
-    "log.balReadActual":"；体重 7 日均值实际 {act} kg。", "log.balReadPeriod":"。",
+    "log.balReadSurplus":"最近 7 天里记全的 {n} 天，平均每天多吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} {u}",
+    "log.balReadDeficit":"最近 7 天里记全的 {n} 天，平均每天少吃 <b>{kcal} kcal</b>，按这个算每周体重预计变化 {wk} {u}",
+    "log.balReadActual":"；体重 7 日均值实际 {act} {u}。", "log.balReadPeriod":"。",
     "log.balReadGap":" 两者差得多，常见原因是有些吃的没记、份量估少了，或者消耗估算不准；多记几周就能看出你真实的消耗。",
     "log.balReadNone":"最近 7 天还没有标记为记全的日子（至少记满 2 个正餐将自动算作记全，也可在「饮食」手动开关）。",
     "log.balKpiAvg":"7 日平均 kcal", "log.balKpiPlan":"计划收支 kcal", "log.balKpiTdee":"每日总消耗 kcal", "log.balKpiDays":"记全天数",
@@ -1242,7 +1246,7 @@ const I18N = {
     "log.mealsChip":"{n} 餐{macros}", "log.mealsMacros":" · {kcal} kcal · 蛋白 {p} g",
     "log.cardioChip":"有氧：{summary}",
     "log.sleepChip":"睡眠 {h} 小时", "log.checkinOnly":"只有打卡",
-    "ins.weightPrefix":"7 日均重 {w} kg，比上周 {rate}%。",
+    "ins.weightPrefix":"7 日均重 {w} {u}，比上周 {rate}%。",
     "ins.cutSlowTitle":"减脂速度偏慢",
     "ins.cutSlow1":"再观察一周更准。", "ins.cutSlow2":"连续两周都不到 0.5%。",
     "ins.cutSlowBody":"纲领建议每日少吃 100–150 kcal（从碳水或脂肪里扣），或日均多走 2000 步。",
@@ -1251,7 +1255,7 @@ const I18N = {
     "ins.bulkFastTitle":"增重偏快", "ins.bulkFastBody":"折算每月超过 1%，多出来的多半是脂肪。建议每日减 100 kcal。",
     "ins.bulkFlatTitle":"体重没涨", "ins.bulkFlatBody":"精益增肌期每月涨 0.5–1% 即可。连续两周没涨可以每日加 100 kcal。",
     "ins.bulkGoodTitle":"增肌节奏正好",
-    "ins.maintVarTitle":"体重波动偏大", "ins.maintOkTitle":"体重稳定", "ins.maintBody":"维持期波动在 ±1 kg 内都正常。",
+    "ins.maintVarTitle":"体重波动偏大", "ins.maintOkTitle":"体重稳定", "ins.maintBody":"维持期波动在 ±{tol} {u} 内都正常。",
     "ins.needWeightTitle":"体重数据还不够", "ins.needWeightBody":"每天早上打卡体重，攒满两周就能按纲领自动校准热量。",
     "ins.trainGoodTitle":"训练全勤", "ins.trainGoodBody":"过去 7 天练了 {done} 次。",
     "ins.trainLowTitle":"训练次数不够", "ins.trainLowBody":"过去 7 天练了 {done} 次，计划 {plan} 次。漏掉的不用补，下次接着按顺序练下一天。",
@@ -1364,13 +1368,13 @@ const I18N = {
     "account.unsyncedLogoutGatedConfirm":"本机有尚未同步到服务器的训练草稿；在确认同意条款前无法上传这些草稿，现在退出登录会清除本机上的这些草稿。如需保留并同步，请点「取消」后先同意继续。仍要退出登录并放弃本机草稿吗？",
     "me.eyebrow":"我的", "me.heroTitle":"{stage}阶段 · 每日 {kcal} kcal",
     "me.targetsTitle":"每日目标", "me.kcalUnit":"热量 kcal",
-    "me.formula":"算法：基础代谢（BMR，{formula}）{bmr} kcal × 活动系数 {af} = 每日总消耗（TDEE）{tdee} kcal，{mult}{adj}。体重用 {wSrc} {w} kg{bfPart}。",
+    "me.formula":"算法：基础代谢（BMR，{formula}）{bmr} kcal × 活动系数 {af} = 每日总消耗（TDEE）{tdee} kcal，{mult}{adj}。体重用 {wSrc} {w} {u}{bfPart}。",
     "me.multCut":"减脂取 ×0.775", "me.multBulk":"增肌取 ×1.075", "me.multMaint":"维持取 ×1",
     "me.adjPart":"，再加已采纳的调整 {adj} kcal",
     "me.wAvg":"最近 7 日均值", "me.wSetup":"建档体重",
     "me.bfPart":"，体脂用{src} {bf}%", "me.bfScale":"体脂秤最近 14 日均值", "me.bfSetup":"资料里填的",
     "me.profileTitle":"我的资料", "me.editBtn":"修改",
-    "me.body":"身体", "me.bodyVal":"{sex} · {age} 岁 · {h} cm · {w} kg{bf}", "me.bodyBf":" · 体脂 {bf}%",
+    "me.body":"身体", "me.bodyVal":"{sex} · {age} 岁 · {h} cm · {w} {u}{bf}", "me.bodyBf":" · 体脂 {bf}%",
     "me.trainDays":"训练日", "me.equipHome":"在家", "me.equipGym":"健身房",
     "me.injuries":"伤病", "me.none":"无",
     "me.startDate":"开始日期", "me.startVal":"{date} · 第 {wk} 周",
@@ -1398,10 +1402,10 @@ const I18N = {
     "qs.step2WeightOnly":"已记录今日体重（步数可稍后补）",
     "qs.step2NextTitle":"今日开张：先打个卡，记下起始体重",
     "qs.step2NextSub":"现在直接确认建档体重（或微调）即可开张；之后每天早上称趋势最稳。",
-    "qs.weightLabel":"今日体重（kg）",
+    "qs.weightLabel":"今日体重（{u}）",
     "qs.saveWeightBtn":"确认打卡",
     "qs.fullCheckinLink":"去填完整打卡（步数 / 睡眠）↓",
-    "qs.errWeight":"请填写有效体重（20–350 kg）",
+    "qs.errWeight":"请填写有效体重（{min}–{max} {u}）",
     "qs.toastWeightSaved":"已打上第一张卡！下一步：去记今天第一顿饭",
     "qs.step3Title":"记第一顿饮食",
     "qs.step3NextTitle":"下一步：拍张餐盘照（或写一句话）记第一顿饭",
@@ -1592,19 +1596,19 @@ const I18N = {
     "qs.step4CustomEmptyTitle":"第 4 步：添加今天想练的动作",
     "qs.step4CustomEmptySub":"可直接用 AI 一句话生成今日动作，或点训练卡里的「+ 添加动作」挑今天练的动作，练完保存即可一键「存为常练模板」，以后到馆一键调出！",
     "qs.tipCustom":"自由排课：支持弹性轮换与智能补课、动作卡一键加减组数、自选空课表 AI 一句话生成今日动作并一键存为常练模板，以及在「我的」里用 AI 导入常练计划。",
-    "ex.lastWeightRef":"上次 {w} kg",
-    "ex.useLastW":"沿用 {w} kg",
-    "ex.useLastWAria":"沿用 {w} kg（{ex}）",
+    "ex.lastWeightRef":"上次 {w} {u}",
+    "ex.useLastW":"沿用 {w} {u}",
+    "ex.useLastWAria":"沿用 {w} {u}（{ex}）",
     "ex.samePrevW":"同上组",
     "ex.samePrevWAria":"同上组（{ex} 第{n}组，{val}）",
     "ex.samePrevAriaPlain":"同上组（{ex} 第{n}组）",
     "mw.title":"有动作填了次数，还没填重量",
     "mw.desc":"以下负重动作有组数只填了次数、未填重量。不填重量的组不会计入「记录 → 力量进步」曲线：",
     "mw.itemSets":"{ex}（第 {sets} 组）",
-    "mw.itemRefLast":"{ex}（第 {sets} 组）：按上次 {w} kg",
-    "mw.itemRefSame":"{ex}（第 {sets} 组）：按同动作 {w} kg",
-    "mw.fillSaveSingleLast":"按上次 {w} kg 保存",
-    "mw.fillSaveSingleSame":"按同动作 {w} kg 保存",
+    "mw.itemRefLast":"{ex}（第 {sets} 组）：按上次 {w} {u}",
+    "mw.itemRefSame":"{ex}（第 {sets} 组）：按同动作 {w} {u}",
+    "mw.fillSaveSingleLast":"按上次 {w} {u} 保存",
+    "mw.fillSaveSingleSame":"按同动作 {w} {u} 保存",
     "mw.fillSaveMulti":"按参考重量保存",
     "mw.goBack":"返回手填重量",
     "mw.repsOnly":"仅记次数（不计入负重进步曲线）",
@@ -1652,15 +1656,15 @@ const I18N = {
     "rt.errExReps":"第 {n} 个动作的目标次数/秒数格式有误（如 8-12 或 30-60）",
     "rt.exMaxLimit":"每套模板最多保留 {max} 个动作",
     "today.btTitle":"本次力量突破（点击看曲线）",
-    "today.btWeight":"{ex}：比上次 +{d} kg（{w} kg × {r}次）",
-    "today.btWeightVsFirst":" · 比首次 +{d} kg",
-    "today.btReps":"{ex}：{w} kg 多做 {d} 次（{r}次）",
-    "today.btEst1rm":"{ex}：估算 1RM 新高 {est} kg（+{d} kg）",
+    "today.btWeight":"{ex}：比上次 +{d} {u}（{w} {u} × {r}次）",
+    "today.btWeightVsFirst":" · 比首次 +{d} {u}",
+    "today.btReps":"{ex}：{w} {u} 多做 {d} 次（{r}次）",
+    "today.btEst1rm":"{ex}：估算 1RM 新高 {est} {u}（+{d} {u}）",
     "today.btTimed":"{ex}：最长一组 +{d} 秒（{r}秒）",
     "today.btBw":"{ex}：自重多做 {d} 次（{r}次）",
     "log.jumpLift":"看力量进步 ↓",
     "log.balHowSummary":"怎么算？",
-    "log.liftEst1rm":"图表按估算 1RM（约 {est} kg）绘趋势",
+    "log.liftEst1rm":"图表按估算 1RM（约 {est} {u}）绘趋势",
     "log.liftRecentTitle":"最近 3 次记录",
     "log.liftRecentTagActual":"实练每组（非估算 1RM）",
     "log.liftRecentTagBw":"实练每组",
@@ -1739,7 +1743,11 @@ const I18N = {
     "ai.budgetReached":"You've reached this month's AI limit (resets next month UTC). You can still log meals and workouts manually.",
     "ai.budgetGlobalPaused":"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log meals and workouts manually.",
     "setup.sec1":"Body Metrics", "setup.sex":"Sex", "setup.male":"Male", "setup.female":"Female",
-    "setup.age":"Age (yrs)", "setup.height":"Height cm", "setup.weight":"Weight kg",
+    "setup.age":"Age (yrs)", "setup.height":"Height cm", "setup.weight":"Weight {u}",
+    "unit.label":"Weight & load unit", "unit.aria":"Switch weight and load unit",
+    "unit.kgOpt":"kg (kilograms)", "unit.lbOpt":"lb (pounds)",
+    "unit.toastKg":"Switched to kilograms (kg)", "unit.toastLb":"Switched to pounds (lb)",
+    "setup.unitHint":"Used for body weight and workout loads. Switch anytime in Me.",
     "setup.bf":"Body fat % (optional)", "setup.bfPh":"e.g. 16",
     "setup.steps":"Daily steps",
     "setup.steps4000":"Under 5,000", "setup.steps6500":"5,000–8,000", "setup.steps9500":"8,000–11,000", "setup.steps12000":"11,000+",
@@ -1823,7 +1831,7 @@ const I18N = {
     "today.suppProtein":"Protein powder only as needed to hit your daily target",
     "today.suppVitd":"Vitamin D3 1,000–2,000 IU",
     "today.suppFishoil":"Fish oil (EPA+DHA) 1–2 g",
-    "ex.warmup":"Warm-up: {w1}kg × 10 reps, {w2}kg × 4 reps, {w3}kg × 1 rep (1 min rest).",
+    "ex.warmup":"Warm-up: {w1} {u} × 10 reps, {w2} {u} × 4 reps, {w3} {u} × 1 rep (1 min rest).",
     "ex.secSuffix":"s", "ex.setsSuffix":" sets", "ex.setLabel":"Set {n}",
     "ex.swappedFrom":'Swapped from "{orig}" · ',
     "ex.delExtraConfirm":"Tap again to delete", "ex.delExtra":"Remove extra",
@@ -1842,7 +1850,7 @@ const I18N = {
     "rest.announceResumed":"Rest timer resumed with {time} remaining",
     "rest.announceDone":"Rest done for {ex}. Next set!",
     "ex.stall":"No progress in 3 sessions. Check sleep and calories first, then consider a variation.",
-    "ex.addedWeight":"Added kg (0 = bodyweight)", "ex.weight":"Weight kg",
+    "ex.addedWeight":"Added {u} (0 = bodyweight)", "ex.weight":"Weight {u}",
     "ex.secCol":"Seconds", "ex.repsCol":"Reps",
     "ex.ariaWeight":"{ex} · Set {n} weight", "ex.ariaSec":"{ex} · Set {n} seconds", "ex.ariaReps":"{ex} · Set {n} reps",
     "sug.firstTimed":"First time: hold until just before form breaks (target {lo}–{hi}s), log seconds, enter 0 for weight.",
@@ -1971,7 +1979,7 @@ const I18N = {
     "err.suggestCode":"Suggestion failed ({code}). Try again later.", "err.suggest":"Suggestion failed. Try again later.",
     "err.analyzeCode":"Analysis failed ({code}). Try again later.", "err.analyze":"Analysis failed. Try again later.",
     "log.eyebrow":"Progress", "log.title":"Last 6 Weeks",
-    "log.kpiWeight":"7-day avg kg", "log.kpiRate":"vs last wk", "log.kpiWorkouts":"7-day workouts", "log.kpiWeek":"Plan week",
+    "log.kpiWeight":"7-day avg {u}", "log.kpiRate":"vs last wk", "log.kpiWorkouts":"7-day workouts", "log.kpiWeek":"Plan week",
     "log.bfAvgNote":"14-day scale body-fat avg: {b}%{prev}. Single readings fluctuate — follow this average.",
     "log.bfPrev":" ({pb}% a week ago)",
     "log.dailyTitle":"Daily Breakdown", "log.dailyEmpty":"Your check-ins, workouts, and meals will show up here.",
@@ -1986,9 +1994,9 @@ const I18N = {
     "log.liftChartAria":"Strength progress trend",
     "log.balTitle":"Calorie Balance", "log.balEmpty":"Log meals with macros to see your daily intake vs expenditure.",
     "log.balRangeCut":"400–500 kcal/day deficit", "log.balRangeBulk":"150–250 kcal/day surplus", "log.balRangeMaintain":"within ±100 kcal/day",
-    "log.balReadSurplus":"Across {n} fully logged {dayWord} in the last 7 days, avg surplus is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
-    "log.balReadDeficit":"Across {n} fully logged {dayWord} in the last 7 days, avg deficit is <b>{kcal} kcal/day</b> (~{wk} kg/wk expected)",
-    "log.balReadActual":"; actual 7-day avg weight change: {act} kg.", "log.balReadPeriod":".",
+    "log.balReadSurplus":"Across {n} fully logged {dayWord} in the last 7 days, avg surplus is <b>{kcal} kcal/day</b> (~{wk} {u}/wk expected)",
+    "log.balReadDeficit":"Across {n} fully logged {dayWord} in the last 7 days, avg deficit is <b>{kcal} kcal/day</b> (~{wk} {u}/wk expected)",
+    "log.balReadActual":"; actual 7-day avg weight change: {act} {u}.", "log.balReadPeriod":".",
     "log.balReadGap":" A noticeable gap usually comes from unlogged bites, portion estimates, or TDEE variance — a few more weeks of logs will reveal your true maintenance.",
     "log.balReadNone":"No fully logged days in the last 7 days yet (logging 2+ distinct main meals marks a day complete automatically, or toggle it on the Meals tab).",
     "log.balKpiAvg":"7-day avg kcal", "log.balKpiPlan":"Target kcal", "log.balKpiTdee":"Est. burn kcal", "log.balKpiDays":"Full days",
@@ -2005,7 +2013,7 @@ const I18N = {
     "log.mealsChip":"{n} {mealWord}{macros}", "log.mealsMacros":" · {kcal} kcal · {p} g protein",
     "log.cardioChip":"Cardio: {summary}",
     "log.sleepChip":"Sleep {h}h", "log.checkinOnly":"Check-in only",
-    "ins.weightPrefix":"7-day avg {w} kg ({rate}% vs last week). ",
+    "ins.weightPrefix":"7-day avg {w} {u} ({rate}% vs last week). ",
     "ins.cutSlowTitle":"Cut pace is slow",
     "ins.cutSlow1":"Give it one more week to confirm. ", "ins.cutSlow2":"Under 0.5%/wk for two straight weeks. ",
     "ins.cutSlowBody":"Consider trimming 100–150 kcal/day (from carbs/fat) or adding 2,000 daily steps.",
@@ -2014,7 +2022,7 @@ const I18N = {
     "ins.bulkFastTitle":"Gaining too fast", "ins.bulkFastBody":"Pacing above 1%/month adds mostly fat. Trim 100 kcal/day.",
     "ins.bulkFlatTitle":"Weight is flat", "ins.bulkFlatBody":"Aim for 0.5–1%/month during a lean bulk. If flat for 2 weeks, add 100 kcal/day.",
     "ins.bulkGoodTitle":"Lean bulk on track",
-    "ins.maintVarTitle":"Weight fluctuating", "ins.maintOkTitle":"Weight steady", "ins.maintBody":"Staying within ±1 kg during maintenance is normal.",
+    "ins.maintVarTitle":"Weight fluctuating", "ins.maintOkTitle":"Weight steady", "ins.maintBody":"Staying within ±{tol} {u} during maintenance is normal.",
     "ins.needWeightTitle":"Need more weight check-ins", "ins.needWeightBody":"Log morning weight for 2 weeks so calories can calibrate automatically.",
     "ins.trainGoodTitle":"Workouts on target", "ins.trainGoodBody":"Completed {done} {sessionWord} in the past 7 days.",
     "ins.trainLowTitle":"Missed workouts", "ins.trainLowBody":"Completed {done} of {plan} planned {sessionWord} in the past 7 days. Don't cram — just pick up the next session in rotation.",
@@ -2127,13 +2135,13 @@ const I18N = {
     "account.unsyncedLogoutGatedConfirm":"You have unsynced workout drafts on this device that cannot be uploaded until you accept the updated consent. Signing out now will discard them on this device. Cancel to stay and accept consent so they sync, or confirm to sign out and discard them.",
     "me.eyebrow":"Me", "me.heroTitle":"{stage} · {kcal} kcal/day",
     "me.targetsTitle":"Daily Targets", "me.kcalUnit":"Calories kcal",
-    "me.formula":"Formula: Basal metabolic rate (BMR, {formula}) {bmr} kcal × activity {af} = daily burn (TDEE) {tdee} kcal ({mult}{adj}). Using {wSrc} {w} kg{bfPart}.",
+    "me.formula":"Formula: Basal metabolic rate (BMR, {formula}) {bmr} kcal × activity {af} = daily burn (TDEE) {tdee} kcal ({mult}{adj}). Using {wSrc} {w} {u}{bfPart}.",
     "me.multCut":"×0.775 for Cut", "me.multBulk":"×1.075 for Lean Bulk", "me.multMaint":"×1 for Maintain",
     "me.adjPart":", plus {adj} kcal adjustment",
     "me.wAvg":"7-day avg weight", "me.wSetup":"profile weight",
     "me.bfPart":", {src} {bf}% body fat", "me.bfScale":"14-day scale avg", "me.bfSetup":"profile",
     "me.profileTitle":"My Profile", "me.editBtn":"Edit",
-    "me.body":"Body", "me.bodyVal":"{sex} · {age} yrs · {h} cm · {w} kg{bf}", "me.bodyBf":" · {bf}% body fat",
+    "me.body":"Body", "me.bodyVal":"{sex} · {age} yrs · {h} cm · {w} {u}{bf}", "me.bodyBf":" · {bf}% body fat",
     "me.trainDays":"Schedule", "me.equipHome":"Home", "me.equipGym":"Gym",
     "me.injuries":"Injuries", "me.none":"None",
     "me.startDate":"Started", "me.startVal":"{date} · Week {wk}",
@@ -2161,10 +2169,10 @@ const I18N = {
     "qs.step2WeightOnly":"Weight logged today (steps optional later)",
     "qs.step2NextTitle":"Start today: log your starting weight",
     "qs.step2NextSub":"Confirm your setup weight right now (or adjust) to kick things off — morning weigh-ins work great going forward.",
-    "qs.weightLabel":"Today's weight (kg)",
+    "qs.weightLabel":"Today's weight ({u})",
     "qs.saveWeightBtn":"Log weight",
     "qs.fullCheckinLink":"Full check-in (steps / sleep) ↓",
-    "qs.errWeight":"Enter a valid weight (20–350 kg)",
+    "qs.errWeight":"Enter a valid weight ({min}–{max} {u})",
     "qs.toastWeightSaved":"First check-in logged! Next: log your first meal",
     "qs.step3Title":"Log your first meal",
     "qs.step3NextTitle":"Next up: snap a photo (or type 1 line) for your first meal",
@@ -2355,19 +2363,19 @@ const I18N = {
     "qs.step4CustomEmptyTitle":"Step 4: Add today's exercises",
     "qs.step4CustomEmptySub":"Generate today's lifts in one sentence with AI inside \"+ Custom workout\" or tap \"+ Add exercise\" on your workout card — after saving, tap \"Save routine\" once for 1-tap access next time!",
     "qs.tipCustom":"Flexible routines: smart make-up rotation, 1-tap inline set +/-, 1-sentence AI workout builder inside \"+ Custom workout\", and full routine import in Me.",
-    "ex.lastWeightRef":"Last {w} kg",
-    "ex.useLastW":"Use {w} kg",
-    "ex.useLastWAria":"Use {w} kg ({ex})",
+    "ex.lastWeightRef":"Last {w} {u}",
+    "ex.useLastW":"Use {w} {u}",
+    "ex.useLastWAria":"Use {w} {u} ({ex})",
     "ex.samePrevW":"Same",
     "ex.samePrevWAria":"Same as previous set ({ex} Set {n}: {val})",
     "ex.samePrevAriaPlain":"Same as previous set ({ex} Set {n})",
     "mw.title":"Reps entered without weight",
     "mw.desc":"These weighted exercises have sets with reps entered but blank weight. Sets without weight are excluded from Progress → Strength:",
     "mw.itemSets":"{ex} (Set {sets})",
-    "mw.itemRefLast":"{ex} (Set {sets}): use last {w} kg",
-    "mw.itemRefSame":"{ex} (Set {sets}): use {w} kg from this card",
-    "mw.fillSaveSingleLast":"Save using {w} kg",
-    "mw.fillSaveSingleSame":"Save using {w} kg",
+    "mw.itemRefLast":"{ex} (Set {sets}): use last {w} {u}",
+    "mw.itemRefSame":"{ex} (Set {sets}): use {w} {u} from this card",
+    "mw.fillSaveSingleLast":"Save using {w} {u}",
+    "mw.fillSaveSingleSame":"Save using {w} {u}",
     "mw.fillSaveMulti":"Save with reference weights",
     "mw.goBack":"Go back & enter weight",
     "mw.repsOnly":"Save reps only (excluded from strength chart)",
@@ -2415,15 +2423,15 @@ const I18N = {
     "rt.errExReps":"Exercise #{n} target reps/seconds is invalid (e.g. 8-12 or 30-60)",
     "rt.exMaxLimit":"Up to {max} exercises per routine",
     "today.btTitle":"Strength breakthroughs (tap for chart)",
-    "today.btWeight":"{ex}: +{d} kg vs last ({w} kg × {r} {repWord})",
-    "today.btWeightVsFirst":" · +{d} kg vs first",
-    "today.btReps":"{ex}: +{d} {dWord} at {w} kg ({r} {repWord})",
-    "today.btEst1rm":"{ex}: new Est. 1RM {est} kg (+{d} kg)",
+    "today.btWeight":"{ex}: +{d} {u} vs last ({w} {u} × {r} {repWord})",
+    "today.btWeightVsFirst":" · +{d} {u} vs first",
+    "today.btReps":"{ex}: +{d} {dWord} at {w} {u} ({r} {repWord})",
+    "today.btEst1rm":"{ex}: new Est. 1RM {est} {u} (+{d} {u})",
     "today.btTimed":"{ex}: longest hold +{d}s ({r}s)",
     "today.btBw":"{ex}: +{d} {dWord} BW ({r} {repWord})",
     "log.jumpLift":"Strength progress ↓",
     "log.balHowSummary":"How is this calculated?",
-    "log.liftEst1rm":"Chart plots Est. 1RM (~{est} kg)",
+    "log.liftEst1rm":"Chart plots Est. 1RM (~{est} {u})",
     "log.liftRecentTitle":"Last 3 sessions",
     "log.liftRecentTagActual":"Actual sets (not Est. 1RM)",
     "log.liftRecentTagBw":"Actual sets",
@@ -2449,6 +2457,7 @@ const API_ERR_EN = {
   doc_rate_limited:"Saving too fast. Please wait a moment.",
   doc_quota:"Document storage limit reached. Delete old records or contact admin.",
   invalid_ex_notes:"Invalid exercise note format.",
+  invalid_weight_unit:"Invalid weight unit. Only kg or lb is supported.",
   invalid_library_links:"Invalid saved video link format.",
   invalid_day_doc:"Invalid daily log format.",
   too_large:"Payload is too large.",
@@ -2520,6 +2529,7 @@ const API_ERR_ZH = {
   doc_rate_limited:"保存过于频繁，请稍后重试",
   doc_quota:"文档存储已达上限，请删除不需要的记录或联系管理员",
   invalid_ex_notes:"动作笔记格式有误",
+  invalid_weight_unit:"体重单位无效，仅支持 kg 或 lb",
   too_large:"内容太大",
   bad_json:"数据格式无效",
   bad_path:"路径无效",
@@ -2933,7 +2943,7 @@ function fmtProfileChange(s){
   if (getLang() !== "en") return raw;
   const idx = raw.indexOf("：");
   if (idx < 0) return raw;
-  const fieldMap = {"性别":"Sex","年龄":"Age","身高":"Height","体重":"Weight","体脂":"Body fat","步数":"Steps","经验":"Experience","目标":"Goal","排期模式":"Schedule mode","课表来源":"Plan source","每周次数":"Sessions/wk","训练日":"Schedule","时段":"Time","地点":"Equipment","伤病":"Injuries","伤病说明":"Injury notes","补剂":"Supplements"};
+  const fieldMap = {"性别":"Sex","年龄":"Age","身高":"Height","体重":"Weight","体重单位":"Weight unit","体脂":"Body fat","步数":"Steps","经验":"Experience","目标":"Goal","排期模式":"Schedule mode","课表来源":"Plan source","每周次数":"Sessions/wk","训练日":"Schedule","时段":"Time","地点":"Equipment","伤病":"Injuries","伤病说明":"Injury notes","补剂":"Supplements"};
   const k = raw.slice(0, idx), rest = raw.slice(idx + 1);
   if (!hasOwn(fieldMap, k)) return raw;
   const valMap = {"m":"Male","f":"Female","男":"Male","女":"Female","auto":"Auto","cut":"Cut","maintain":"Maintain","bulk":"Lean Bulk","自动":"Auto","减脂":"Cut","维持":"Maintain","精益增肌":"Lean Bulk","am":"Morning","pm":"Afternoon","eve":"Evening","上午":"Morning","下午":"Afternoon","晚上":"Evening","home":"Home","gym":"Gym","在家":"Home","健身房":"Gym","new":"Beginner (<1 yr)","mid":"1–3 yrs","adv":"3+ yrs","固定周几":"Fixed weekdays","弹性轮换":"Flexible rolling","常练模板":"Custom routines","薄肌纲领":"Lean Ritual program","无":"None","空":"Empty"};
@@ -3096,6 +3106,225 @@ const fmtShortDate = s => { const d = parseD(s); return getLang() === "en" ? `${
 const r05 = x => Math.round(x*2)/2;
 const r25 = x => Math.round(x/2.5)*2.5;
 const numOr = (v, d=null) => (v === "" || v == null || isNaN(+v)) ? d : +v;
+const KG_PER_LB = 0.45359237;
+const LB_PER_KG = 1 / KG_PER_LB;
+const WEIGHT_BOUNDS = { kg: { min: 20, max: 350 }, lb: { min: 44, max: 770 } };
+const validWeightUnit = v => typeof v === "string" && (v.trim().toLowerCase() === "kg" || v.trim().toLowerCase() === "lb") ? v.trim().toLowerCase() : null;
+const weightUnitOf = (p = S?.profile) => validWeightUnit(p?.weightUnit) || "kg";
+function getWeightUnit(p = S?.profile){
+  if ((S?.editing || !S?.profile) && validWeightUnit(S?.setupUi?.weightUnit)) return S.setupUi.weightUnit;
+  return weightUnitOf(p);
+}
+const lbToKg = lb => Math.round(Number(lb) * KG_PER_LB * 10000) / 10000;
+const kgToLb = kg => Number(kg) * LB_PER_KG;
+function kgToDisplayNum(kg, u = getWeightUnit(), { kind = "load" } = {}){
+  const n = Number(kg);
+  if (!Number.isFinite(n)) return null;
+  if (n === 0) return 0;
+  if (u === "lb") {
+    const lb = n * LB_PER_KG;
+    if (kind === "body") return Math.round(lb * 10) / 10;
+    if (Math.abs(lb * 4 - Math.round(lb * 4)) < 0.002) return Math.round(lb * 4) / 4;
+    return Math.round(lb * 10) / 10;
+  }
+  if (kind === "body") return Math.round(n * 10) / 10;
+  if (Math.abs(n * 100 - Math.round(n * 100)) < 0.001) return Math.round(n * 100) / 100;
+  return Math.round(n * 10) / 10;
+}
+function fmtBodyWt(kg, u = getWeightUnit(), { fixed = null } = {}){
+  const n = Number(kg);
+  if (!Number.isFinite(n)) return "";
+  if (fixed != null) return (u === "lb" ? n * LB_PER_KG : n).toFixed(fixed);
+  const v = kgToDisplayNum(n, u, { kind: "body" });
+  return v == null ? "" : String(v);
+}
+function fmtBodyWtInput(rawKg, u = getWeightUnit()){
+  if (rawKg === "" || rawKg == null) return "";
+  const n = numOr(rawKg);
+  if (n == null || !Number.isFinite(n)) return String(rawKg);
+  const v = kgToDisplayNum(n, u, { kind: "body" });
+  return v == null ? "" : String(v);
+}
+function fmtLoadNum(kg, u = getWeightUnit()){
+  const v = kgToDisplayNum(kg, u, { kind: "load" });
+  return v == null ? "0" : fmtBtNum(v);
+}
+function fmtLoadInput(rawCanon, u = getWeightUnit()){
+  if (rawCanon === "" || rawCanon == null) return "";
+  const n = numOr(rawCanon);
+  if (n == null || !Number.isFinite(n)) return String(rawCanon);
+  if (u === "kg" && typeof rawCanon === "string" && Math.abs(n * 100 - Math.round(n * 100)) < 0.001) return rawCanon;
+  const v = kgToDisplayNum(n, u, { kind: "load" });
+  return v == null ? "" : String(v);
+}
+function inputBodyWeightToKg(val, u = getWeightUnit(), { roundKg1 = false } = {}){
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  if (u === "lb") return lbToKg(n);
+  return roundKg1 ? Math.round(n * 10) / 10 : n;
+}
+function inputLoadStrToCanon(raw, u = getWeightUnit()){
+  const s = String(raw ?? "");
+  if (u === "kg") return s;
+  const tr = s.trim();
+  if (tr === "") return "";
+  const n = numOr(tr);
+  if (n == null || !Number.isFinite(n)) return s;
+  if (n === 0) return "0";
+  return String(lbToKg(n));
+}
+function incKgToDisplay(incKg, u = getWeightUnit()){
+  const n = Number(incKg);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  if (u !== "lb") return n;
+  if (n <= 1.25) return 2.5;
+  if (n < 2) return r05(n * LB_PER_KG);
+  if (n <= 4) return 5;
+  if (n <= 5.5) return 10;
+  return Math.max(10, Math.round((n * LB_PER_KG) / 5) * 5);
+}
+function nextLoadKg(lastKg, incKg, u = getWeightUnit()){
+  if (u !== "lb") return r05(lastKg + incKg);
+  const stepLb = incKgToDisplay(incKg, "lb");
+  const baseLb = kgToDisplayNum(lastKg, "lb", { kind: "load" }) ?? (lastKg * LB_PER_KG);
+  const nextLb = r05(baseLb + stepLb);
+  return lbToKg(nextLb);
+}
+function roundLbPlate(lb){
+  if (lb >= 5) return Math.round((lb + 1e-9) / 5) * 5;
+  return r05(lb);
+}
+function roundPlateKg(baseKg, factor = 1, u = getWeightUnit()){
+  if (typeof factor === "string") { u = factor; factor = 1; }
+  if (u !== "lb") return r25(baseKg * factor);
+  const baseLb = kgToDisplayNum(baseKg, "lb", { kind: "load" }) ?? (baseKg * LB_PER_KG);
+  const roundedLb = roundLbPlate(baseLb * factor);
+  return roundedLb > 0 ? lbToKg(roundedLb) : baseKg;
+}
+function fmtWarmupNum(baseKg, factor = 1, u = getWeightUnit()){
+  if (typeof factor === "string") { u = factor; factor = 1; }
+  if (u !== "lb") return String(r25(baseKg * factor));
+  const baseLb = kgToDisplayNum(baseKg, "lb", { kind: "load" }) ?? (baseKg * LB_PER_KG);
+  return String(roundLbPlate(baseLb * factor));
+}
+function makeBodyWeightCanon(raw, unit){
+  const s = String(raw ?? "");
+  const trimmed = s.trim();
+  if (!trimmed) return null;
+  const n = numOr(trimmed);
+  if (n == null || !Number.isFinite(n) || n <= 0) return null;
+  const kg = inputBodyWeightToKg(n, unit);
+  return kg != null && Number.isFinite(kg) && kg > 0 ? { kg, disp: s, srcUnit: unit } : null;
+}
+function convertBodyWeightDraftWithCanon(raw, canonObj, fromUnit, toUnit){
+  const s = String(raw ?? "");
+  if (!s.trim() || fromUnit === toUnit) return { disp: s, canon: canonObj ? { ...canonObj } : null };
+  if (canonObj && Number.isFinite(canonObj.kg) && canonObj.kg > 0 && canonObj.disp === s) {
+    const nextDisp = fmtBodyWtInput(canonObj.kg, toUnit);
+    return { disp: nextDisp, canon: { kg: canonObj.kg, disp: nextDisp, srcUnit: canonObj.srcUnit || fromUnit } };
+  }
+  const n = numOr(s.trim());
+  if (n == null || !Number.isFinite(n) || n <= 0) return { disp: s, canon: null };
+  const kg = inputBodyWeightToKg(n, fromUnit);
+  if (kg == null || !Number.isFinite(kg) || kg <= 0) return { disp: s, canon: null };
+  const nextDisp = fmtBodyWtInput(kg, toUnit);
+  return { disp: nextDisp, canon: { kg, disp: nextDisp, srcUnit: fromUnit } };
+}
+function convertDraftBodyWeightStr(raw, fromUnit, toUnit){
+  return convertBodyWeightDraftWithCanon(raw, null, fromUnit, toUnit).disp;
+}
+function convertActiveBodyWeightDrafts(fromUnit, toUnit){
+  if (!fromUnit || !toUnit || fromUnit === toUnit) return null;
+  const snap = {
+    prevQsTouched: !!S.qsWeightTouched,
+    prevQsDraft: S.qsWeightDraft,
+    prevQsCanon: S.qsWeightCanon ? { ...S.qsWeightCanon } : null,
+    afterQsDraft: S.qsWeightDraft,
+    prevCfill: {},
+    afterCfill: {}
+  };
+  if (S.qsWeightTouched && S.qsWeightDraft !== undefined) {
+    const res = convertBodyWeightDraftWithCanon(S.qsWeightDraft, S.qsWeightCanon, fromUnit, toUnit);
+    S.qsWeightDraft = res.disp;
+    S.qsWeightCanon = res.canon;
+    snap.afterQsDraft = res.disp;
+  }
+  if (S.cfill && typeof S.cfill === "object") {
+    S.cfillWeightCanon = S.cfillWeightCanon || {};
+    for (const d of Object.keys(S.cfill)) {
+      if (S.cfill[d] && hasOwn(S.cfill[d], "weight") && S.cfill[d].weight !== "") {
+        snap.prevCfill[d] = {
+          disp: S.cfill[d].weight,
+          canon: S.cfillWeightCanon[d] ? { ...S.cfillWeightCanon[d] } : null
+        };
+        const res = convertBodyWeightDraftWithCanon(S.cfill[d].weight, S.cfillWeightCanon[d], fromUnit, toUnit);
+        S.cfill[d].weight = res.disp;
+        if (res.canon) S.cfillWeightCanon[d] = res.canon;
+        else delete S.cfillWeightCanon[d];
+        snap.afterCfill[d] = res.disp;
+      }
+    }
+  }
+  return snap;
+}
+let weightUnitSeq = 0;
+async function setWeightUnit(next){
+  const unit = validWeightUnit(next);
+  if (!unit || !S.profile) return;
+  const prev = weightUnitOf(S.profile);
+  if (unit === prev) return;
+  const seq = ++weightUnitSeq;
+  const hadPrevProp = hasOwn(S.profile, "weightUnit");
+  const prevPropVal = S.profile.weightUnit;
+  const snap = convertActiveBodyWeightDrafts(prev, unit);
+  S.profile = { ...S.profile, weightUnit: unit };
+  render();
+  if (S.tab === "me") focusEl($(`#me-unit-${unit}`));
+  const msg = t(unit === "lb" ? "unit.toastLb" : "unit.toastKg");
+  toast(msg);
+  announce(msg);
+  try {
+    await updateProfile(p => { p.weightUnit = unit; }, { quiet: true });
+    if (seq === weightUnitSeq) {
+      render();
+      if (S.tab === "me") focusEl($(`#me-unit-${unit}`));
+    }
+  } catch {
+    if (seq === weightUnitSeq && S.profile) {
+      if (hadPrevProp) S.profile.weightUnit = prevPropVal;
+      else delete S.profile.weightUnit;
+      if (S.qsWeightTouched && S.qsWeightDraft !== undefined) {
+        if (snap && snap.prevQsTouched && S.qsWeightDraft === snap.afterQsDraft) {
+          S.qsWeightDraft = snap.prevQsDraft;
+          S.qsWeightCanon = snap.prevQsCanon ? { ...snap.prevQsCanon } : null;
+        } else {
+          const res = convertBodyWeightDraftWithCanon(S.qsWeightDraft, S.qsWeightCanon, unit, prev);
+          S.qsWeightDraft = res.disp;
+          S.qsWeightCanon = res.canon;
+        }
+      }
+      if (S.cfill && typeof S.cfill === "object") {
+        S.cfillWeightCanon = S.cfillWeightCanon || {};
+        for (const d of Object.keys(S.cfill)) {
+          if (S.cfill[d] && hasOwn(S.cfill[d], "weight") && S.cfill[d].weight !== "") {
+            if (snap && hasOwn(snap.prevCfill, d) && S.cfill[d].weight === snap.afterCfill[d]) {
+              S.cfill[d].weight = snap.prevCfill[d].disp;
+              if (snap.prevCfill[d].canon) S.cfillWeightCanon[d] = { ...snap.prevCfill[d].canon };
+              else delete S.cfillWeightCanon[d];
+            } else {
+              const res = convertBodyWeightDraftWithCanon(S.cfill[d].weight, S.cfillWeightCanon[d], unit, prev);
+              S.cfill[d].weight = res.disp;
+              if (res.canon) S.cfillWeightCanon[d] = res.canon;
+              else delete S.cfillWeightCanon[d];
+            }
+          }
+        }
+      }
+      render();
+      if (S.tab === "me") focusEl($(`#me-unit-${prev}`));
+    }
+  }
+}
 const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : null;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(()=> t.hidden = true, ms); }
@@ -3120,7 +3349,7 @@ const UNKNOWN_DRAFT_BASELINE_SIG = "__pre_upgrade_unknown__";
 const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comments:null, canAsk:false, imgOK:false,
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
-  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
+  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null };
 applyDocLang();
@@ -4145,13 +4374,24 @@ function flushTodayDomInputs(){
     const setEls = document.querySelectorAll("input[data-set]");
     if (setEls && setEls.length) {
       const d = getDraft(S.date, plan);
+      const u = getWeightUnit();
       for (const el of setEls) {
         const parts = String(el.dataset?.set || el.getAttribute?.("data-set") || "").split(".");
         if (parts.length !== 3) continue;
         const i = +parts[0], j = +parts[1], k = parts[2];
         const cell = d?.exercises?.[i]?.sets?.[j];
-        if (cell && (k === "w" || k === "r") && el.value !== undefined && String(cell[k] ?? "") !== String(el.value)) {
-          cell[k] = el.value;
+        if (!cell || (k !== "w" && k !== "r") || el.value === undefined) continue;
+        if (k === "w") {
+          const curDisp = fmtLoadInput(cell.w, u);
+          if (curDisp !== String(el.value)) {
+            const nextCanon = inputLoadStrToCanon(el.value, u);
+            if (String(cell.w ?? "") !== nextCanon) {
+              cell.w = nextCanon;
+              draftChanged = true;
+            }
+          }
+        } else if (String(cell.r ?? "") !== String(el.value)) {
+          cell.r = el.value;
           draftChanged = true;
         }
       }
@@ -4711,6 +4951,11 @@ function migrateProfile(p, refProfile = null){
     if (scopeKey && exId) synthesizedIds.add(scopeKey + "\0" + exId);
   };
   if (typeof out.guideDismissed !== "boolean") delete out.guideDismissed;
+  if (out.weightUnit !== undefined) {
+    const wu = validWeightUnit(out.weightUnit);
+    if (wu) out.weightUnit = wu;
+    else delete out.weightUnit;
+  }
   if (out.scheduleMode !== undefined && out.scheduleMode !== "fixed" && out.scheduleMode !== "flexible") out.scheduleMode = "fixed";
   if (out.planSource !== undefined && out.planSource !== "program" && out.planSource !== "custom") out.planSource = "program";
   if (Array.isArray(out.customRoutines)) {
@@ -4995,7 +5240,7 @@ function migrateDay(d){
   }
   return out;
 }
-function snapTargets(){ const t = targets(); return {kcal:t.kcal, protein:t.protein, carbs:t.carbs, fat:t.fat, st:t.st, w:Math.round(t.w*10)/10, tdee:t.tdee}; }
+function snapTargets(){ const t = targets(); return {kcal:t.kcal, protein:t.protein, carbs:t.carbs, fat:t.fat, st:t.st, w:Math.round(t.w*10000)/10000, tdee:t.tdee}; }
 // 当天的营养目标存一份快照；以后改计划，这一天仍按当时的目标显示
 function stampTargets(d){ if (S.profile && (!d.targets || d.date === todayStr())) d.targets = snapTargets(); }
 // Serialize overlapping writes in this tab. The server checks every snapshot
@@ -5212,7 +5457,9 @@ async function loadAll(){
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
   S.qsWeightDraftSeq = 0;
+  S.qsWeightCanon = null;
   S.cWeightDraftSeq = {};
+  S.cfillWeightCanon = {};
   try {
     const prevLoadedProfile = !S.signingOut && S.profile ? S.profile : null;
     S.profile = migrateProfile(await S.store.get("app/profile"), prevLoadedProfile);
@@ -5942,21 +6189,22 @@ function isWeightedEx(ex){ return Boolean(ex && !isBodyweightEx(ex) && !isTimedE
 function suggest(ex, date, deload){
   const h = history(ex.name, date, 3);
   const tm = isTimedEx(ex);
+  const u = getWeightUnit();
   if (!h.length) return {w:null, lastW:null, text: tm ? t("sug.firstTimed", {lo:ex.lo, hi:ex.hi}) : t("sug.firstReps", {hi:ex.hi, hiWord:fmtPlural(ex.hi, "rep")})};
   const last = h[0];
   let w = last.w, text;
   if (tm && (ex.inc === 0 || ex.bw)) {
-    text = last.r >= ex.hi ? t("sug.timedMax", {w:fmtW(last.w), r:last.r}) : t("sug.timedNext", {w:fmtW(last.w), r:last.r, next:last.r+5});
+    text = last.r >= ex.hi ? t("sug.timedMax", {w:fmtW(last.w, u), r:last.r}) : t("sug.timedNext", {w:fmtW(last.w, u), r:last.r, next:last.r+5});
   } else if (ex.inc === 0 || ex.bw) {
-    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
-  } else if (last.r >= ex.hi) { w = r05(last.w + ex.inc); text = t("sug.addWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), nextW:fmtW(w)}); }
-  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo, loWord:fmtPlural(ex.lo, "rep")}); }
-  else text = t("sug.sameWeight", {w:fmtW(last.w), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
+    text = last.r >= ex.hi ? t("sug.bwMax", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep")}) : t("sug.bwNext", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
+  } else if (last.r >= ex.hi) { w = nextLoadKg(last.w, ex.inc, u); text = t("sug.addWeight", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), nextW:fmtW(w, u)}); }
+  else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo, loWord:fmtPlural(ex.lo, "rep")}); }
+  else text = t("sug.sameWeight", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   const stall = h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r;
-  if (deload) { w = w != null ? r25(w*0.6) || w : w; text = t("sug.deload", {w:fmtW(w)}); }
+  if (deload) { w = w != null ? roundPlateKg(w, 0.6, u) || w : w; text = t("sug.deload", {w:fmtW(w, u)}); }
   return {w, lastW:last.w, text, stall};
 }
-const fmtW = w => w === 0 ? t("unit.bw") : `${w}kg`;
+const fmtW = (w, u = getWeightUnit()) => +w === 0 ? t("unit.bw") : (u === "lb" ? `${fmtLoadNum(w, "lb")} lb` : `${fmtLoadNum(w, "kg")}kg`);
 function roundMacro(k, v){
   if (v === "" || v == null) return null;
   const n = Number(v);
@@ -6151,7 +6399,14 @@ function ensureSetupUi(){
   if (!S.setupUi) {
     const p = S.profile;
     const initSched = getScheduleMode(p);
+    const initUnit = weightUnitOf(p);
+    const initKg = numOr(p?.weight);
+    const initCanon = initKg != null && Number.isFinite(initKg) && initKg > 0
+      ? { kg: initKg, disp: fmtBodyWtInput(initKg, initUnit), srcUnit: initUnit }
+      : null;
     S.setupUi = {
+      weightUnit: initUnit,
+      weightCanon: initCanon,
       planSource: getPlanSource(p),
       scheduleMode: initSched,
       programScheduleMode: initSched,
@@ -6173,12 +6428,17 @@ function syncSetupFormIntoUi(){
   try {
     const fd = new FormData(form);
     const g = k => fd.get(k), all = k => fd.getAll(k);
+    const rawW = g("weight") ?? "";
+    const curU = validWeightUnit(ui.weightUnit) || weightUnitOf(S.profile);
+    if (!ui.weightCanon || ui.weightCanon.disp !== String(rawW)) {
+      ui.weightCanon = makeBodyWeightCanon(rawW, curU);
+    }
     ui.draft = {
       ...(ui.draft || {}),
       sex: g("sex") || ui.draft?.sex || "m",
       age: g("age") ?? "",
       height: g("height") ?? "",
-      weight: g("weight") ?? "",
+      weight: rawW,
       bf: g("bf") ?? "",
       steps: g("steps") ? +g("steps") : (ui.draft?.steps ?? 9500),
       exp: g("exp") || ui.draft?.exp || "new",
@@ -6276,8 +6536,11 @@ async function runRoutineAiImport(ctx){
 }
 function viewSetup(){
   const ui = ensureSetupUi();
+  const u = validWeightUnit(ui.weightUnit) || weightUnitOf(S.profile);
+  const bounds = WEIGHT_BOUNDS[u];
   const base = S.profile || {sex:"m", steps:9500, exp:"new", stage:"auto", trainDays:[1,3,5], slot:"eve", equipment:"gym", injuries:[], supps:[]};
   const p = ui.draft ? { ...base, ...ui.draft } : base;
+  const weightVal = ui.draft ? (p.weight ?? "") : (p.weight != null ? fmtBodyWtInput(p.weight, u) : "");
   const isCustomPlan = ui.planSource === "custom";
   const isFlex = ui.scheduleMode === "flexible";
   const ck = (name, val, arr, label) => `<label><input type="checkbox" name="${name}" value="${val}" ${arr.includes(val)?"checked":""}><span>${esc(label)}</span></label>`;
@@ -6290,11 +6553,19 @@ function viewSetup(){
   <p class="muted">${esc(t("setup.intro"))}</p></div>
   <aside class="tip warn" id="setup-disclaimer" aria-label="${esc(t("setup.disclaimerTitle"))}"><b>${esc(t("setup.disclaimerTitle"))}</b><p class="small" style="margin-top:4px">${esc(t("setup.disclaimerBody"))}</p></aside>
   <section class="card"><div class="row"><span class="sec-n num">1</span><h2>${esc(t("setup.sec1"))}</h2></div>
+    <input type="hidden" name="weightUnit" value="${esc(u)}">
     <div class="checks" role="radiogroup" aria-label="${esc(t("setup.sex"))}">${rd("sex","m",p.sex,t("setup.male"))}${rd("sex","f",p.sex,t("setup.female"))}</div>
+    <div class="row between" style="gap:8px"><span class="lbl" id="lbl-setup-unit">${esc(t("unit.label"))}</span>
+      <div class="row" style="gap:4px" role="group" aria-labelledby="lbl-setup-unit">
+        <button type="button" id="setup-unit-kg" class="chip ${u==="kg"?"on":""}" aria-pressed="${u==="kg"}" data-act="setup-unit" data-v="kg">${esc(t("unit.kgOpt"))}</button>
+        <button type="button" id="setup-unit-lb" class="chip ${u==="lb"?"on":""}" aria-pressed="${u==="lb"}" data-act="setup-unit" data-v="lb">${esc(t("unit.lbOpt"))}</button>
+      </div>
+    </div>
+    <p class="small muted">${esc(t("setup.unitHint"))}</p>
     <div class="grid3">
       <label>${esc(t("setup.age"))}<input id="f-age" name="age" type="number" inputmode="numeric" autocomplete="off" value="${esc(p.age??"")}" placeholder="28"></label>
       <label>${esc(t("setup.height"))}<input id="f-height" name="height" type="number" inputmode="decimal" autocomplete="off" value="${esc(p.height??"")}" placeholder="175"></label>
-      <label>${esc(t("setup.weight"))}<input id="f-weight" name="weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(p.weight??"")}" placeholder="70"></label>
+      <label>${esc(t("setup.weight", {u}))}<input id="f-weight" name="weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" min="${bounds.min}" max="${bounds.max}" value="${esc(weightVal)}" placeholder="${u==="lb"?"155":"70"}"></label>
     </div>
     <div class="grid2">
       <label>${esc(t("setup.bf"))}<input id="f-bf" name="bf" type="number" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(p.bf??"")}" placeholder="${esc(t("setup.bfPh"))}"></label>
@@ -6353,9 +6624,10 @@ function viewSetup(){
   </form>`;
 }
 function profileDiff(a, b){
-  const lbl = {sex:"性别",age:"年龄",height:"身高",weight:"体重",bf:"体脂",steps:"步数",exp:"经验",stage:"目标",scheduleMode:"排期模式",planSource:"课表来源",daysPerWeek:"每周次数",trainDays:"训练日",slot:"时段",equipment:"地点",injuries:"伤病",injNote:"伤病说明",supps:"补剂"};
-  const fmt = (k, v) => k === "stage" ? ({auto:"自动",...STAGE}[v] || v) : k === "scheduleMode" ? (v==="flexible"?"弹性轮换":"固定周几") : k === "planSource" ? (v==="custom"?"常练模板":"薄肌纲领") : k === "trainDays" ? (v||[]).map(d=>"周"+WEEKDAYS[d]).join("") : k === "injuries" ? ((v||[]).map(x=>INJ[x]).join("、") || "无") : k === "slot" ? SLOT[v] : k === "equipment" ? (v==="home"?"在家":"健身房") : Array.isArray(v) ? v.join("、") : (v ?? "空");
-  return Object.keys(lbl).filter(k => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)).map(k => `${lbl[k]}：${fmt(k, a[k])} → ${fmt(k, b[k])}`);
+  const lbl = {sex:"性别",age:"年龄",height:"身高",weight:"体重",weightUnit:"体重单位",bf:"体脂",steps:"步数",exp:"经验",stage:"目标",scheduleMode:"排期模式",planSource:"课表来源",daysPerWeek:"每周次数",trainDays:"训练日",slot:"时段",equipment:"地点",injuries:"伤病",injNote:"伤病说明",supps:"补剂"};
+  const valOf = (obj, k) => k === "weightUnit" ? weightUnitOf(obj) : (obj[k] ?? null);
+  const fmt = (k, v, obj) => k === "weight" && v != null ? `${fmtBodyWt(v, weightUnitOf(obj))} ${weightUnitOf(obj)}` : k === "stage" ? ({auto:"自动",...STAGE}[v] || v) : k === "scheduleMode" ? (v==="flexible"?"弹性轮换":"固定周几") : k === "planSource" ? (v==="custom"?"常练模板":"薄肌纲领") : k === "trainDays" ? (v||[]).map(d=>"周"+WEEKDAYS[d]).join("") : k === "injuries" ? ((v||[]).map(x=>INJ[x]).join("、") || "无") : k === "slot" ? SLOT[v] : k === "equipment" ? (v==="home"?"在家":"健身房") : Array.isArray(v) ? v.join("、") : (v ?? "空");
+  return Object.keys(lbl).filter(k => JSON.stringify(valOf(a, k)) !== JSON.stringify(valOf(b, k))).map(k => `${lbl[k]}：${fmt(k, valOf(a, k), a)} → ${fmt(k, valOf(b, k), b)}`);
 }
 async function submitSetup(form){
   if (S.loadError) { render(); return; }
@@ -6378,6 +6650,24 @@ async function submitSetup(form){
     return;
   }
   const prev = clone(S.profile || {});
+  const prevUnit = weightUnitOf(prev);
+  const unit = validWeightUnit(g("weightUnit")) || validWeightUnit(ui?.weightUnit) || prevUnit;
+  const bounds = WEIGHT_BOUNDS[unit];
+  const rawWeightStr = String(g("weight") ?? "").trim();
+  const parsedW = numOr(rawWeightStr);
+  if (parsedW == null || !Number.isFinite(parsedW) || parsedW < bounds.min || parsedW > bounds.max) {
+    const msg = t("qs.errWeight", { min: bounds.min, max: bounds.max, u: unit });
+    if (err) { err.hidden = false; err.textContent = msg; }
+    toast(msg);
+    focusEl($("#f-weight"));
+    return;
+  }
+  const prevWeightDisp = prev.weight != null ? fmtBodyWtInput(prev.weight, unit) : "";
+  const canonicalWeight = (ui?.weightCanon && Number.isFinite(ui.weightCanon.kg) && String(ui.weightCanon.disp).trim() === rawWeightStr)
+    ? ui.weightCanon.kg
+    : (prev.weight != null && rawWeightStr === prevWeightDisp)
+      ? +prev.weight
+      : inputBodyWeightToKg(parsedW, unit);
   const defaultFlexDays = [1, 3, 5];
   const resolvedDays = days.length ? days : (prev.trainDays?.length ? prev.trainDays : defaultFlexDays);
   const daysPerWeek = clampIntVal(g("daysPerWeek") ?? ui?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, resolvedDays.length || 3)));
@@ -6387,7 +6677,7 @@ async function submitSetup(form){
     : sanitizeCustomRoutines(prev.customRoutines, { generateId: true });
   const nextRoutineIds = new Set(cleanedRoutines.map(r => r.id));
   const fields = {
-    sex: g("sex") || "m", age: +g("age"), height: +g("height"), weight: +g("weight"), bf: g("bf") === "" ? null : +g("bf"),
+    sex: g("sex") || "m", age: +g("age"), height: +g("height"), weight: canonicalWeight, weightUnit: unit, bf: g("bf") === "" ? null : +g("bf"),
     steps: +g("steps"), exp: g("exp") || prev.exp || "new", stage: g("stage") || "auto",
     trainDays: resolvedDays, slot: g("slot") || "eve", equipment: g("equipment") || "gym",
     injuries: all("injuries"), injNote: g("injNote") || "", supps: all("supps"),
@@ -6422,9 +6712,13 @@ async function submitSetup(form){
       await write("profileHistory/" + h.id, h);
     }
     await updateProfile(apply, { quiet: true });
+    if (prev.startDate && unit !== prevUnit) {
+      convertActiveBodyWeightDrafts(prevUnit, unit);
+    }
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
     S.qsWeightDraftSeq = 0;
+    S.qsWeightCanon = null;
     S.setupUi = null;
     if (!prev.startDate) { clearGuidePending(); S.guideVeteranAutoHide = false; S.guideCollapsed = false; }
     else if (pendingGuide) { clearGuidePending(pendingGuide.id); }
@@ -7300,7 +7594,7 @@ function qsDefaultWeightVal(){
   const cfW = S.cfill?.[todayStr()]?.weight;
   if (cfW !== undefined && String(cfW).trim() !== "") return String(cfW);
   const pw = numOr(S.profile?.weight);
-  if (pw != null && pw > 0) return String(Math.round(pw * 10) / 10);
+  if (pw != null && pw > 0) return fmtBodyWtInput(pw, getWeightUnit());
   return "";
 }
 function syncQuickstartWeightFromDom(){
@@ -7309,7 +7603,10 @@ function syncQuickstartWeightFromDom(){
     const v = String(el.value);
     const domEdited = el.defaultValue !== undefined && v !== String(el.defaultValue);
     if (S.qsWeightTouched || domEdited) {
-      if (!S.qsWeightTouched || S.qsWeightDraft !== v) S.qsWeightDraftSeq = nextWeightDraftSeq();
+      if (!S.qsWeightTouched || S.qsWeightDraft !== v) {
+        S.qsWeightDraftSeq = nextWeightDraftSeq();
+        S.qsWeightCanon = makeBodyWeightCanon(v, getWeightUnit());
+      }
       S.qsWeightTouched = true;
       S.qsWeightDraft = v;
       return v;
@@ -7346,12 +7643,14 @@ function quickstartCard(tg = targets()){
       const nextStep = steps.find(s => !s.done);
       let nextHtml = "";
       if (nextStep.key === "checkin") {
+        const u = getWeightUnit();
+        const bounds = WEIGHT_BOUNDS[u];
         const qsWeightVal = qsDefaultWeightVal();
         nextHtml = `<div class="qs-next" data-qs-next="checkin">
           <h3 class="qs-next-title">${esc(t("qs.step2NextTitle"))}</h3>
           <p class="small muted">${esc(t("qs.step2NextSub"))}</p>
           <div class="qs-weight-row">
-            <label class="qs-weight-box" for="qs-weight"><span class="sr">${esc(t("qs.weightLabel"))}</span><input id="qs-weight" type="number" inputmode="decimal" step="0.1" min="20" max="350" autocomplete="off" value="${esc(qsWeightVal)}"><span class="qs-unit" aria-hidden="true">kg</span></label>
+            <label class="qs-weight-box" for="qs-weight"><span class="sr">${esc(t("qs.weightLabel", {u}))}</span><input id="qs-weight" type="number" inputmode="decimal" step="0.1" min="${bounds.min}" max="${bounds.max}" autocomplete="off" value="${esc(qsWeightVal)}"><span class="qs-unit" aria-hidden="true">${esc(u)}</span></label>
             <button type="button" class="btn primary qs-save-btn" data-act="qs-save-weight"${S.busy.qsCheckin ? " disabled" : ""}>${esc(t("qs.saveWeightBtn"))}</button>
           </div>
           <button type="button" class="link qs-sub-link" data-act="qs-go-checkin">${esc(t("qs.fullCheckinLink"))}</button>
@@ -7622,8 +7921,9 @@ function prevSetCopyAria(e, exLabel, setNum, info){
   if (!info || !info.show) return t("ex.samePrevAriaPlain", { ex: exLabel, n: setNum });
   const tm = isTimedEx(e);
   const en = getLang() === "en";
+  const u = getWeightUnit();
   const parts = [];
-  if (info.copyW != null) parts.push(`${fmtBtNum(info.copyW)} kg`);
+  if (info.copyW != null) parts.push(`${fmtLoadNum(info.copyW, u)} ${u}`);
   if (info.copyR != null) {
     const rTxt = fmtBtNum(info.copyR);
     parts.push(tm ? `${rTxt}${t("ex.secSuffix")}` : (en ? `${rTxt} ${fmtPlural(info.copyR, "rep")}` : `${rTxt} 次`));
@@ -7766,30 +8066,38 @@ function computeWorkoutBreakthroughs(date, day){
     if (!cur.anyWeighted) return;
     const weightedPrior = prior.filter(p => p.anyWeighted);
     if (!weightedPrior.length) return;
+    const u = getWeightUnit();
     const lastWPrev = weightedPrior[weightedPrior.length - 1];
     const firstWPrev = weightedPrior[0];
     const priorMaxW = Math.max(...weightedPrior.map(p => p.topW));
     const priorMaxSc = Math.max(...weightedPrior.map(p => p.bestSc));
+    const dispDiff = (hiKg, loKg) => {
+      const a = kgToDisplayNum(hiKg, u, { kind: "load" }), b = kgToDisplayNum(loKg, u, { kind: "load" });
+      const raw = a != null && b != null ? Math.round((a - b) * 100) / 100 : 0;
+      return raw > 0 ? raw : kgToDisplayNum(hiKg - loKg, u, { kind: "load" });
+    };
     if (cur.topW > lastWPrev.topW) {
       const dLast = cur.topW - lastWPrev.topW;
       const dFirst = weightedPrior.length >= 2 && cur.topW > firstWPrev.topW ? cur.topW - firstWPrev.topW : null;
-      const vsFirst = dFirst != null && dFirst > dLast + 0.01 ? t("today.btWeightVsFirst", { d: fmtBtNum(dFirst) }) : "";
+      const vsFirst = dFirst != null && dFirst > dLast + 0.01 ? t("today.btWeightVsFirst", { d: fmtBtNum(dispDiff(cur.topW, firstWPrev.topW)), u }) : "";
       found.push({
         canon, idx, rank: cur.topW > priorMaxW ? 1 : 2,
-        text: t("today.btWeight", { ex: label, d: fmtBtNum(dLast), w: fmtBtNum(cur.topW), r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") }) + vsFirst
+        text: t("today.btWeight", { ex: label, d: fmtBtNum(dispDiff(cur.topW, lastWPrev.topW)), w: fmtLoadNum(cur.topW, u), u, r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") }) + vsFirst
       });
     } else if (cur.topW === lastWPrev.topW && cur.bestRepAtTopW > lastWPrev.bestRepAtTopW) {
       const dReps = cur.bestRepAtTopW - lastWPrev.bestRepAtTopW;
       found.push({
         canon, idx, rank: cur.bestSc > priorMaxSc + 0.05 ? 1 : 2,
-        text: t("today.btReps", { ex: label, w: fmtBtNum(cur.topW), d: fmtBtNum(dReps), dWord: fmtPlural(dReps, "rep"), r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") })
+        text: t("today.btReps", { ex: label, w: fmtLoadNum(cur.topW, u), u, d: fmtBtNum(dReps), dWord: fmtPlural(dReps, "rep"), r: fmtBtNum(cur.bestRepAtTopW), repWord: fmtPlural(cur.bestRepAtTopW, "rep") })
       });
     } else if (cur.bestSc > priorMaxSc + 0.1) {
-      const estNow = Math.round(cur.bestSc * 10) / 10;
-      const estDelta = Math.round((cur.bestSc - priorMaxSc) * 10) / 10;
+      const scNow = u === "lb" ? cur.bestSc * LB_PER_KG : cur.bestSc;
+      const scPrev = u === "lb" ? priorMaxSc * LB_PER_KG : priorMaxSc;
+      const estNow = Math.round(scNow * 10) / 10;
+      const estDelta = Math.round((scNow - scPrev) * 10) / 10;
       found.push({
         canon, idx, rank: 2,
-        text: t("today.btEst1rm", { ex: label, est: fmtBtNum(estNow), d: fmtBtNum(estDelta) })
+        text: t("today.btEst1rm", { ex: label, est: fmtBtNum(estNow), d: fmtBtNum(estDelta), u })
       });
     }
   });
@@ -7847,18 +8155,19 @@ function workoutDoneSummaryHtml(date, plan, day){
 function missingWeightModalHtml(date){
   const m = S.missingWeightModal;
   if (!m || m.date !== date || !Array.isArray(m.items) || !m.items.length) return "";
+  const u = getWeightUnit();
   const items = m.items;
   const allHaveRef = items.every(it => it.refW != null && it.refW > 0);
   const sep = getLang() === "en" ? ", " : "、";
   const listHtml = items.map(it => {
     const setsStr = it.missingSets.map(j => j + 1).join(sep);
     const line = it.refW != null && it.refW > 0
-      ? t(it.refSource === "sameCard" ? "mw.itemRefSame" : "mw.itemRefLast", { ex: it.label, sets: setsStr, w: it.refW })
+      ? t(it.refSource === "sameCard" ? "mw.itemRefSame" : "mw.itemRefLast", { ex: it.label, sets: setsStr, w: fmtLoadNum(it.refW, u), u })
       : t("mw.itemSets", { ex: it.label, sets: setsStr });
     return `<li>${esc(line)}</li>`;
   }).join("");
   const fillBtnLabel = items.length === 1
-    ? t(items[0].refSource === "sameCard" ? "mw.fillSaveSingleSame" : "mw.fillSaveSingleLast", { w: items[0].refW })
+    ? t(items[0].refSource === "sameCard" ? "mw.fillSaveSingleSame" : "mw.fillSaveSingleLast", { w: fmtLoadNum(items[0].refW, u), u })
     : t("mw.fillSaveMulti");
   return `<div class="modal-backdrop" id="missing-weight-backdrop" data-act="mw-backdrop">
     <div class="modal-dialog" id="missing-weight-dialog" role="dialog" aria-modal="true" aria-labelledby="mw-title" aria-describedby="mw-desc">
@@ -8015,12 +8324,12 @@ function viewToday(){
   // 有氧运动（力量日与休息日皆可记录，不影响热量目标）
   html += cardioCard(date, day);
   // 打卡
-  const c = day.checkin || {}, cf = S.cfill?.[date] || {};
-  const cv = k => Object.prototype.hasOwnProperty.call(cf, k) ? cf[k] : (c[k] ?? "");
+  const c = day.checkin || {}, cf = S.cfill?.[date] || {}, u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u];
+  const cv = k => Object.prototype.hasOwnProperty.call(cf, k) ? cf[k] : (k === "weight" && c.weight != null ? fmtBodyWtInput(c.weight, u) : (c[k] ?? ""));
   html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.checkinTitle") : t("today.checkinTitleDay"))}</h2>${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div>
     <p class="small muted">${esc(t("today.checkinHint"))}</p>
     <div class="grid2">
-      <label>${esc(t("setup.weight"))}<input id="c-weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(cv("weight"))}" placeholder="${esc(tg.w?.toFixed?.(1) ?? "")}"></label>
+      <label>${esc(t("setup.weight", {u}))}<input id="c-weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" min="${bounds.min}" max="${bounds.max}" value="${esc(cv("weight"))}" placeholder="${esc(tg.w != null ? fmtBodyWt(tg.w, u, { fixed: 1 }) : "")}"></label>
       <label>${esc(t("today.stepsLabel"))}<input id="c-steps" type="number" inputmode="numeric" autocomplete="off" value="${esc(cv("steps"))}" placeholder="9000"></label>
       <label>${esc(t("today.sleepLabel"))}<input id="c-sleep" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(cv("sleep"))}" placeholder="7.5"></label>
       <label>${esc(t("today.bfScaleLabel"))}<input id="c-bf" type="number" inputmode="decimal" autocomplete="off" step="0.1" value="${esc(cv("bf"))}" placeholder="${esc(curBf() ?? t("today.optionalPh"))}"></label>
@@ -8044,7 +8353,8 @@ function viewToday(){
 function exCard(e, i, d, date, plan){
   const s = suggest(e, date, plan.deload), de = d.exercises[i], exLabel = exName(e.name);
   const tm = isTimedEx(e);
-  const warm = i === 0 && s.w ? `<p class="small muted">${esc(t("ex.warmup", {w1:r25(s.w*0.5), w2:r25(s.w*0.7), w3:r25(s.w*0.9)}))}</p>` : "";
+  const u = getWeightUnit();
+  const warm = i === 0 && s.w ? `<p class="small muted">${esc(t("ex.warmup", {w1:fmtWarmupNum(s.w, 0.5, u), w2:fmtWarmupNum(s.w, 0.7, u), w3:fmtWarmupNum(s.w, 0.9, u), u}))}</p>` : "";
   const editing = S.ed?.date === date && S.ed.i === i;
   const exBtns = [];
   if (e.extra && plan.saved) exBtns.push(`<button type="button" class="chip ${S.exDel === date + "|" + i ? "bad" : ""}" data-act="ex-del" data-v="${i}">${esc(S.exDel === date + "|" + i ? t("ex.delExtraConfirm") : t("ex.delExtra"))}</button>`);
@@ -8087,6 +8397,7 @@ function exCard(e, i, d, date, plan){
   const showAddOnHowBar = !!(noteKey && !savedNote && !noteOpen);
   const weighted = isWeightedEx(e);
   const lastW = weighted && s.lastW != null && s.lastW > 0 ? s.lastW : null;
+  const lastWDisp = lastW != null ? fmtLoadNum(lastW, u) : null;
   const locked = !!(plan.custom && isTodayAiLocked(date));
   const hasEmptyWeight = weighted && de.sets.some(st => String(st.w ?? "").trim() === "");
   return `<div class="ex" role="group" aria-labelledby="ex-h-${i}">
@@ -8100,14 +8411,14 @@ function exCard(e, i, d, date, plan){
     ${noteHtml}
     ${howTo(e.name, { showNoteAdd: showAddOnHowBar, idx: i, exLabel, noteBusy, dupBase: plan.ex.slice(0, i).some(prev => baseName(prev.name) === baseName(e.name)) })}
     ${lastW != null ? `<div class="ex-wref" id="ex-wref-${i}">
-      <span class="ex-wref-txt">${esc(t("ex.lastWeightRef", {w: lastW}))}</span>
-      <button type="button" class="chip ex-wref-btn" id="ex-use-last-${i}" data-act="use-last-w" data-v="${i}" data-w="${esc(lastW)}" aria-label="${esc(t("ex.useLastWAria", {ex: exLabel, w: lastW}))}"${!hasEmptyWeight || locked ? " hidden" : ""}>${esc(t("ex.useLastW", {w: lastW}))}</button>
+      <span class="ex-wref-txt">${esc(t("ex.lastWeightRef", {w: lastWDisp, u}))}</span>
+      <button type="button" class="chip ex-wref-btn" id="ex-use-last-${i}" data-act="use-last-w" data-v="${i}" data-w="${esc(lastW)}" aria-label="${esc(t("ex.useLastWAria", {ex: exLabel, w: lastWDisp, u}))}"${!hasEmptyWeight || locked ? " hidden" : ""}>${esc(t("ex.useLastW", {w: lastWDisp, u}))}</button>
     </div>` : ""}
-    <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight"):t("ex.weight"))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
+    <div class="sets"><span class="small muted"></span><span class="small muted">${esc(e.inc===0||e.bw?t("ex.addedWeight", {u}):t("ex.weight", {u}))}</span><span class="small muted">${esc(tm?t("ex.secCol"):t("ex.repsCol"))}</span>
     ${de.sets.map((st,j) => {
       const sameInfo = j > 0 ? prevSetCopyInfo(e, de.sets[j - 1], st, locked) : null;
       return `<span class="n">${esc(t("ex.setLabel", {n:j+1}))}</span>
-      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(st.w)}" placeholder="${weighted ? "kg" : (s.w!=null?esc(s.w):"")}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>
+      <input id="w-${i}-${j}-w" data-set="${i}.${j}.w" type="number" inputmode="decimal" autocomplete="off" step="0.5" value="${esc(fmtLoadInput(st.w, u))}" placeholder="${weighted ? esc(u) : (s.w!=null?esc(fmtLoadNum(s.w, u)):"")}" aria-label="${esc(t("ex.ariaWeight", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>
       <input id="w-${i}-${j}-r" data-set="${i}.${j}.r" type="number" inputmode="numeric" autocomplete="off" value="${esc(st.r)}" placeholder="${e.lo!==""&&e.lo!=null?esc(e.lo)+"–"+esc(e.hi):""}" aria-label="${esc(t(tm?"ex.ariaSec":"ex.ariaReps", {ex:exLabel, n:j+1}))}"${locked ? " disabled" : ""}>` + (j > 0 ? `<div class="set-same-row" id="set-same-row-${i}-${j}"${sameInfo.show ? "" : " hidden"}><button type="button" class="chip set-same-btn" id="set-same-${i}-${j}" data-act="copy-prev-w" data-v="${i}.${j}" data-w="${sameInfo.copyW != null ? esc(sameInfo.copyW) : ""}" data-r="${sameInfo.copyR != null ? esc(sameInfo.copyR) : ""}" aria-label="${esc(prevSetCopyAria(e, exLabel, j + 1, sameInfo))}">${esc(t("ex.samePrevW"))}</button></div>` : "");
     }).join("")}
     </div>
@@ -10318,14 +10629,14 @@ function sampleErr(e, task = "estimate"){
 
 /* ---- 记录 ---- */
 function viewLog(){
-  const td = todayStr(), cs = checkins().filter(d => diffDays(td, d.date) < 42);
+  const td = todayStr(), cs = checkins().filter(d => diffDays(td, d.date) < 42), u = getWeightUnit();
   const a7 = avgWeight(td), p7 = avgWeight(addDays(td,-7));
   const rate = a7 && p7 ? (a7-p7)/p7*100 : null;
   const daysPg = paginate(pageItems("daily"), "daily");
   const w7 = Object.values(S.days).filter(d => diffDays(td, d.date) < 7 && d.workout?.done).length;
   return `<div class="stack"><div class="hero"><div class="row between"><div><span class="eyebrow">${esc(t("log.eyebrow"))}</span><h1>${esc(t("log.title"))}</h1></div><button type="button" class="chip" id="log-jump-lift" data-act="jump-lift">${esc(t("log.jumpLift"))}</button></div></div>
   <section class="card"><div class="kpis">
-    <div class="kpi"><span class="v">${a7?a7.toFixed(1):"–"}</span><span class="k">${esc(t("log.kpiWeight"))}</span></div>
+    <div class="kpi"><span class="v">${a7?fmtBodyWt(a7, u, { fixed: 1 }):"–"}</span><span class="k">${esc(t("log.kpiWeight", {u}))}</span></div>
     <div class="kpi"><span class="v" style="color:${rate==null?"inherit":rateColor(rate)}">${rate==null?"–":(rate>0?"+":"")+rate.toFixed(2)+"%"}</span><span class="k">${esc(t("log.kpiRate"))}</span></div>
     <div class="kpi"><span class="v">${w7}/${getDaysPerWeek(S.profile)}</span><span class="k">${esc(t("log.kpiWorkouts"))}</span></div>
     <div class="kpi"><span class="v">${weekIndex(td)+1}</span><span class="k">${esc(t("log.kpiWeek"))}</span></div>
@@ -10366,12 +10677,13 @@ function formatLoggedSetForHistory(st, { timed = false, bwEx = false } = {}){
   if (r == null || r <= 0) return null;
   const w = numOr(st?.w);
   const en = getLang() === "en";
+  const u = getWeightUnit();
   if (timed) {
     const dur = `${fmtBtNum(r)}${t("ex.secSuffix")}`;
-    return w != null && w > 0 ? `${fmtBtNum(w)} kg · ${dur}` : dur;
+    return w != null && w > 0 ? `${fmtLoadNum(w, u)} ${u} · ${dur}` : dur;
   }
   if (w != null && w > 0) {
-    return en ? `${fmtBtNum(w)} kg × ${fmtBtNum(r)} ${fmtPlural(r, "rep")}` : `${fmtBtNum(w)} kg × ${fmtBtNum(r)}次`;
+    return en ? `${fmtLoadNum(w, u)} ${u} × ${fmtBtNum(r)} ${fmtPlural(r, "rep")}` : `${fmtLoadNum(w, u)} ${u} × ${fmtBtNum(r)}次`;
   }
   if (w === 0 || (w == null && bwEx)) {
     return en ? `${t("unit.bw")} × ${fmtBtNum(r)} ${fmtPlural(r, "rep")}` : `${t("unit.bw")} × ${fmtBtNum(r)}次`;
@@ -10414,14 +10726,16 @@ function matchLiftKey(by, names, target){
 function liftCard(){
   const by = liftSeries(), names = Object.keys(by).sort((a,b) => by[b].length - by[a].length);
   if (!names.length) return `<section class="card" id="log-lift-card" tabindex="-1"><h2>${esc(t("log.liftTitle"))}</h2><p class="small muted">${esc(t("log.liftEmpty"))}</p></section>`;
+  const u = getWeightUnit();
   const sel = matchLiftKey(by, names, S.liftSel) || matchLiftKey(by, names, lsGet("bj-lift","")) || names[0];
   const pts = by[sel].slice(-20), bw = pts.every(p => p.w === 0);
   const first = pts[0], last = pts[pts.length-1];
-  const tm = isTimed(sel) || pts.some(p => p.timed), fmt = p => tm ? `${p.w > 0 ? p.w+"kg " : ""}${p.r}${t("ex.secSuffix")}` : (p.w > 0 ? `${p.w}kg` : t("unit.bw")) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
+  const tm = isTimed(sel) || pts.some(p => p.timed), fmt = p => tm ? `${p.w > 0 ? fmtW(p.w, u)+" " : ""}${p.r}${t("ex.secSuffix")}` : fmtW(p.w, u) + (getLang() === "en" ? ` × ${p.r} ${fmtPlural(p.r, "rep")}` : ` × ${p.r}次`);
   let delta = "";
   if (pts.length >= 2) { const d = bw ? last.r - first.r : Math.round((last.sc - first.sc)/first.sc*100);
     delta = bw ? t("log.liftDeltaBw", {sign:d>=0?"+":"", d, unit:tm?t("log.unitSec"):(getLang()==="en"?fmtPlural(Math.abs(d), "rep"):t("log.unitReps"))}) : t("log.liftDeltaEst", {sign:d>=0?"+":"", d}); }
-  const estNote = !bw ? `<p class="small muted">${esc(t("log.liftEst1rm", { est: fmtBtNum(Math.round(last.sc * 10) / 10) }))}</p>` : "";
+  const lastEstDisp = Math.round((u === "lb" ? last.sc * LB_PER_KG : last.sc) * 10) / 10;
+  const estNote = !bw ? `<p class="small muted">${esc(t("log.liftEst1rm", { est: fmtBtNum(lastEstDisp), u }))}</p>` : "";
   const recent = liftRecentSessions(sel, 3);
   return `<section class="card" id="log-lift-card" tabindex="-1"><div class="row between"><h2>${esc(t("log.liftTitle"))}</h2>
     <select id="lift-sel" aria-label="${esc(t("log.liftSelectAria"))}" style="max-width:60%">${names.map(n => `<option value="${esc(n)}" ${n===sel?"selected":""}>${esc(exName(n))}${getLang()==="en"?` (${by[n].length})`:`（${by[n].length}）`}</option>`).join("")}</select></div>
@@ -10436,12 +10750,13 @@ function liftCard(){
 }
 function liftChart(pts, bw, fmt){
   if (pts.length < 2) return "";
-  const W = 320, H = 120, P = 30, vs = pts.map(p => bw ? p.r : p.sc);
+  const u = getWeightUnit();
+  const W = 320, H = 120, P = u === "lb" && !bw ? 32 : 30, vs = pts.map(p => bw ? p.r : (u === "lb" ? p.sc * LB_PER_KG : p.sc));
   let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1) { lo -= 1; hi += 1; } const pad = (hi-lo)*0.15; lo -= pad; hi += pad;
   const x = i => P + i/(pts.length-1)*(W-P-8), y = v => 8 + (hi - v)/(hi-lo)*(H-28);
   const line = vs.map((v,i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const lab = v => bw ? Math.round(v) : Math.round(v);
-  const ptFmt = fmt || (p => `${p.w>0?p.w+"kg":t("unit.bw")} × ${p.r}`);
+  const ptFmt = fmt || (p => `${fmtW(p.w, u)} × ${p.r}`);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("log.liftChartAria"))}">
     <g stroke="var(--line)" stroke-width="1">${[lo,(lo+hi)/2,hi].map(v => `<line x1="${P}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}"/>`).join("")}</g>
     <g fill="var(--muted)" font-size="10" font-family="Barlow Condensed, sans-serif">${[lo,(lo+hi)/2,hi].map(v => `<text x="2" y="${y(v)+3}">${lab(v)}</text>`).join("")}
@@ -10476,14 +10791,16 @@ function balanceCard(){
   const planBal = Math.round((tg.kcal - tg.tdee)/10)*10;
   const range = st === "cut" ? t("log.balRangeCut") : st === "bulk" ? t("log.balRangeBulk") : t("log.balRangeMaintain");
   if (!ser.some(d => !d.none)) return `<section class="card"><h2>${esc(t("log.balTitle"))}</h2><p class="small muted">${esc(t("log.balEmpty"))}</p></section>`;
+  const u = getWeightUnit();
   const avg = last7.length ? Math.round(mean(last7.map(d => d.bal))) : null;
   const perWk = avg != null ? avg*7/7700 : null;
   const a7 = avgWeight(td), p7 = avgWeight(addDays(td,-7)), actWk = a7 && p7 ? a7 - p7 : null;
   const sg = v => (v > 0 ? "+" : "") + v;
+  const toDispWk = kg => (u === "lb" ? kg * LB_PER_KG : kg).toFixed(2);
   let read = "";
   if (avg != null) {
-    read = t(avg >= 0 ? "log.balReadSurplus" : "log.balReadDeficit", {n:last7.length, dayWord:fmtPlural(last7.length, "day"), kcal:Math.abs(avg), wk:esc(sg(perWk.toFixed(2)))});
-    read += actWk != null ? esc(t("log.balReadActual", {act:sg(actWk.toFixed(2))})) : esc(t("log.balReadPeriod"));
+    read = t(avg >= 0 ? "log.balReadSurplus" : "log.balReadDeficit", {n:last7.length, dayWord:fmtPlural(last7.length, "day"), kcal:Math.abs(avg), wk:esc(sg(toDispWk(perWk))), u});
+    read += actWk != null ? esc(t("log.balReadActual", {act:sg(toDispWk(actWk)), u})) : esc(t("log.balReadPeriod"));
     if (actWk != null && last7.length >= 4 && Math.abs(actWk - perWk) > 0.3) read += esc(t("log.balReadGap"));
   } else read = esc(t("log.balReadNone"));
   return `<section class="card"><h2>${esc(t("log.balTitle"))}</h2>
@@ -10537,20 +10854,22 @@ function balanceText(lang = getLang()){
 function rateColor(r){ const st = stageOf(S.profile); if (st === "cut") return r <= -0.5 && r >= -1 ? "var(--good)" : "var(--warn)"; if (st === "bulk") return r > 0 && r < 0.3 ? "var(--good)" : "var(--warn)"; return Math.abs(r) < 0.8 ? "var(--good)" : "var(--warn)"; }
 function chart(cs){
   if (cs.length < 2) return `<p class="small muted">${esc(t("log.weightEmpty"))}</p>`;
-  const W = 320, H = 120, P = 26, td = todayStr(), start = addDays(td, -41);
-  const ws = cs.map(d => +d.checkin.weight), lo = Math.floor(Math.min(...ws)-0.5), hi = Math.ceil(Math.max(...ws)+0.5);
+  const u = getWeightUnit();
+  const disp = kg => u === "lb" ? kg * LB_PER_KG : kg;
+  const W = 320, H = 120, P = u === "lb" ? 30 : 26, td = todayStr(), start = addDays(td, -41);
+  const ws = cs.map(d => disp(+d.checkin.weight)), lo = Math.floor(Math.min(...ws)-0.5), hi = Math.ceil(Math.max(...ws)+0.5);
   const x = d => P + (diffDays(d, start)/41)*(W-P-8), y = v => 8 + (hi - v)/(hi-lo)*(H-28);
-  const pts = cs.map(d => `${x(d.date).toFixed(1)},${y(+d.checkin.weight).toFixed(1)}`).join(" ");
-  const avg = cs.map(d => { const a = avgWeight(d.date); return a ? `${x(d.date).toFixed(1)},${y(a).toFixed(1)}` : null; }).filter(Boolean).join(" ");
+  const pts = cs.map(d => `${x(d.date).toFixed(1)},${y(disp(+d.checkin.weight)).toFixed(1)}`).join(" ");
+  const avg = cs.map(d => { const a = avgWeight(d.date); return a ? `${x(d.date).toFixed(1)},${y(disp(a)).toFixed(1)}` : null; }).filter(Boolean).join(" ");
   const last = cs[cs.length-1];
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("log.weightChartAria"))}">
     <g stroke="var(--line)" stroke-width="1">${[lo, (lo+hi)/2, hi].map(v => `<line x1="${P}" x2="${W-8}" y1="${y(v)}" y2="${y(v)}"/>`).join("")}</g>
     <g fill="var(--muted)" font-size="10" font-family="Barlow Condensed, sans-serif">${[lo, (lo+hi)/2, hi].map(v => `<text x="2" y="${y(v)+3}">${v}</text>`).join("")}
     <text x="${P}" y="${H-4}">${start.slice(5)}</text><text x="${W-8}" y="${H-4}" text-anchor="end">${td.slice(5)}</text></g>
     <polyline points="${pts}" fill="none" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>
-    ${cs.map(d => `<circle cx="${x(d.date)}" cy="${y(+d.checkin.weight)}" r="2" fill="var(--muted)"/>`).join("")}
+    ${cs.map(d => `<circle cx="${x(d.date)}" cy="${y(disp(+d.checkin.weight))}" r="2" fill="var(--muted)"><title>${esc(d.date)} ${esc(fmtBodyWt(d.checkin.weight, u))} ${esc(u)}</title></circle>`).join("")}
     ${avg ? `<polyline points="${avg}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>` : ""}
-    <circle cx="${x(last.date)}" cy="${y(+last.checkin.weight)}" r="3.5" fill="var(--accent)"/>
+    <circle cx="${x(last.date)}" cy="${y(disp(+last.checkin.weight))}" r="3.5" fill="var(--accent)"><title>${esc(last.date)} ${esc(fmtBodyWt(last.checkin.weight, u))} ${esc(u)}</title></circle>
   </svg><p class="small muted">${esc(t("log.weightLegend"))}</p>`;
 }
 function dayRow(d){
@@ -10576,7 +10895,7 @@ function dayRow(d){
   return `<div class="day" data-day-row="${esc(d.date)}">
     <button type="button" class="day-head-btn" data-act="goto" data-v="${esc(d.date)}">
       <b class="small">${esc(dateLbl)}</b>
-      <span class="num day-weight">${d.checkin?.weight != null ? `${esc(d.checkin.weight)} kg` : ""}</span>
+      <span class="num day-weight">${d.checkin?.weight != null ? `${esc(fmtBodyWt(d.checkin.weight, getWeightUnit()))} ${esc(getWeightUnit())}` : ""}</span>
       <span class="sr"> · ${esc(t("log.openTodayAria", { date: dateLbl }))}</span>
     </button>
     <div class="day-chips">${items.join("") || `<span class="small muted">${esc(t("log.checkinOnly"))}</span>`}</div>
@@ -10599,11 +10918,11 @@ function reviewDataCounts(windowDays = 14, today = todayStr()){
   return { weightDays, workouts, completeMealDays };
 }
 function insights(){
-  const out = [], p = S.profile, tg = targets(), today = todayStr(), st = tg.st;
+  const out = [], p = S.profile, tg = targets(), today = todayStr(), st = tg.st, u = getWeightUnit();
   const a7 = avgWeight(today), p7 = avgWeight(addDays(today,-7)), p14 = avgWeight(addDays(today,-14));
   if (a7 && p7) {
     const r = (a7-p7)/p7*100, rPrev = p14 ? (p7-p14)/p14*100 : null;
-    const txt = t("ins.weightPrefix", {w:a7.toFixed(1), rate:(r>0?"+":"")+r.toFixed(2)});
+    const txt = t("ins.weightPrefix", {w:fmtBodyWt(a7, u, { fixed: 1 }), u, rate:(r>0?"+":"")+r.toFixed(2)});
     if (st === "cut") {
       if (r > -0.5 && (rPrev == null || rPrev > -0.5)) out.push({lv:"warn", title:t("ins.cutSlowTitle"), text: txt + (rPrev==null?t("ins.cutSlow1"):t("ins.cutSlow2")) + t("ins.cutSlowBody"), action: rPrev!=null ? {kind:"kcal", delta:-120} : null});
       else if (r < -1) out.push({lv:"warn", title:t("ins.cutFastTitle"), text: txt + t("ins.cutFastBody"), action:{kind:"kcal", delta:120}});
@@ -10613,7 +10932,7 @@ function insights(){
       else if (r <= 0) out.push({lv:"info", title:t("ins.bulkFlatTitle"), text: txt + t("ins.bulkFlatBody"), action: rPrev!=null && rPrev<=0 ? {kind:"kcal", delta:100} : null});
       else out.push({lv:"good", title:t("ins.bulkGoodTitle"), text: txt.trim()});
     } else {
-      out.push({lv: Math.abs(a7-p7) > 0.8 ? "warn" : "good", title: Math.abs(a7-p7) > 0.8 ? t("ins.maintVarTitle") : t("ins.maintOkTitle"), text: txt + t("ins.maintBody")});
+      out.push({lv: Math.abs(a7-p7) > 0.8 ? "warn" : "good", title: Math.abs(a7-p7) > 0.8 ? t("ins.maintVarTitle") : t("ins.maintOkTitle"), text: txt + t("ins.maintBody", {tol: u === "lb" ? "2" : "1", u})});
     }
   } else {
     const c = reviewDataCounts(null, today);
@@ -10809,7 +11128,8 @@ function describeUndoConflict(entry, c){
     if (ed?.name) {
       const base = `${_ex(ed.name)} ${_presc(ed.sets, ed.lo, ed.hi, ed.name)}`;
       if (!includeExtra) return base;
-      const incStr = ed.inc === 0 ? _tr("unit.bw") : `+${ed.inc ?? 0}kg`;
+      const u = getWeightUnit();
+      const incStr = ed.inc === 0 ? _tr("unit.bw") : (u === "lb" ? `+${incKgToDisplay(ed.inc, "lb")} lb` : `+${ed.inc ?? 0}kg`);
       const extra = _tr("fb.conflictSpecExtra", {rest:fmtRest(ed.rest || ""), inc:incStr});
       return getLang() === "en" ? `${base} (${extra})` : `${base}（${extra}）`;
     }
@@ -10937,7 +11257,12 @@ function fbCard(f){
   </section>`;
 }
 function dataDigest(lang = getLang()){
-  const today = todayStr(), p = S.profile, t = targets();
+  const today = todayStr(), p = S.profile, t = targets(), u = getWeightUnit(p);
+  const fmtSetW = w => {
+    const n = numOr(w);
+    if (n == null || n === 0) return "0";
+    return u === "lb" ? `${fmtLoadNum(n, "lb")}lb` : String(fmtLoadNum(n, "kg"));
+  };
   const lines = [];
   const customRts = getCustomRoutines(p);
   const useCustom = getPlanSource(p) === "custom" && customRts.length > 0;
@@ -10949,10 +11274,10 @@ function dataDigest(lang = getLang()){
       const date = addDays(today, -i), d = S.days[date]; if (!d) continue;
       const c = d.checkin || {}, w = d.workout, m = dayMacros(date), cardio = sanitizeCardioList(d.cardio);
       let s = `${date}: `;
-      if (c.weight) s += `weight ${c.weight}kg `; if (c.steps) s += `steps ${c.steps} `; if (c.sleep) s += `sleep ${c.sleep}h `; if (c.bf) s += `BF ${c.bf}% `; if (c.waist) s += `waist ${c.waist}cm `;
+      if (c.weight) s += `weight ${fmtBodyWt(c.weight, u)}${u} `; if (c.steps) s += `steps ${c.steps} `; if (c.sleep) s += `sleep ${c.sleep}h `; if (c.bf) s += `BF ${c.bf}% `; if (c.waist) s += `waist ${c.waist}cm `;
       if (w?.done) {
         const wTitle = PROGRAM[w.key] ? I18N.en[`prog.${w.key}.title`] : (w.routineName || findCustomRoutine(w.key, p)?.name || (w.key === "custom" ? I18N.en["prog.custom"] : I18N.en["prog.workout"]));
-        s += `| Workout ${wTitle} feel:${feelEn[w.feel]||"unlogged"} pain:${w.pain==="pain"?"clear("+(w.painArea||"")+")":w.pain==="mild"?"mild("+(w.painArea||"")+")":"none"} ` + (w.exercises||[]).map(e => `${exDisp(e.name)} ${e.sets.filter(x=>x.r!=="").map(x=>`${x.w||0}×${x.r}`).join(",")}`).join("; ") + (w.note?` note:${w.note}`:"");
+        s += `| Workout ${wTitle} feel:${feelEn[w.feel]||"unlogged"} pain:${w.pain==="pain"?"clear("+(w.painArea||"")+")":w.pain==="mild"?"mild("+(w.painArea||"")+")":"none"} ` + (w.exercises||[]).map(e => `${exDisp(e.name)} ${e.sets.filter(x=>x.r!=="").map(x=>`${fmtSetW(x.w)}×${x.r}`).join(",")}`).join("; ") + (w.note?` note:${w.note}`:"");
       }
       if (cardio.length) {
         s += ` | Cardio: ` + cardio.map(x => `${formatCardioDailyItem(x, "en", date)}${x.note ? " [" + x.note + "]" : ""}`).join("; ");
@@ -10970,24 +11295,25 @@ function dataDigest(lang = getLang()){
     const execLines = useCustom
       ? customRts.map(r => r.name + ": " + r.exercises.map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id })).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n")
       : ORDER.map(k => I18N.en[`prog.${k}.title`] + ": " + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig} (${exDisp(e.orig)})${e.name!==e.orig?" → "+exDisp(e.name):""} ${e.sets}×${e.lo}–${e.hi}`).join("; ")).join("\n");
-    return `Profile: ${p.sex==="f"?"Female":"Male"} ${p.age}yo ${p.height}cm current 7-day avg weight ${t.w?.toFixed?.(1)}kg BF ${t.bf??"unknown"}%${t.bfAvg?" (14-day scale avg)":""} experience:${{new:"<1 yr",mid:"1–3 yrs",adv:"3+ yrs"}[p.exp]} phase:${I18N.en["stage."+t.st]||t.st} equipment:${p.equipment==="home"?"Home":"Gym"} training days:${schedDesc} slot:${I18N.en["slot."+p.slot]||p.slot} injuries:${(p.injuries||[]).map(k=>I18N.en["inj."+k]||k).join(", ")||"None"} ${p.injNote?"("+p.injNote+")":""} supplements:${(p.supps||[]).join(", ")||"None"}
+    const wtSummaryEn = u === "lb" ? `${fmtBodyWt(t.w, "lb", { fixed: 1 })}lb (${t.w?.toFixed?.(1)}kg)` : `${t.w?.toFixed?.(1)}kg`;
+    return `Profile: ${p.sex==="f"?"Female":"Male"} ${p.age}yo ${p.height}cm current 7-day avg weight ${wtSummaryEn} (preferred unit: ${u}) BF ${t.bf??"unknown"}%${t.bfAvg?" (14-day scale avg)":""} experience:${{new:"<1 yr",mid:"1–3 yrs",adv:"3+ yrs"}[p.exp]} phase:${I18N.en["stage."+t.st]||t.st} equipment:${p.equipment==="home"?"Home":"Gym"} training days:${schedDesc} slot:${I18N.en["slot."+p.slot]||p.slot} injuries:${(p.injuries||[]).map(k=>I18N.en["inj."+k]||k).join(", ")||"None"} ${p.injNote?"("+p.injNote+")":""} supplements:${(p.supps||[]).join(", ")||"None"}
 Current targets: ${t.kcal} kcal (incl. adopted adjustment ${p.kcalAdjust||0}), protein ${t.protein}g carbs ${t.carbs}g fat ${t.fat}g; est. TDEE ~${t.tdee}. Plan week ${weekIndex(today)+1}.
 Calorie balance: ${balanceText("en")}
 Today's plan: ${plan.key ? planTitle + ": " + plan.ex.map(e=>exDisp(e.name)).join(", ") : "Rest"}
 Canonical plan exercise keys for swap/edit "from" (MUST copy the exact key string): ${canonPairs}
 Current active execution (canonical "from" key → active exercise sets×reps):
 ${execLines}
-Last 14 days log:
+Last 14 days log (weights in ${u}):
 ${lines.join("\n") || "(no logs yet)"}`;
   }
   for (let i = 13; i >= 0; i--) {
     const date = addDays(today, -i), d = S.days[date]; if (!d) continue;
     const c = d.checkin || {}, w = d.workout, m = dayMacros(date), cardio = sanitizeCardioList(d.cardio);
     let s = `${date}：`;
-    if (c.weight) s += `体重${c.weight} `; if (c.steps) s += `步数${c.steps} `; if (c.sleep) s += `睡眠${c.sleep}h `; if (c.bf) s += `体脂${c.bf}% `; if (c.waist) s += `腰围${c.waist} `;
+    if (c.weight) s += `体重${fmtBodyWt(c.weight, u)}${u} `; if (c.steps) s += `步数${c.steps} `; if (c.sleep) s += `睡眠${c.sleep}h `; if (c.bf) s += `体脂${c.bf}% `; if (c.waist) s += `腰围${c.waist} `;
     if (w?.done) {
       const wTitle = PROGRAM[w.key]?.title || w.routineName || findCustomRoutine(w.key, p)?.name || (w.key === "custom" ? "自选训练" : "训练");
-      s += `| 训练 ${wTitle} 感受:${FEEL[w.feel]||"未填"} 疼痛:${w.pain==="pain"?"明显("+(w.painArea||"")+")":w.pain==="mild"?"轻微("+(w.painArea||"")+")":"无"} ` + (w.exercises||[]).map(e => `${e.name} ${e.sets.filter(x=>x.r!=="").map(x=>`${x.w||0}×${x.r}`).join(",")}`).join("；") + (w.note?` 备注:${w.note}`:"");
+      s += `| 训练 ${wTitle} 感受:${FEEL[w.feel]||"未填"} 疼痛:${w.pain==="pain"?"明显("+(w.painArea||"")+")":w.pain==="mild"?"轻微("+(w.painArea||"")+")":"无"} ` + (w.exercises||[]).map(e => `${e.name} ${e.sets.filter(x=>x.r!=="").map(x=>`${fmtSetW(x.w)}×${x.r}`).join(",")}`).join("；") + (w.note?` 备注:${w.note}`:"");
     }
     if (cardio.length) {
       s += ` | 有氧：` + cardio.map(x => `${formatCardioDailyItem(x, "zh", date)}${x.note ? " 备注:" + x.note : ""}`).join("；");
@@ -11003,22 +11329,40 @@ ${lines.join("\n") || "(no logs yet)"}`;
   const execLines = useCustom
     ? customRts.map(r => r.name + "：" + r.exercises.map(e => resolveCustomRoutineEx(e, p, { sessionKey: r.id })).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n")
     : ORDER.map(k => PROGRAM[k].title + "：" + PROGRAM[k].ex.map(resolveEx).map(e => `${e.orig}${e.name!==e.orig?" → "+e.name:""} ${e.sets}×${e.lo}–${e.hi}`).join("；")).join("\n");
-  return `个人资料：${p.sex==="f"?"女":"男"} ${p.age}岁 ${p.height}cm 当前7日均重${t.w?.toFixed?.(1)}kg 体脂${t.bf??"未知"}%${t.bfAvg?"(体脂秤14日均)":""} 训练经验:${{new:"不到1年",mid:"1–3年",adv:"3年以上"}[p.exp]} 阶段:${STAGE[t.st]} 地点:${p.equipment==="home"?"在家":"健身房"} 训练日:${schedDesc} 时段:${SLOT[p.slot]} 伤病:${(p.injuries||[]).map(k=>INJ[k]).join("、")||"无"} ${p.injNote?"("+p.injNote+")":""} 补剂:${(p.supps||[]).join(",")||"无"}
+  const wtSummaryZh = u === "lb" ? `${fmtBodyWt(t.w, "lb", { fixed: 1 })}lb（${t.w?.toFixed?.(1)}kg）` : `${t.w?.toFixed?.(1)}kg`;
+  return `个人资料：${p.sex==="f"?"女":"男"} ${p.age}岁 ${p.height}cm 当前7日均重${wtSummaryZh}（使用单位：${u}） 体脂${t.bf??"未知"}%${t.bfAvg?"(体脂秤14日均)":""} 训练经验:${{new:"不到1年",mid:"1–3年",adv:"3年以上"}[p.exp]} 阶段:${STAGE[t.st]} 地点:${p.equipment==="home"?"在家":"健身房"} 训练日:${schedDesc} 时段:${SLOT[p.slot]} 伤病:${(p.injuries||[]).map(k=>INJ[k]).join("、")||"无"} ${p.injNote?"("+p.injNote+")":""} 补剂:${(p.supps||[]).join(",")||"无"}
 当前目标：${t.kcal} kcal（含已采纳调整 ${p.kcalAdjust||0}），蛋白${t.protein}g 碳水${t.carbs}g 脂肪${t.fat}g；TDEE约${t.tdee}。计划第${weekIndex(today)+1}周。
 热量收支：${balanceText("zh")}
 今天计划：${plan.key ? plan.title + "：" + plan.ex.map(e=>e.name).join("、") : "休息"}
 当前课表动作名（可用于 swap/edit 的 from）：${activeNames.join("、")}
 当前实际执行（from 原动作名 → 现在的动作 组数×次数）：
 ${execLines}
-最近 14 天记录：
+最近 14 天记录（重量单位：${u}）：
 ${lines.join("\n") || "（还没有记录）"}`;
+}
+function guideTextForUnit(lang, u){
+  const base = lang === "en" ? GUIDE_TEXT_EN : GUIDE_TEXT;
+  if (u !== "lb") return base;
+  if (lang === "en") {
+    return base.replace(
+      "(+5 kg for lower body/deadlift, +2.5 kg for bench/press/row, +1–2 kg per dumbbell)",
+      "(+10 lb for lower body/deadlift, +5 lb for bench/press/row, +2.5–5 lb per dumbbell)"
+    );
+  }
+  return base.replace(
+    "（下肢和硬拉 +5 kg，卧推推举划船 +2.5 kg，哑铃每只 +1–2 kg）",
+    "（下肢和硬拉 +10 lb，卧推推举划船 +5 lb，哑铃每只 +2.5–5 lb）"
+  );
 }
 function buildFeedbackPrompt(userText = "", lang = getLang()){
   const cleanText = String(userText || "").trim().slice(0, 1000);
+  const u = getWeightUnit(S.profile);
+  const unitNoteEn = u === "lb" ? " The trainee tracks body weight and workout loads in pounds (lb) — express all weights, load increments, and weight-change numbers in lb (do not switch to kg)." : "";
+  const unitNoteZh = u === "lb" ? "学员使用磅（lb）记录体重与训练重量——回复中涉及体重、负重与加重建议时请统一使用 lb，不要混用 kg。" : "";
   if (lang === "en") {
-    return `You are a rigorous strength and nutrition coach. Below are the trainee's program principles and last 14 days of logs. Review their progress against the program and propose up to 4 concrete adjustments. Never invent data not present in the logs; state clearly if logs are insufficient. Write all natural-language fields (summary, good, issues, and each adjustment's text) in English.
+    return `You are a rigorous strength and nutrition coach. Below are the trainee's program principles and last 14 days of logs. Review their progress against the program and propose up to 4 concrete adjustments. Never invent data not present in the logs; state clearly if logs are insufficient. Write all natural-language fields (summary, good, issues, and each adjustment's text) in English.${unitNoteEn}
 ${cleanText ? 'Trainee\'s note (address this first in summary; if pain is mentioned, swap to a pain-free variation or reduce load and advise seeing a doctor if pain worsens; do not overhaul the whole program from a single note):\n"' + cleanText + '"\n' : ""}
-${GUIDE_TEXT_EN}
+${guideTextForUnit("en", u)}
 
 ${dataDigest("en")}
 
@@ -11026,9 +11370,9 @@ Reply ONLY with a JSON object:
 {"summary":"2–3 sentence overall review in English","good":["What is going well"],"issues":["Points to watch out for"],"adjustments":[{"kind":"kcal","delta":-120,"text":"Reason and action in English"},{"kind":"swap","from":"Canonical Chinese plan exercise key","to":"Common English exercise name","sets":3,"lo":4,"hi":6,"text":"Reason in English"},{"kind":"edit","from":"Canonical Chinese plan exercise key","to":"Common English exercise name, or leave empty to keep current exercise","sets":3,"lo":8,"hi":12,"text":"Reason in English"},{"kind":"deload","text":"Reason in English"},{"kind":"note","text":"Other advice (sleep, steps, food choices) in English"}]}
 kind must be one of kcal / swap / edit / deload / note. For kcal, delta must be between -250 and 250. For swap and edit, "from" MUST be one of the exact canonical Chinese plan exercise keys listed above (so it matches the stored plan key), while "to" may be a common English exercise name (leave empty on edit if keeping the same exercise). Use swap to replace an exercise (include sets/lo/hi if also recommending a set/rep scheme, otherwise omit them); use edit to change sets and rep range (sets 1–6, lo<=hi, reps 1–30), optionally swapping the exercise too. Any replacement exercise must suit the trainee's equipment and injuries. Write every text item in concise English (1–2 sentences).`;
   }
-  return `你是一位严谨的力量训练和营养教练。下面是学员的纲领和最近 14 天记录。请按纲领给出反馈，并提出不超过 4 条具体调整。不要编造记录里没有的数据；数据不足就直说。
+  return `你是一位严谨的力量训练和营养教练。下面是学员的纲领和最近 14 天记录。请按纲领给出反馈，并提出不超过 4 条具体调整。不要编造记录里没有的数据；数据不足就直说。${unitNoteZh}
 ${cleanText ? "学员这次写的反馈（最优先回应，summary 先回答它；涉及疼痛就换成无痛的替代动作或降低负荷，并提醒疼痛加重要就医；不要因为一次反馈大改整个计划）：\n「" + cleanText + "」\n" : ""}
-${GUIDE_TEXT}
+${guideTextForUnit("zh", u)}
 
 ${dataDigest("zh")}
 
@@ -12093,7 +12437,7 @@ function viewMeRoutines(){
   </section>`;
 }
 function viewMe(){
-  const p = S.profile, tg = targets(), td = todayStr();
+  const p = S.profile, tg = targets(), td = todayStr(), u = getWeightUnit(p);
   const mult = tg.st === "cut" ? t("me.multCut") : tg.st === "bulk" ? t("me.multBulk") : t("me.multMaint");
   const adj = p.kcalAdjust ? t("me.adjPart", {adj: (p.kcalAdjust > 0 ? "+" : "") + p.kcalAdjust}) : "";
   const wSrc = avgWeight(td) ? t("me.wAvg") : t("me.wSetup");
@@ -12106,12 +12450,18 @@ function viewMe(){
   return `<div class="stack"><div class="hero"><div class="row between"><span class="eyebrow">${esc(t("me.eyebrow"))}</span>${langSwitch()}</div><h1>${esc(t("me.heroTitle", {stage: stageLabel(tg.st), kcal: tg.kcal}))}</h1></div>
   <section class="card"><h2>${esc(t("me.targetsTitle"))}</h2>
     <div class="kpis"><div class="kpi"><span class="v">${tg.kcal}</span><span class="k">${esc(t("me.kcalUnit"))}</span></div><div class="kpi"><span class="v">${tg.protein}</span><span class="k">${esc(t("macro.proteinG"))}</span></div><div class="kpi"><span class="v">${tg.carbs}</span><span class="k">${esc(t("macro.carbsG"))}</span></div><div class="kpi"><span class="v">${tg.fat}</span><span class="k">${esc(t("macro.fatG"))}</span></div></div>
-    <p class="small muted">${esc(t("me.formula", {formula: tg.formula, bmr: tg.bmr, af: tg.af, tdee: tg.tdee, mult, adj, wSrc, w: tg.w.toFixed(1), bfPart}))}</p>
+    <p class="small muted">${esc(t("me.formula", {formula: tg.formula, bmr: tg.bmr, af: tg.af, tdee: tg.tdee, mult, adj, wSrc, w: fmtBodyWt(tg.w, u, { fixed: 1 }), u, bfPart}))}</p>
   </section>
   ${viewMeRoutines()}
   <section class="card"><div class="row between"><h2>${esc(t("me.profileTitle"))}</h2><button class="btn" data-act="edit">${esc(t("me.editBtn"))}</button></div>
+    <div class="row between" style="gap:8px"><span class="small muted" id="lbl-me-unit">${esc(t("unit.label"))}</span>
+      <div class="row" style="gap:4px" role="group" aria-labelledby="lbl-me-unit">
+        <button type="button" id="me-unit-kg" class="chip ${u==="kg"?"on":""}" aria-pressed="${u==="kg"}" data-act="weight-unit" data-v="kg">kg</button>
+        <button type="button" id="me-unit-lb" class="chip ${u==="lb"?"on":""}" aria-pressed="${u==="lb"}" data-act="weight-unit" data-v="lb">lb</button>
+      </div>
+    </div>
     <div class="grid2 small">
-      <span class="muted">${esc(t("me.body"))}</span><span>${esc(t("me.bodyVal", {sex: p.sex === "f" ? t("setup.female") : t("setup.male"), age: p.age, h: p.height, w: p.weight, bf: p.bf != null ? t("me.bodyBf", {bf: p.bf}) : ""}))}</span>
+      <span class="muted">${esc(t("me.body"))}</span><span>${esc(t("me.bodyVal", {sex: p.sex === "f" ? t("setup.female") : t("setup.male"), age: p.age, h: p.height, w: fmtBodyWt(p.weight, u), u, bf: p.bf != null ? t("me.bodyBf", {bf: p.bf}) : ""}))}</span>
       <span class="muted">${esc(t("me.trainDays"))}</span><span>${esc(schedSummary)} · ${esc(slotLabel(p.slot))} · ${esc(p.equipment === "home" ? t("me.equipHome") : t("me.equipGym"))}</span>
       <span class="muted">${esc(t("me.injuries"))}</span><span>${esc((p.injuries || []).length ? joinList(p.injuries.map(injLabel)) : t("me.none"))}${injNoteStr}</span>
       <span class="muted">${esc(t("me.startDate"))}</span><span>${esc(t("me.startVal", {date: p.startDate, wk: weekIndex(td) + 1}))}</span>
@@ -12365,7 +12715,27 @@ document.addEventListener("click", async ev => {
   if (act !== "ex-del") S.exDel = null;
   if (act !== "me-rt-del") S.meDelRt = null;
   switch (act) {
-    case "lang": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); await setLang(v); break;
+    case "lang": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); if (!S.profile || S.editing) syncSetupFormIntoUi(); await setLang(v); break;
+    case "weight-unit": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); await setWeightUnit(v); break;
+    case "setup-unit": {
+      const nextUnit = validWeightUnit(v);
+      if (!nextUnit) break;
+      const ui = syncSetupFormIntoUi();
+      const prevUnit = validWeightUnit(ui.weightUnit) || weightUnitOf(S.profile);
+      if (nextUnit !== prevUnit) {
+        if (ui.draft && ui.draft.weight !== undefined && String(ui.draft.weight).trim() !== "") {
+          const res = convertBodyWeightDraftWithCanon(ui.draft.weight, ui.weightCanon, prevUnit, nextUnit);
+          ui.draft.weight = res.disp;
+          ui.weightCanon = res.canon;
+        } else if (ui.weightCanon && Number.isFinite(ui.weightCanon.kg) && ui.weightCanon.kg > 0) {
+          ui.weightCanon = { ...ui.weightCanon, disp: fmtBodyWtInput(ui.weightCanon.kg, nextUnit) };
+        }
+        ui.weightUnit = nextUnit;
+        render();
+        focusEl($(`#setup-unit-${nextUnit}`));
+      }
+      break;
+    }
     case "consent-accept": {
       if (S.busy.consent) break;
       const terms = !!$("#cg-terms")?.checked, sensitive = !!$("#cg-sensitive")?.checked;
@@ -12476,34 +12846,50 @@ document.addEventListener("click", async ev => {
     case "qs-save-weight": {
       if (S.busy.qsCheckin) break;
       syncCardioInputsFromDom(S.date);
+      const u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u];
       const raw = syncQuickstartWeightFromDom();
-      const w = numOr(String(raw ?? "").trim());
-      if (w == null || !Number.isFinite(w) || w < 20 || w > 350) {
-        toast(t("qs.errWeight"));
+      const trimmedRaw = String(raw ?? "").trim();
+      const w = numOr(trimmedRaw);
+      if (w == null || !Number.isFinite(w) || w < bounds.min || w > bounds.max) {
+        toast(t("qs.errWeight", { min: bounds.min, max: bounds.max, u }));
         focusEl($("#qs-weight"));
         break;
       }
-      const rounded = Math.round(w * 10) / 10;
+      const profW = numOr(S.profile?.weight);
       const td = todayStr();
+      const qsCanon = S.qsWeightTouched && S.qsWeightCanon && S.qsWeightCanon.disp === String(raw ?? "") && Number.isFinite(S.qsWeightCanon.kg)
+        ? S.qsWeightCanon
+        : (!S.qsWeightTouched && S.cfillWeightCanon?.[td] && S.cfillWeightCanon[td].disp === String(raw ?? "") && Number.isFinite(S.cfillWeightCanon[td].kg)
+          ? S.cfillWeightCanon[td]
+          : null);
+      const savedKg = (!S.qsWeightTouched && !hasOwn(S.cfill?.[td] || {}, "weight") && profW != null && profW > 0 && trimmedRaw === fmtBodyWtInput(profW, u))
+        ? profW
+        : (qsCanon ? (qsCanon.srcUnit === "kg" ? Math.round(qsCanon.kg * 10) / 10 : qsCanon.kg) : inputBodyWeightToKg(w, u, { roundKg1: true }));
       const hadCfillW = hasOwn(S.cfill?.[td] || {}, "weight");
       const cfillWAtClick = hadCfillW ? S.cfill[td].weight : undefined;
       const cSeqAtClick = S.cWeightDraftSeq?.[td] || 0;
       const qsSeqAtClick = S.qsWeightDraftSeq || 0;
       const cfillWNum = numOr(String(cfillWAtClick ?? "").trim());
-      const cfillMatchesSaved = cfillWNum != null && Number.isFinite(cfillWNum) && (Math.round(cfillWNum * 10) / 10) === rounded;
+      const cfillCanon = S.cfillWeightCanon?.[td];
+      const cfillCanonKg = cfillCanon && cfillCanon.disp === String(cfillWAtClick ?? "") && Number.isFinite(cfillCanon.kg)
+        ? (cfillCanon.srcUnit === "kg" ? Math.round(cfillCanon.kg * 10) / 10 : cfillCanon.kg)
+        : (cfillWNum != null && Number.isFinite(cfillWNum) ? inputBodyWeightToKg(cfillWNum, u, { roundKg1: true }) : null);
+      const cfillMatchesSaved = cfillCanonKg != null && cfillCanonKg === savedKg;
       const shouldConsumeCfillW = hadCfillW && (!S.qsWeightTouched || qsSeqAtClick >= cSeqAtClick || cfillMatchesSaved);
       S.busy.qsCheckin = true;
       render();
       try {
         await updateDay(td, day => {
-          day.checkin = { ...(day.checkin || {}), weight: rounded };
+          day.checkin = { ...(day.checkin || {}), weight: savedKg };
         }, { quiet: true });
         delete S.qsWeightDraft;
         S.qsWeightTouched = false;
         S.qsWeightDraftSeq = 0;
+        S.qsWeightCanon = null;
         if (shouldConsumeCfillW && S.cfill?.[td] && hasOwn(S.cfill[td], "weight") && S.cfill[td].weight === cfillWAtClick && (S.cWeightDraftSeq?.[td] || 0) === cSeqAtClick) {
           delete S.cfill[td].weight;
           if (S.cWeightDraftSeq) delete S.cWeightDraftSeq[td];
+          if (S.cfillWeightCanon) delete S.cfillWeightCanon[td];
           if (!Object.keys(S.cfill[td]).length) delete S.cfill[td];
         }
         S.date = td;
@@ -12795,7 +13181,7 @@ document.addEventListener("click", async ev => {
       if (copyW == null && copyR == null) break;
       if (copyW != null) {
         sets[setIdx].w = String(copyW);
-        if (wEl) wEl.value = String(copyW);
+        if (wEl) wEl.value = fmtLoadInput(copyW, getWeightUnit());
       }
       if (copyR != null) {
         sets[setIdx].r = String(copyR);
@@ -13043,9 +13429,10 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "save-checkin": {
-      const date = S.date, c = {}, cfillSnap = {}, applyFields = {};
+      const date = S.date, u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u], c = {}, cfillSnap = {}, applyFields = {};
       const priorCheckin = S.days[date]?.checkin || {};
       const priorCf = S.cfill?.[date] || {};
+      let weightInvalid = false;
       [["weight","#c-weight"],["steps","#c-steps"],["sleep","#c-sleep"],["bf","#c-bf"],["waist","#c-waist"]].forEach(([k,id]) => {
         const el = $(id); if (!el) return;
         const raw = String(el.value ?? ""), trimmed = raw.trim();
@@ -13054,13 +13441,30 @@ document.addEventListener("click", async ev => {
         if (hadCfill) cfillSnap[k] = priorCf[k];
         if (trimmed !== "") {
           const parsed = numOr(trimmed);
-          c[k] = parsed != null && Number.isFinite(parsed) ? parsed : null;
+          if (k === "weight") {
+            if (parsed == null || !Number.isFinite(parsed) || parsed < bounds.min || parsed > bounds.max) {
+              weightInvalid = true;
+              return;
+            }
+            const cfCanon = S.cfillWeightCanon?.[date];
+            const unchangedDisp = priorHadVal && trimmed === fmtBodyWtInput(priorCheckin.weight, u);
+            c[k] = (cfCanon && Number.isFinite(cfCanon.kg) && String(cfCanon.disp).trim() === trimmed)
+              ? cfCanon.kg
+              : (unchangedDisp ? +priorCheckin.weight : inputBodyWeightToKg(parsed, u));
+          } else {
+            c[k] = parsed != null && Number.isFinite(parsed) ? parsed : null;
+          }
           applyFields[k] = c[k];
         } else {
           c[k] = null;
           if (hadCfill || priorHadVal) applyFields[k] = null;
         }
       });
+      if (weightInvalid) {
+        toast(t("qs.errWeight", { min: bounds.min, max: bounds.max, u }));
+        focusEl($("#c-weight"));
+        break;
+      }
       if (Object.values(c).every(x => x == null)) { toast(t("toast.needCheckin")); return; }
       try {
         await updateDay(date, day => {
@@ -13072,13 +13476,17 @@ document.addEventListener("click", async ev => {
           delete S.qsWeightDraft;
           S.qsWeightTouched = false;
           S.qsWeightDraftSeq = 0;
+          S.qsWeightCanon = null;
         }
         const cf = S.cfill?.[date];
         if (cf) {
           for (const [k, raw] of Object.entries(cfillSnap)) {
             if (cf[k] === raw) {
               delete cf[k];
-              if (k === "weight" && S.cWeightDraftSeq) delete S.cWeightDraftSeq[date];
+              if (k === "weight") {
+                if (S.cWeightDraftSeq) delete S.cWeightDraftSeq[date];
+                if (S.cfillWeightCanon) delete S.cfillWeightCanon[date];
+              }
             }
           }
           if (!Object.keys(cf).length) delete S.cfill[date];
@@ -15083,7 +15491,9 @@ function clearUserLocal(id = S.uid || storageUser){
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
   S.qsWeightDraftSeq = 0;
+  S.qsWeightCanon = null;
   S.cWeightDraftSeq = {};
+  S.cfillWeightCanon = {};
   inFlightGuideOps.clear();
   if (!id) return;
   resetRestTimerState(id);
@@ -15467,7 +15877,9 @@ async function logout(btn){
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
     S.qsWeightDraftSeq = 0;
+    S.qsWeightCanon = null;
     S.cWeightDraftSeq = {};
+    S.cfillWeightCanon = {};
     clearUserLocal(id);
     try { await window.ritual?.logout?.(); } catch {}
     const loc = typeof location !== "undefined" ? location : window?.location;
@@ -15732,7 +16144,7 @@ document.addEventListener("input", ev => {
   if (el.dataset.lb && S.label) { S.label[el.dataset.lb] = el.value; const r = labelCalc(S.label), o = $("#lb-res"); if (o) o.textContent = r ? t("label.res", r) : t("label.resEmpty"); return; }
   if (el.dataset.set) {
     const [i,j,k] = el.dataset.set.split(".");
-    const pl = planFor(S.date), d = getDraft(S.date, pl); d.exercises[+i].sets[+j][k] = el.value; persistDrafts(); syncDraft(S.date, pl.key);
+    const pl = planFor(S.date), d = getDraft(S.date, pl); d.exercises[+i].sets[+j][k] = k === "w" ? inputLoadStrToCanon(el.value, getWeightUnit()) : el.value; persistDrafts(); syncDraft(S.date, pl.key);
     syncTodaySetHelpers(+i);
     syncDraftBar();
   } else if (el.dataset.f) {
@@ -15759,12 +16171,18 @@ document.addEventListener("input", ev => {
       }
     }
   }
-  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; S.qsWeightDraftSeq = nextWeightDraftSeq(); }
+  else if (el.id === "f-weight" && S.setupUi) {
+    const curU = validWeightUnit(S.setupUi.weightUnit) || weightUnitOf(S.profile);
+    S.setupUi.weightCanon = makeBodyWeightCanon(el.value, curU);
+    if (S.setupUi.draft) S.setupUi.draft.weight = el.value;
+  }
+  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; S.qsWeightDraftSeq = nextWeightDraftSeq(); S.qsWeightCanon = makeBodyWeightCanon(el.value, getWeightUnit()); }
   else if (/^c-(weight|steps|sleep|bf|waist)$/.test(el.id)) {
     const k = el.id.slice(2);
     S.cfill = {...(S.cfill || {}), [S.date]: {...(S.cfill?.[S.date] || {}), [k]: el.value}};
     if (k === "weight") {
       S.cWeightDraftSeq = {...(S.cWeightDraftSeq || {}), [S.date]: nextWeightDraftSeq()};
+      S.cfillWeightCanon = {...(S.cfillWeightCanon || {}), [S.date]: makeBodyWeightCanon(el.value, getWeightUnit())};
       if (S.date === todayStr() && !S.qsWeightTouched) {
         const qsEl = $("#qs-weight");
         if (qsEl) {
@@ -15779,7 +16197,10 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", async ev => {
   const el = ev.target;
   if (el.id === "qs-weight") {
-    if (!S.qsWeightTouched || S.qsWeightDraft !== el.value) S.qsWeightDraftSeq = nextWeightDraftSeq();
+    if (!S.qsWeightTouched || S.qsWeightDraft !== el.value) {
+      S.qsWeightDraftSeq = nextWeightDraftSeq();
+      S.qsWeightCanon = makeBodyWeightCanon(el.value, getWeightUnit());
+    }
     S.qsWeightDraft = el.value;
     S.qsWeightTouched = true;
     return;
