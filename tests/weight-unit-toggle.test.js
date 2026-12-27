@@ -64,9 +64,15 @@ function mountUnitApp({ lang = 'en', fixedIso = '2026-12-14T12:00:00Z', profile 
   }
 
   let failNextProfileWrite = false;
+  let holdProfileWrite = null;
   const store = {
     async get(p) { return docs.has(p) ? JSON.parse(JSON.stringify(docs.get(p))) : null; },
     async set(p, v) {
+      if (holdProfileWrite && p === 'app/profile') {
+        const fn = holdProfileWrite;
+        holdProfileWrite = null;
+        await fn();
+      }
       if (failNextProfileWrite && p === 'app/profile') {
         failNextProfileWrite = false;
         throw { code: 'network', message: 'offline' };
@@ -76,6 +82,11 @@ function mountUnitApp({ lang = 'en', fixedIso = '2026-12-14T12:00:00Z', profile 
     async del(p) { docs.delete(p); },
     async commit(changes) {
       for (const ch of changes) {
+        if (holdProfileWrite && ch.path === 'app/profile') {
+          const fn = holdProfileWrite;
+          holdProfileWrite = null;
+          await fn();
+        }
         if (failNextProfileWrite && ch.path === 'app/profile') {
           failNextProfileWrite = false;
           throw { code: 'network', message: 'offline' };
@@ -238,7 +249,8 @@ function mountUnitApp({ lang = 'en', fixedIso = '2026-12-14T12:00:00Z', profile 
   return {
     ctx, docs, appEl, toastEl, dynEls,
     init, setEl, clickAct, fireInput,
-    setFailNextProfileWrite(flag) { failNextProfileWrite = !!flag; }
+    setFailNextProfileWrite(flag) { failNextProfileWrite = !!flag; },
+    setHoldNextProfileWrite(fn) { holdProfileWrite = fn; }
   };
 }
 
@@ -777,6 +789,20 @@ test('5. HTTP API validation/export + 390x844 Chromium Playwright & axe-core E2E
   await page.waitForFunction(() => document.querySelector('#me-unit-lb')?.getAttribute('aria-pressed') === 'true');
   assert.match(await page.locator('#app').textContent(), /180 lb/);
 
+  // Real-browser regression for #2: Edit Profile repeated lb -> kg -> lb toggle has zero 179.9 drift!
+  await page.locator('[data-act="edit"]').click();
+  await page.locator('#setup').waitFor();
+  assert.equal(await page.locator('#f-weight').inputValue(), '180');
+  await page.locator('#setup-unit-kg').click();
+  assert.equal(await page.locator('#f-weight').inputValue(), '81.6');
+  await page.locator('#setup-unit-lb').click();
+  assert.equal(await page.locator('#f-weight').inputValue(), '180');
+  await page.locator('#setup button[type="submit"]').click();
+  await page.locator('#c-weight').waitFor();
+  assert.equal(await page.locator('#c-weight').inputValue(), '180');
+  await page.locator('#tabs [data-v="me"]').click();
+  await page.locator('#me-unit-lb').waitFor();
+
   // Wait for final lb toggle commit to settle, then verify NDJSON export preserves weightUnit:'lb' & canonical kg values
   await page.waitForTimeout(200);
   const expObj = await page.evaluate(async () => {
@@ -805,6 +831,158 @@ test('5. HTTP API validation/export + 390x844 Chromium Playwright & axe-core E2E
   assert.equal(await page.locator('#c-weight').inputValue(), '180');
   assert.equal(await page.locator('#w-0-0-w').inputValue(), '135');
 
+  // Verify NDJSON export preserves weightUnit:'lb' & canonical kg values
   assert.deepEqual(cspErrors, [], `unexpected CSP errors: ${cspErrors.join('; ')}`);
   assert.deepEqual(pageErrors, [], `unexpected page errors: ${pageErrors.join('; ')}`);
+});
+
+/* ========================================================================= */
+/* 6. Codex Round 1 Review Regressions (#1 through #7)                       */
+/* ========================================================================= */
+test('6. Codex Round 1 regressions (#1-#7): Edit Profile draft sync, lossless repeated toggle, JS bounds, offline rollback, AI lb increments, >5kg scaling & warm-up/deload snap', async () => {
+  const app = mountUnitApp({ lang: 'en' });
+  await app.init();
+
+  // --- #1: submitSetup unit switch converts unsaved Today S.cfill body-weight drafts ---
+  app.fireInput('c-weight', '180');
+  assert.equal(vm.runInContext('S.cfill["2026-12-14"].weight', app.ctx), '180');
+  await app.clickAct('tab', 'me');
+  await app.clickAct('edit');
+  await app.clickAct('setup-unit', 'kg');
+  await vm.runInContext(`submitSetup({ _data: {
+    sex: "m", age: "28", height: "175", weight: "81.6", weightUnit: "kg", bf: "15",
+    steps: "9500", exp: "mid", stage: "cut", trainDays: ["1","3","5"], slot: "am",
+    equipment: "gym", injuries: [], injNote: "", supps: ["creatine"]
+  } })`, app.ctx);
+  assert.equal(vm.runInContext('getWeightUnit()', app.ctx), 'kg');
+  assert.equal(vm.runInContext('S.cfill["2026-12-14"].weight', app.ctx), '81.6', '#1: unsaved #c-weight draft must convert 180 lb -> 81.6 kg');
+  app.setEl('c-weight', { value: '81.6' });
+  await app.clickAct('save-checkin');
+  assert.equal(app.docs.get('days/2026-12-14').checkin.weight, 81.6466, '#1: saving converted draft must preserve exact canonical 81.6466 kg (180 lb), NOT 180 kg!');
+
+  // --- #2: Repeated unit toggling (lb -> kg -> lb -> kg -> lb) has ZERO 0.1 lb rounding drift ---
+  await app.clickAct('tab', 'me');
+  await app.clickAct('weight-unit', 'lb');
+  await app.clickAct('edit');
+  // Simulate DOM form for syncSetupFormIntoUi (mirrors browser form values across re-renders)
+  const setupForm = app.setEl('setup', { _data: {} });
+  const setSetupFormWeight = wStr => {
+    setupForm._data = {
+      sex: 'm', age: '28', height: '175', weight: wStr,
+      weightUnit: vm.runInContext('S.setupUi.weightUnit', app.ctx),
+      bf: '15', steps: '9500', exp: 'mid', stage: 'cut',
+      trainDays: ['1', '3', '5'], slot: 'am', equipment: 'gym',
+      injuries: [], injNote: '', supps: ['creatine']
+    };
+  };
+  setSetupFormWeight('180');
+  await app.clickAct('setup-unit', 'kg');
+  let setupWeightVal = vm.runInContext('S.setupUi.draft.weight', app.ctx);
+  assert.equal(setupWeightVal, '81.6');
+  setSetupFormWeight(setupWeightVal);
+  await app.clickAct('setup-unit', 'lb');
+  setupWeightVal = vm.runInContext('S.setupUi.draft.weight', app.ctx);
+  assert.equal(setupWeightVal, '180', '#2: Edit Profile lb -> kg -> lb must stay exact 180, never 179.9!');
+  setSetupFormWeight(setupWeightVal);
+  await app.clickAct('setup-unit', 'kg');
+  setupWeightVal = vm.runInContext('S.setupUi.draft.weight', app.ctx);
+  assert.equal(setupWeightVal, '81.6');
+  setSetupFormWeight(setupWeightVal);
+  await app.clickAct('setup-unit', 'lb');
+  setupWeightVal = vm.runInContext('S.setupUi.draft.weight', app.ctx);
+  assert.equal(setupWeightVal, '180');
+  await vm.runInContext(`submitSetup({ _data: {
+    sex: "m", age: "28", height: "175", weight: "180", weightUnit: "lb", bf: "15",
+    steps: "9500", exp: "mid", stage: "cut", trainDays: ["1","3","5"], slot: "am",
+    equipment: "gym", injuries: [], injNote: "", supps: ["creatine"]
+  } })`, app.ctx);
+  assert.equal(app.docs.get('app/profile').weight, 81.6466, '#2: submitting after repeated toggles saves exact 81.6466 kg');
+
+  // Same lossless repeated toggle on S.cfill[date].weight via Me setWeightUnit
+  await app.clickAct('tab', 'today');
+  app.fireInput('c-weight', '180');
+  await app.clickAct('tab', 'me');
+  await app.clickAct('weight-unit', 'kg');
+  assert.equal(vm.runInContext('S.cfill["2026-12-14"].weight', app.ctx), '81.6');
+  await app.clickAct('weight-unit', 'lb');
+  assert.equal(vm.runInContext('S.cfill["2026-12-14"].weight', app.ctx), '180', '#2: S.cfill lb -> kg -> lb must stay exact 180, never 179.9!');
+  await app.clickAct('tab', 'today');
+  app.setEl('c-weight', { value: '180' });
+  await app.clickAct('save-checkin');
+  assert.equal(app.docs.get('days/2026-12-14').checkin.weight, 81.6466);
+
+  // --- #3: JS WEIGHT_BOUNDS[u] enforcement in BOTH submitSetup AND save-checkin ---
+  // save-checkin rejects out-of-bounds values in lb (44..770) and kg (20..350)
+  for (const badLb of ['-10', '0', '30', '800']) {
+    app.setEl('c-weight', { value: badLb });
+    await app.clickAct('save-checkin');
+    assert.match(app.toastEl.textContent, /44–770 lb/, `#3: save-checkin must reject ${badLb} lb`);
+    assert.equal(app.docs.get('days/2026-12-14').checkin.weight, 81.6466, `#3: rejected ${badLb} lb must not overwrite saved checkin`);
+  }
+  // submitSetup rejects 30 lb (below 44 lb) and 800 lb (above 770 lb)
+  const errEl = app.setEl('setup-err', { hidden: true, textContent: '' });
+  app.setEl('f-weight', { value: '30' });
+  await vm.runInContext(`submitSetup({ _data: {
+    sex: "m", age: "28", height: "175", weight: "30", weightUnit: "lb", bf: "15",
+    steps: "9500", exp: "mid", stage: "cut", trainDays: ["1","3","5"], slot: "am",
+    equipment: "gym", injuries: [], injNote: "", supps: []
+  } })`, app.ctx);
+  assert.equal(errEl.hidden, false, '#3: submitSetup must surface bounds error for 30 lb');
+  assert.match(errEl.textContent, /44–770 lb/);
+  assert.equal(app.docs.get('app/profile').weight, 81.6466, '#3: 30 lb must not overwrite profile');
+
+  // --- #4: setWeightUnit failed-write rollback converts newly-typed Today draft from optimistic unit back to prev ---
+  await app.clickAct('tab', 'me');
+  let releaseWrite;
+  const writeGate = new Promise(resolve => { releaseWrite = resolve; });
+  app.setHoldNextProfileWrite(() => writeGate);
+  app.setFailNextProfileWrite(true);
+  const switchPromise = app.clickAct('weight-unit', 'kg');
+  // Optimistic unit is now kg; user navigates to Today and types "81" (81 kg) BEFORE write rejects
+  assert.equal(vm.runInContext('getWeightUnit()', app.ctx), 'kg');
+  await app.clickAct('tab', 'today');
+  app.fireInput('c-weight', '81');
+  // Now let the cloud write fail -> triggers rollback to lb
+  releaseWrite();
+  await switchPromise;
+  assert.equal(vm.runInContext('getWeightUnit()', app.ctx), 'lb', '#4: unit rolled back to lb');
+  assert.equal(vm.runInContext('S.cfill["2026-12-14"].weight', app.ctx), '178.6', '#4: newly-typed 81 kg converted to 178.6 lb on rollback');
+  app.setEl('c-weight', { value: '178.6' });
+  await app.clickAct('save-checkin');
+  assert.equal(app.docs.get('days/2026-12-14').checkin.weight, 81, '#4: saving after rollback persists exact 81 kg, never 81 lb (36.741 kg)!');
+
+  // --- #5: buildFeedbackPrompt renders unit-aware lb double-progression increments (no mixed kg instructions) ---
+  const pEnLb = vm.runInContext('buildFeedbackPrompt("", "en")', app.ctx);
+  assert.match(pEnLb, /\+10 lb for lower body\/deadlift, \+5 lb for bench\/press\/row, \+2\.5–5 lb per dumbbell/);
+  assert.doesNotMatch(pEnLb, /\+5 kg for lower body/);
+  const pZhLb = vm.runInContext('buildFeedbackPrompt("", "zh")', app.ctx);
+  assert.match(pZhLb, /下肢和硬拉 \+10 lb，卧推推举划船 \+5 lb，哑铃每只 \+2\.5–5 lb/);
+  assert.doesNotMatch(pZhLb, /下肢和硬拉 \+5 kg/);
+  // In kg mode, original metric increments remain intact
+  vm.runInContext('S.profile.weightUnit = "kg"', app.ctx);
+  assert.match(vm.runInContext('buildFeedbackPrompt("", "en")', app.ctx), /\+5 kg for lower body\/deadlift, \+2\.5 kg for bench\/press\/row, \+1–2 kg per dumbbell/);
+  assert.match(vm.runInContext('buildFeedbackPrompt("", "zh")', app.ctx), /下肢和硬拉 \+5 kg，卧推推举划船 \+2\.5 kg，哑铃每只 \+1–2 kg/);
+  vm.runInContext('S.profile.weightUnit = "lb"', app.ctx);
+
+  // --- #6: incKgToDisplay & nextLoadKg scale cleanly for custom increments > 5 kg ---
+  assert.equal(vm.runInContext('incKgToDisplay(1, "lb")', app.ctx), 2.5);
+  assert.equal(vm.runInContext('incKgToDisplay(2.5, "lb")', app.ctx), 5);
+  assert.equal(vm.runInContext('incKgToDisplay(5, "lb")', app.ctx), 10);
+  assert.equal(vm.runInContext('incKgToDisplay(7.5, "lb")', app.ctx), 15);
+  assert.equal(vm.runInContext('incKgToDisplay(10, "lb")', app.ctx), 20);
+  assert.equal(vm.runInContext('incKgToDisplay(20, "lb")', app.ctx), 45);
+  const nextCustomKg = vm.runInContext('nextLoadKg(lbToKg(200), 10, "lb")', app.ctx);
+  assert.equal(vm.runInContext(`fmtLoadNum(${nextCustomKg}, "lb")`, app.ctx), '220', '#6: 200 lb + 10kg-tier inc -> 220 lb (+20 lb)');
+
+  // --- #7: Warm-up & deload snap canonical kg -> display lb BEFORE multiplying percentage ---
+  for (const [workLb, exp50] of [[25, '15'], [35, '20'], [65, '35'], [75, '40'], [115, '60'], [125, '65'], [155, '80']]) {
+    assert.equal(
+      vm.runInContext(`fmtWarmupNum(lbToKg(${workLb}), 0.5, "lb")`, app.ctx),
+      exp50,
+      `#7: ${workLb} lb × 0.5 must round UP from ${workLb * 0.5} to ${exp50} lb (no xx.49998 downward bias)`
+    );
+  }
+  assert.equal(vm.runInContext('fmtWarmupNum(lbToKg(155), 0.7, "lb")', app.ctx), '110');
+  assert.equal(vm.runInContext('fmtWarmupNum(lbToKg(155), 0.9, "lb")', app.ctx), '140');
+  assert.equal(vm.runInContext('fmtLoadNum(roundPlateKg(lbToKg(155), 0.6, "lb"), "lb")', app.ctx), '95');
 });

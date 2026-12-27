@@ -3177,33 +3177,95 @@ function incKgToDisplay(incKg, u = getWeightUnit()){
   const n = Number(incKg);
   if (!Number.isFinite(n) || n <= 0) return 0;
   if (u !== "lb") return n;
-  if (n >= 4.5) return 10;
-  if (n >= 2) return 5;
-  return Math.max(2.5, r05(n * LB_PER_KG));
+  if (n <= 1.25) return 2.5;
+  if (n < 2) return r05(n * LB_PER_KG);
+  if (n <= 4) return 5;
+  if (n <= 5.5) return 10;
+  return Math.max(10, Math.round((n * LB_PER_KG) / 5) * 5);
 }
 function nextLoadKg(lastKg, incKg, u = getWeightUnit()){
   if (u !== "lb") return r05(lastKg + incKg);
   const stepLb = incKgToDisplay(incKg, "lb");
-  const nextLb = r05(lastKg * LB_PER_KG + stepLb);
+  const baseLb = kgToDisplayNum(lastKg, "lb", { kind: "load" }) ?? (lastKg * LB_PER_KG);
+  const nextLb = r05(baseLb + stepLb);
   return lbToKg(nextLb);
 }
-function roundPlateKg(targetKg, u = getWeightUnit()){
-  if (u !== "lb") return r25(targetKg);
-  const lb = targetKg * LB_PER_KG;
-  const roundedLb = lb >= 5 ? Math.round(lb / 5) * 5 : r05(lb);
-  return roundedLb > 0 ? lbToKg(roundedLb) : targetKg;
+function roundLbPlate(lb){
+  if (lb >= 5) return Math.round((lb + 1e-9) / 5) * 5;
+  return r05(lb);
 }
-function fmtWarmupNum(targetKg, u = getWeightUnit()){
-  if (u !== "lb") return String(r25(targetKg));
-  const lb = targetKg * LB_PER_KG;
-  return String(lb >= 5 ? Math.round(lb / 5) * 5 : r05(lb));
+function roundPlateKg(baseKg, factor = 1, u = getWeightUnit()){
+  if (typeof factor === "string") { u = factor; factor = 1; }
+  if (u !== "lb") return r25(baseKg * factor);
+  const baseLb = kgToDisplayNum(baseKg, "lb", { kind: "load" }) ?? (baseKg * LB_PER_KG);
+  const roundedLb = roundLbPlate(baseLb * factor);
+  return roundedLb > 0 ? lbToKg(roundedLb) : baseKg;
+}
+function fmtWarmupNum(baseKg, factor = 1, u = getWeightUnit()){
+  if (typeof factor === "string") { u = factor; factor = 1; }
+  if (u !== "lb") return String(r25(baseKg * factor));
+  const baseLb = kgToDisplayNum(baseKg, "lb", { kind: "load" }) ?? (baseKg * LB_PER_KG);
+  return String(roundLbPlate(baseLb * factor));
+}
+function makeBodyWeightCanon(raw, unit){
+  const s = String(raw ?? "");
+  const trimmed = s.trim();
+  if (!trimmed) return null;
+  const n = numOr(trimmed);
+  if (n == null || !Number.isFinite(n) || n <= 0) return null;
+  const kg = inputBodyWeightToKg(n, unit);
+  return kg != null && Number.isFinite(kg) && kg > 0 ? { kg, disp: s, srcUnit: unit } : null;
+}
+function convertBodyWeightDraftWithCanon(raw, canonObj, fromUnit, toUnit){
+  const s = String(raw ?? "");
+  if (!s.trim() || fromUnit === toUnit) return { disp: s, canon: canonObj ? { ...canonObj } : null };
+  if (canonObj && Number.isFinite(canonObj.kg) && canonObj.kg > 0 && canonObj.disp === s) {
+    const nextDisp = fmtBodyWtInput(canonObj.kg, toUnit);
+    return { disp: nextDisp, canon: { kg: canonObj.kg, disp: nextDisp, srcUnit: canonObj.srcUnit || fromUnit } };
+  }
+  const n = numOr(s.trim());
+  if (n == null || !Number.isFinite(n) || n <= 0) return { disp: s, canon: null };
+  const kg = inputBodyWeightToKg(n, fromUnit);
+  if (kg == null || !Number.isFinite(kg) || kg <= 0) return { disp: s, canon: null };
+  const nextDisp = fmtBodyWtInput(kg, toUnit);
+  return { disp: nextDisp, canon: { kg, disp: nextDisp, srcUnit: fromUnit } };
 }
 function convertDraftBodyWeightStr(raw, fromUnit, toUnit){
-  if (!raw || fromUnit === toUnit) return raw;
-  const n = numOr(String(raw).trim());
-  if (n == null || !Number.isFinite(n) || n <= 0) return raw;
-  const kg = inputBodyWeightToKg(n, fromUnit);
-  return kg != null ? fmtBodyWtInput(kg, toUnit) : raw;
+  return convertBodyWeightDraftWithCanon(raw, null, fromUnit, toUnit).disp;
+}
+function convertActiveBodyWeightDrafts(fromUnit, toUnit){
+  if (!fromUnit || !toUnit || fromUnit === toUnit) return null;
+  const snap = {
+    prevQsTouched: !!S.qsWeightTouched,
+    prevQsDraft: S.qsWeightDraft,
+    prevQsCanon: S.qsWeightCanon ? { ...S.qsWeightCanon } : null,
+    afterQsDraft: S.qsWeightDraft,
+    prevCfill: {},
+    afterCfill: {}
+  };
+  if (S.qsWeightTouched && S.qsWeightDraft !== undefined) {
+    const res = convertBodyWeightDraftWithCanon(S.qsWeightDraft, S.qsWeightCanon, fromUnit, toUnit);
+    S.qsWeightDraft = res.disp;
+    S.qsWeightCanon = res.canon;
+    snap.afterQsDraft = res.disp;
+  }
+  if (S.cfill && typeof S.cfill === "object") {
+    S.cfillWeightCanon = S.cfillWeightCanon || {};
+    for (const d of Object.keys(S.cfill)) {
+      if (S.cfill[d] && hasOwn(S.cfill[d], "weight") && S.cfill[d].weight !== "") {
+        snap.prevCfill[d] = {
+          disp: S.cfill[d].weight,
+          canon: S.cfillWeightCanon[d] ? { ...S.cfillWeightCanon[d] } : null
+        };
+        const res = convertBodyWeightDraftWithCanon(S.cfill[d].weight, S.cfillWeightCanon[d], fromUnit, toUnit);
+        S.cfill[d].weight = res.disp;
+        if (res.canon) S.cfillWeightCanon[d] = res.canon;
+        else delete S.cfillWeightCanon[d];
+        snap.afterCfill[d] = res.disp;
+      }
+    }
+  }
+  return snap;
 }
 let weightUnitSeq = 0;
 async function setWeightUnit(next){
@@ -3214,22 +3276,10 @@ async function setWeightUnit(next){
   const seq = ++weightUnitSeq;
   const hadPrevProp = hasOwn(S.profile, "weightUnit");
   const prevPropVal = S.profile.weightUnit;
-  const prevQsDraft = S.qsWeightDraft;
-  const prevCfillWeights = {};
-  if (S.qsWeightTouched && S.qsWeightDraft !== undefined) {
-    S.qsWeightDraft = convertDraftBodyWeightStr(S.qsWeightDraft, prev, unit);
-  }
-  if (S.cfill && typeof S.cfill === "object") {
-    for (const d of Object.keys(S.cfill)) {
-      if (S.cfill[d] && hasOwn(S.cfill[d], "weight") && S.cfill[d].weight !== "") {
-        prevCfillWeights[d] = S.cfill[d].weight;
-        S.cfill[d].weight = convertDraftBodyWeightStr(S.cfill[d].weight, prev, unit);
-      }
-    }
-  }
+  const snap = convertActiveBodyWeightDrafts(prev, unit);
   S.profile = { ...S.profile, weightUnit: unit };
   render();
-  focusEl($(`#me-unit-${unit}`));
+  if (S.tab === "me") focusEl($(`#me-unit-${unit}`));
   const msg = t(unit === "lb" ? "unit.toastLb" : "unit.toastKg");
   toast(msg);
   announce(msg);
@@ -3237,20 +3287,41 @@ async function setWeightUnit(next){
     await updateProfile(p => { p.weightUnit = unit; }, { quiet: true });
     if (seq === weightUnitSeq) {
       render();
-      focusEl($(`#me-unit-${unit}`));
+      if (S.tab === "me") focusEl($(`#me-unit-${unit}`));
     }
   } catch {
     if (seq === weightUnitSeq && S.profile) {
       if (hadPrevProp) S.profile.weightUnit = prevPropVal;
       else delete S.profile.weightUnit;
-      if (S.qsWeightTouched) S.qsWeightDraft = prevQsDraft;
+      if (S.qsWeightTouched && S.qsWeightDraft !== undefined) {
+        if (snap && snap.prevQsTouched && S.qsWeightDraft === snap.afterQsDraft) {
+          S.qsWeightDraft = snap.prevQsDraft;
+          S.qsWeightCanon = snap.prevQsCanon ? { ...snap.prevQsCanon } : null;
+        } else {
+          const res = convertBodyWeightDraftWithCanon(S.qsWeightDraft, S.qsWeightCanon, unit, prev);
+          S.qsWeightDraft = res.disp;
+          S.qsWeightCanon = res.canon;
+        }
+      }
       if (S.cfill && typeof S.cfill === "object") {
-        for (const [d, raw] of Object.entries(prevCfillWeights)) {
-          if (S.cfill[d]) S.cfill[d].weight = raw;
+        S.cfillWeightCanon = S.cfillWeightCanon || {};
+        for (const d of Object.keys(S.cfill)) {
+          if (S.cfill[d] && hasOwn(S.cfill[d], "weight") && S.cfill[d].weight !== "") {
+            if (snap && hasOwn(snap.prevCfill, d) && S.cfill[d].weight === snap.afterCfill[d]) {
+              S.cfill[d].weight = snap.prevCfill[d].disp;
+              if (snap.prevCfill[d].canon) S.cfillWeightCanon[d] = { ...snap.prevCfill[d].canon };
+              else delete S.cfillWeightCanon[d];
+            } else {
+              const res = convertBodyWeightDraftWithCanon(S.cfill[d].weight, S.cfillWeightCanon[d], unit, prev);
+              S.cfill[d].weight = res.disp;
+              if (res.canon) S.cfillWeightCanon[d] = res.canon;
+              else delete S.cfillWeightCanon[d];
+            }
+          }
         }
       }
       render();
-      focusEl($(`#me-unit-${prev}`));
+      if (S.tab === "me") focusEl($(`#me-unit-${prev}`));
     }
   }
 }
@@ -3278,7 +3349,7 @@ const UNKNOWN_DRAFT_BASELINE_SIG = "__pre_upgrade_unknown__";
 const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comments:null, canAsk:false, imgOK:false,
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
-  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, cWeightDraftSeq:{}, _weightDraftSeq:0,
+  guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null };
 applyDocLang();
@@ -5386,7 +5457,9 @@ async function loadAll(){
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
   S.qsWeightDraftSeq = 0;
+  S.qsWeightCanon = null;
   S.cWeightDraftSeq = {};
+  S.cfillWeightCanon = {};
   try {
     const prevLoadedProfile = !S.signingOut && S.profile ? S.profile : null;
     S.profile = migrateProfile(await S.store.get("app/profile"), prevLoadedProfile);
@@ -6128,7 +6201,7 @@ function suggest(ex, date, deload){
   else if (last.r < ex.lo) { text = t("sug.belowLo", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), lo:ex.lo, loWord:fmtPlural(ex.lo, "rep")}); }
   else text = t("sug.sameWeight", {w:fmtW(last.w, u), r:last.r, repWord:fmtPlural(last.r, "rep"), next:last.r+1, nextWord:fmtPlural(last.r+1, "rep")});
   const stall = h.length === 3 && h.every(x => x.w === h[0].w) && h[0].r <= h[2].r;
-  if (deload) { w = w != null ? roundPlateKg(w*0.6, u) || w : w; text = t("sug.deload", {w:fmtW(w, u)}); }
+  if (deload) { w = w != null ? roundPlateKg(w, 0.6, u) || w : w; text = t("sug.deload", {w:fmtW(w, u)}); }
   return {w, lastW:last.w, text, stall};
 }
 const fmtW = (w, u = getWeightUnit()) => +w === 0 ? t("unit.bw") : (u === "lb" ? `${fmtLoadNum(w, "lb")} lb` : `${fmtLoadNum(w, "kg")}kg`);
@@ -6326,8 +6399,14 @@ function ensureSetupUi(){
   if (!S.setupUi) {
     const p = S.profile;
     const initSched = getScheduleMode(p);
+    const initUnit = weightUnitOf(p);
+    const initKg = numOr(p?.weight);
+    const initCanon = initKg != null && Number.isFinite(initKg) && initKg > 0
+      ? { kg: initKg, disp: fmtBodyWtInput(initKg, initUnit), srcUnit: initUnit }
+      : null;
     S.setupUi = {
-      weightUnit: weightUnitOf(p),
+      weightUnit: initUnit,
+      weightCanon: initCanon,
       planSource: getPlanSource(p),
       scheduleMode: initSched,
       programScheduleMode: initSched,
@@ -6349,12 +6428,17 @@ function syncSetupFormIntoUi(){
   try {
     const fd = new FormData(form);
     const g = k => fd.get(k), all = k => fd.getAll(k);
+    const rawW = g("weight") ?? "";
+    const curU = validWeightUnit(ui.weightUnit) || weightUnitOf(S.profile);
+    if (!ui.weightCanon || ui.weightCanon.disp !== String(rawW)) {
+      ui.weightCanon = makeBodyWeightCanon(rawW, curU);
+    }
     ui.draft = {
       ...(ui.draft || {}),
       sex: g("sex") || ui.draft?.sex || "m",
       age: g("age") ?? "",
       height: g("height") ?? "",
-      weight: g("weight") ?? "",
+      weight: rawW,
       bf: g("bf") ?? "",
       steps: g("steps") ? +g("steps") : (ui.draft?.steps ?? 9500),
       exp: g("exp") || ui.draft?.exp || "new",
@@ -6566,12 +6650,24 @@ async function submitSetup(form){
     return;
   }
   const prev = clone(S.profile || {});
-  const unit = validWeightUnit(g("weightUnit")) || validWeightUnit(ui?.weightUnit) || weightUnitOf(prev);
+  const prevUnit = weightUnitOf(prev);
+  const unit = validWeightUnit(g("weightUnit")) || validWeightUnit(ui?.weightUnit) || prevUnit;
+  const bounds = WEIGHT_BOUNDS[unit];
   const rawWeightStr = String(g("weight") ?? "").trim();
+  const parsedW = numOr(rawWeightStr);
+  if (parsedW == null || !Number.isFinite(parsedW) || parsedW < bounds.min || parsedW > bounds.max) {
+    const msg = t("qs.errWeight", { min: bounds.min, max: bounds.max, u: unit });
+    if (err) { err.hidden = false; err.textContent = msg; }
+    toast(msg);
+    focusEl($("#f-weight"));
+    return;
+  }
   const prevWeightDisp = prev.weight != null ? fmtBodyWtInput(prev.weight, unit) : "";
-  const canonicalWeight = (prev.weight != null && rawWeightStr === prevWeightDisp)
-    ? +prev.weight
-    : inputBodyWeightToKg(+g("weight"), unit);
+  const canonicalWeight = (ui?.weightCanon && Number.isFinite(ui.weightCanon.kg) && String(ui.weightCanon.disp).trim() === rawWeightStr)
+    ? ui.weightCanon.kg
+    : (prev.weight != null && rawWeightStr === prevWeightDisp)
+      ? +prev.weight
+      : inputBodyWeightToKg(parsedW, unit);
   const defaultFlexDays = [1, 3, 5];
   const resolvedDays = days.length ? days : (prev.trainDays?.length ? prev.trainDays : defaultFlexDays);
   const daysPerWeek = clampIntVal(g("daysPerWeek") ?? ui?.daysPerWeek, 2, 6, Math.max(2, Math.min(6, resolvedDays.length || 3)));
@@ -6616,9 +6712,13 @@ async function submitSetup(form){
       await write("profileHistory/" + h.id, h);
     }
     await updateProfile(apply, { quiet: true });
+    if (prev.startDate && unit !== prevUnit) {
+      convertActiveBodyWeightDrafts(prevUnit, unit);
+    }
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
     S.qsWeightDraftSeq = 0;
+    S.qsWeightCanon = null;
     S.setupUi = null;
     if (!prev.startDate) { clearGuidePending(); S.guideVeteranAutoHide = false; S.guideCollapsed = false; }
     else if (pendingGuide) { clearGuidePending(pendingGuide.id); }
@@ -7503,7 +7603,10 @@ function syncQuickstartWeightFromDom(){
     const v = String(el.value);
     const domEdited = el.defaultValue !== undefined && v !== String(el.defaultValue);
     if (S.qsWeightTouched || domEdited) {
-      if (!S.qsWeightTouched || S.qsWeightDraft !== v) S.qsWeightDraftSeq = nextWeightDraftSeq();
+      if (!S.qsWeightTouched || S.qsWeightDraft !== v) {
+        S.qsWeightDraftSeq = nextWeightDraftSeq();
+        S.qsWeightCanon = makeBodyWeightCanon(v, getWeightUnit());
+      }
       S.qsWeightTouched = true;
       S.qsWeightDraft = v;
       return v;
@@ -8251,7 +8354,7 @@ function exCard(e, i, d, date, plan){
   const s = suggest(e, date, plan.deload), de = d.exercises[i], exLabel = exName(e.name);
   const tm = isTimedEx(e);
   const u = getWeightUnit();
-  const warm = i === 0 && s.w ? `<p class="small muted">${esc(t("ex.warmup", {w1:fmtWarmupNum(s.w*0.5, u), w2:fmtWarmupNum(s.w*0.7, u), w3:fmtWarmupNum(s.w*0.9, u), u}))}</p>` : "";
+  const warm = i === 0 && s.w ? `<p class="small muted">${esc(t("ex.warmup", {w1:fmtWarmupNum(s.w, 0.5, u), w2:fmtWarmupNum(s.w, 0.7, u), w3:fmtWarmupNum(s.w, 0.9, u), u}))}</p>` : "";
   const editing = S.ed?.date === date && S.ed.i === i;
   const exBtns = [];
   if (e.extra && plan.saved) exBtns.push(`<button type="button" class="chip ${S.exDel === date + "|" + i ? "bad" : ""}" data-act="ex-del" data-v="${i}">${esc(S.exDel === date + "|" + i ? t("ex.delExtraConfirm") : t("ex.delExtra"))}</button>`);
@@ -11237,6 +11340,20 @@ ${execLines}
 最近 14 天记录（重量单位：${u}）：
 ${lines.join("\n") || "（还没有记录）"}`;
 }
+function guideTextForUnit(lang, u){
+  const base = lang === "en" ? GUIDE_TEXT_EN : GUIDE_TEXT;
+  if (u !== "lb") return base;
+  if (lang === "en") {
+    return base.replace(
+      "(+5 kg for lower body/deadlift, +2.5 kg for bench/press/row, +1–2 kg per dumbbell)",
+      "(+10 lb for lower body/deadlift, +5 lb for bench/press/row, +2.5–5 lb per dumbbell)"
+    );
+  }
+  return base.replace(
+    "（下肢和硬拉 +5 kg，卧推推举划船 +2.5 kg，哑铃每只 +1–2 kg）",
+    "（下肢和硬拉 +10 lb，卧推推举划船 +5 lb，哑铃每只 +2.5–5 lb）"
+  );
+}
 function buildFeedbackPrompt(userText = "", lang = getLang()){
   const cleanText = String(userText || "").trim().slice(0, 1000);
   const u = getWeightUnit(S.profile);
@@ -11245,7 +11362,7 @@ function buildFeedbackPrompt(userText = "", lang = getLang()){
   if (lang === "en") {
     return `You are a rigorous strength and nutrition coach. Below are the trainee's program principles and last 14 days of logs. Review their progress against the program and propose up to 4 concrete adjustments. Never invent data not present in the logs; state clearly if logs are insufficient. Write all natural-language fields (summary, good, issues, and each adjustment's text) in English.${unitNoteEn}
 ${cleanText ? 'Trainee\'s note (address this first in summary; if pain is mentioned, swap to a pain-free variation or reduce load and advise seeing a doctor if pain worsens; do not overhaul the whole program from a single note):\n"' + cleanText + '"\n' : ""}
-${GUIDE_TEXT_EN}
+${guideTextForUnit("en", u)}
 
 ${dataDigest("en")}
 
@@ -11255,7 +11372,7 @@ kind must be one of kcal / swap / edit / deload / note. For kcal, delta must be 
   }
   return `你是一位严谨的力量训练和营养教练。下面是学员的纲领和最近 14 天记录。请按纲领给出反馈，并提出不超过 4 条具体调整。不要编造记录里没有的数据；数据不足就直说。${unitNoteZh}
 ${cleanText ? "学员这次写的反馈（最优先回应，summary 先回答它；涉及疼痛就换成无痛的替代动作或降低负荷，并提醒疼痛加重要就医；不要因为一次反馈大改整个计划）：\n「" + cleanText + "」\n" : ""}
-${GUIDE_TEXT}
+${guideTextForUnit("zh", u)}
 
 ${dataDigest("zh")}
 
@@ -12607,7 +12724,11 @@ document.addEventListener("click", async ev => {
       const prevUnit = validWeightUnit(ui.weightUnit) || weightUnitOf(S.profile);
       if (nextUnit !== prevUnit) {
         if (ui.draft && ui.draft.weight !== undefined && String(ui.draft.weight).trim() !== "") {
-          ui.draft.weight = convertDraftBodyWeightStr(ui.draft.weight, prevUnit, nextUnit);
+          const res = convertBodyWeightDraftWithCanon(ui.draft.weight, ui.weightCanon, prevUnit, nextUnit);
+          ui.draft.weight = res.disp;
+          ui.weightCanon = res.canon;
+        } else if (ui.weightCanon && Number.isFinite(ui.weightCanon.kg) && ui.weightCanon.kg > 0) {
+          ui.weightCanon = { ...ui.weightCanon, disp: fmtBodyWtInput(ui.weightCanon.kg, nextUnit) };
         }
         ui.weightUnit = nextUnit;
         render();
@@ -12735,16 +12856,25 @@ document.addEventListener("click", async ev => {
         break;
       }
       const profW = numOr(S.profile?.weight);
-      const savedKg = (!S.qsWeightTouched && profW != null && profW > 0 && trimmedRaw === fmtBodyWtInput(profW, u))
-        ? profW
-        : inputBodyWeightToKg(w, u, { roundKg1: true });
       const td = todayStr();
+      const qsCanon = S.qsWeightTouched && S.qsWeightCanon && S.qsWeightCanon.disp === String(raw ?? "") && Number.isFinite(S.qsWeightCanon.kg)
+        ? S.qsWeightCanon
+        : (!S.qsWeightTouched && S.cfillWeightCanon?.[td] && S.cfillWeightCanon[td].disp === String(raw ?? "") && Number.isFinite(S.cfillWeightCanon[td].kg)
+          ? S.cfillWeightCanon[td]
+          : null);
+      const savedKg = (!S.qsWeightTouched && !hasOwn(S.cfill?.[td] || {}, "weight") && profW != null && profW > 0 && trimmedRaw === fmtBodyWtInput(profW, u))
+        ? profW
+        : (qsCanon ? (qsCanon.srcUnit === "kg" ? Math.round(qsCanon.kg * 10) / 10 : qsCanon.kg) : inputBodyWeightToKg(w, u, { roundKg1: true }));
       const hadCfillW = hasOwn(S.cfill?.[td] || {}, "weight");
       const cfillWAtClick = hadCfillW ? S.cfill[td].weight : undefined;
       const cSeqAtClick = S.cWeightDraftSeq?.[td] || 0;
       const qsSeqAtClick = S.qsWeightDraftSeq || 0;
       const cfillWNum = numOr(String(cfillWAtClick ?? "").trim());
-      const cfillMatchesSaved = cfillWNum != null && Number.isFinite(cfillWNum) && inputBodyWeightToKg(cfillWNum, u, { roundKg1: true }) === savedKg;
+      const cfillCanon = S.cfillWeightCanon?.[td];
+      const cfillCanonKg = cfillCanon && cfillCanon.disp === String(cfillWAtClick ?? "") && Number.isFinite(cfillCanon.kg)
+        ? (cfillCanon.srcUnit === "kg" ? Math.round(cfillCanon.kg * 10) / 10 : cfillCanon.kg)
+        : (cfillWNum != null && Number.isFinite(cfillWNum) ? inputBodyWeightToKg(cfillWNum, u, { roundKg1: true }) : null);
+      const cfillMatchesSaved = cfillCanonKg != null && cfillCanonKg === savedKg;
       const shouldConsumeCfillW = hadCfillW && (!S.qsWeightTouched || qsSeqAtClick >= cSeqAtClick || cfillMatchesSaved);
       S.busy.qsCheckin = true;
       render();
@@ -12755,9 +12885,11 @@ document.addEventListener("click", async ev => {
         delete S.qsWeightDraft;
         S.qsWeightTouched = false;
         S.qsWeightDraftSeq = 0;
+        S.qsWeightCanon = null;
         if (shouldConsumeCfillW && S.cfill?.[td] && hasOwn(S.cfill[td], "weight") && S.cfill[td].weight === cfillWAtClick && (S.cWeightDraftSeq?.[td] || 0) === cSeqAtClick) {
           delete S.cfill[td].weight;
           if (S.cWeightDraftSeq) delete S.cWeightDraftSeq[td];
+          if (S.cfillWeightCanon) delete S.cfillWeightCanon[td];
           if (!Object.keys(S.cfill[td]).length) delete S.cfill[td];
         }
         S.date = td;
@@ -13297,9 +13429,10 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "save-checkin": {
-      const date = S.date, u = getWeightUnit(), c = {}, cfillSnap = {}, applyFields = {};
+      const date = S.date, u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u], c = {}, cfillSnap = {}, applyFields = {};
       const priorCheckin = S.days[date]?.checkin || {};
       const priorCf = S.cfill?.[date] || {};
+      let weightInvalid = false;
       [["weight","#c-weight"],["steps","#c-steps"],["sleep","#c-sleep"],["bf","#c-bf"],["waist","#c-waist"]].forEach(([k,id]) => {
         const el = $(id); if (!el) return;
         const raw = String(el.value ?? ""), trimmed = raw.trim();
@@ -13308,9 +13441,16 @@ document.addEventListener("click", async ev => {
         if (hadCfill) cfillSnap[k] = priorCf[k];
         if (trimmed !== "") {
           const parsed = numOr(trimmed);
-          if (k === "weight" && parsed != null && Number.isFinite(parsed)) {
+          if (k === "weight") {
+            if (parsed == null || !Number.isFinite(parsed) || parsed < bounds.min || parsed > bounds.max) {
+              weightInvalid = true;
+              return;
+            }
+            const cfCanon = S.cfillWeightCanon?.[date];
             const unchangedDisp = priorHadVal && trimmed === fmtBodyWtInput(priorCheckin.weight, u);
-            c[k] = unchangedDisp ? +priorCheckin.weight : inputBodyWeightToKg(parsed, u);
+            c[k] = (cfCanon && Number.isFinite(cfCanon.kg) && String(cfCanon.disp).trim() === trimmed)
+              ? cfCanon.kg
+              : (unchangedDisp ? +priorCheckin.weight : inputBodyWeightToKg(parsed, u));
           } else {
             c[k] = parsed != null && Number.isFinite(parsed) ? parsed : null;
           }
@@ -13320,6 +13460,11 @@ document.addEventListener("click", async ev => {
           if (hadCfill || priorHadVal) applyFields[k] = null;
         }
       });
+      if (weightInvalid) {
+        toast(t("qs.errWeight", { min: bounds.min, max: bounds.max, u }));
+        focusEl($("#c-weight"));
+        break;
+      }
       if (Object.values(c).every(x => x == null)) { toast(t("toast.needCheckin")); return; }
       try {
         await updateDay(date, day => {
@@ -13331,13 +13476,17 @@ document.addEventListener("click", async ev => {
           delete S.qsWeightDraft;
           S.qsWeightTouched = false;
           S.qsWeightDraftSeq = 0;
+          S.qsWeightCanon = null;
         }
         const cf = S.cfill?.[date];
         if (cf) {
           for (const [k, raw] of Object.entries(cfillSnap)) {
             if (cf[k] === raw) {
               delete cf[k];
-              if (k === "weight" && S.cWeightDraftSeq) delete S.cWeightDraftSeq[date];
+              if (k === "weight") {
+                if (S.cWeightDraftSeq) delete S.cWeightDraftSeq[date];
+                if (S.cfillWeightCanon) delete S.cfillWeightCanon[date];
+              }
             }
           }
           if (!Object.keys(cf).length) delete S.cfill[date];
@@ -15342,7 +15491,9 @@ function clearUserLocal(id = S.uid || storageUser){
   delete S.qsWeightDraft;
   S.qsWeightTouched = false;
   S.qsWeightDraftSeq = 0;
+  S.qsWeightCanon = null;
   S.cWeightDraftSeq = {};
+  S.cfillWeightCanon = {};
   inFlightGuideOps.clear();
   if (!id) return;
   resetRestTimerState(id);
@@ -15726,7 +15877,9 @@ async function logout(btn){
     delete S.qsWeightDraft;
     S.qsWeightTouched = false;
     S.qsWeightDraftSeq = 0;
+    S.qsWeightCanon = null;
     S.cWeightDraftSeq = {};
+    S.cfillWeightCanon = {};
     clearUserLocal(id);
     try { await window.ritual?.logout?.(); } catch {}
     const loc = typeof location !== "undefined" ? location : window?.location;
@@ -16018,12 +16171,18 @@ document.addEventListener("input", ev => {
       }
     }
   }
-  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; S.qsWeightDraftSeq = nextWeightDraftSeq(); }
+  else if (el.id === "f-weight" && S.setupUi) {
+    const curU = validWeightUnit(S.setupUi.weightUnit) || weightUnitOf(S.profile);
+    S.setupUi.weightCanon = makeBodyWeightCanon(el.value, curU);
+    if (S.setupUi.draft) S.setupUi.draft.weight = el.value;
+  }
+  else if (el.id === "qs-weight") { S.qsWeightDraft = el.value; S.qsWeightTouched = true; S.qsWeightDraftSeq = nextWeightDraftSeq(); S.qsWeightCanon = makeBodyWeightCanon(el.value, getWeightUnit()); }
   else if (/^c-(weight|steps|sleep|bf|waist)$/.test(el.id)) {
     const k = el.id.slice(2);
     S.cfill = {...(S.cfill || {}), [S.date]: {...(S.cfill?.[S.date] || {}), [k]: el.value}};
     if (k === "weight") {
       S.cWeightDraftSeq = {...(S.cWeightDraftSeq || {}), [S.date]: nextWeightDraftSeq()};
+      S.cfillWeightCanon = {...(S.cfillWeightCanon || {}), [S.date]: makeBodyWeightCanon(el.value, getWeightUnit())};
       if (S.date === todayStr() && !S.qsWeightTouched) {
         const qsEl = $("#qs-weight");
         if (qsEl) {
@@ -16038,7 +16197,10 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", async ev => {
   const el = ev.target;
   if (el.id === "qs-weight") {
-    if (!S.qsWeightTouched || S.qsWeightDraft !== el.value) S.qsWeightDraftSeq = nextWeightDraftSeq();
+    if (!S.qsWeightTouched || S.qsWeightDraft !== el.value) {
+      S.qsWeightDraftSeq = nextWeightDraftSeq();
+      S.qsWeightCanon = makeBodyWeightCanon(el.value, getWeightUnit());
+    }
     S.qsWeightDraft = el.value;
     S.qsWeightTouched = true;
     return;
