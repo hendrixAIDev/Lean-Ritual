@@ -1715,6 +1715,7 @@ const I18N = {
     "share.toastCopied":"已复制分享图到剪贴板",
     "share.toastCopyFail":"当前浏览器不支持复制图片，请点「保存图片」",
     "share.toastDownloaded":"已保存 PNG 分享图",
+    "share.toastDownloadFail":"生成图片失败，请重试",
     "share.toastShareFail":"当前环境无法调起系统分享，请改用保存图片",
     "share.cardBrand":"薄肌日课 · leanritual.app",
     "share.cardWorkoutEyebrow":"训练记录",
@@ -2533,6 +2534,7 @@ const I18N = {
     "share.toastCopied":"Share card copied to clipboard",
     "share.toastCopyFail":"Clipboard image copy is blocked here — tap Download PNG instead",
     "share.toastDownloaded":"PNG share card downloaded",
+    "share.toastDownloadFail":"Could not generate the PNG image — please try again",
     "share.toastShareFail":"System share is unavailable here — tap Download PNG instead",
     "share.cardBrand":"Lean Ritual · leanritual.app",
     "share.cardWorkoutEyebrow":"WORKOUT LOG",
@@ -8341,6 +8343,24 @@ function formatShareVolume(totalVolumeKg, u = getWeightUnit()){
   const str = Number.isFinite(val) ? val.toLocaleString("en-US") : "0";
   return `${str} ${u}`;
 }
+function checkinsUpTo(endDate = todayStr()){
+  const td = endDate || todayStr();
+  return checkins().filter(d => d.date <= td);
+}
+function scoreShareExSets(sets, { timed = false, bwEx = false } = {}){
+  let best = 0;
+  for (const st of (Array.isArray(sets) ? sets : [])) {
+    const r = numOr(st?.r);
+    if (r == null || r <= 0) continue;
+    const w = numOr(st?.w);
+    let sc = 0;
+    if (w != null && w > 0) sc = timed ? (w * 1000 + r) : (w * (1 + r / 30));
+    else if (w === 0 || (w == null && (timed || bwEx))) sc = r;
+    else sc = r;
+    if (sc > best) best = sc;
+  }
+  return best;
+}
 function buildWorkoutShareCardData(date = S.date, plan = null, day = null){
   const resolvedDay = day || S.days?.[date] || null;
   const w = resolvedDay?.workout;
@@ -8388,10 +8408,20 @@ function buildWorkoutShareCardData(date = S.date, plan = null, day = null){
         canon,
         name: exName(rawName || canon),
         bestSet: bestSet || (lang === "en" ? `${exSets} ${fmtPlural(exSets, "set")}` : `${exSets} 组`),
-        isPr: !!(canon && btCanons.has(canon))
+        _score: scoreShareExSets(sets, { timed, bwEx }),
+        isPr: false
       });
     }
   });
+  // Assign PR badge to at most one (the highest-scoring) row per unique canonical breakthrough exercise.
+  const bestRowByCanon = Object.create(null);
+  items.forEach((it, idx) => {
+    if (!it.canon || !btCanons.has(it.canon)) return;
+    const prevIdx = bestRowByCanon[it.canon];
+    if (prevIdx == null || it._score > items[prevIdx]._score) bestRowByCanon[it.canon] = idx;
+  });
+  for (const idx of Object.values(bestRowByCanon)) items[idx].isPr = true;
+  const cleanItems = items.map(({ _score, ...rest }) => rest);
   let metric3Label, metric3Value;
   if (totalVolumeKg > 0) {
     metric3Label = t("share.kpiVolume");
@@ -8403,9 +8433,22 @@ function buildWorkoutShareCardData(date = S.date, plan = null, day = null){
     metric3Label = t("share.kpiReps");
     metric3Value = lang === "en" ? `${fmtBtNum(totalReps)}` : `${fmtBtNum(totalReps)} 次`;
   }
-  const prCount = items.filter(it => it.isPr).length;
-  const visibleItems = items.slice(0, SHARE_WORKOUT_MAX_EX);
-  const overflowCount = Math.max(0, items.length - visibleItems.length);
+  const prCount = cleanItems.filter(it => it.isPr).length;
+  let visibleItems;
+  if (cleanItems.length <= SHARE_WORKOUT_MAX_EX) {
+    visibleItems = cleanItems;
+  } else {
+    // Always keep PR-achieving rows visible (preserving original workout order) even when they occur at index >= SHARE_WORKOUT_MAX_EX.
+    const selected = new Set();
+    cleanItems.forEach((it, idx) => {
+      if (it.isPr && selected.size < SHARE_WORKOUT_MAX_EX) selected.add(idx);
+    });
+    for (let idx = 0; idx < cleanItems.length && selected.size < SHARE_WORKOUT_MAX_EX; idx++) {
+      selected.add(idx);
+    }
+    visibleItems = cleanItems.filter((_, idx) => selected.has(idx));
+  }
+  const overflowCount = Math.max(0, cleanItems.length - visibleItems.length);
   const titleKey = w.key || resolvedPlan?.key;
   const routineName = w.routineName || resolvedPlan?.routineName;
   const title = progTitle(titleKey, routineName);
@@ -8439,7 +8482,7 @@ function buildWorkoutShareCardData(date = S.date, plan = null, day = null){
 function buildWeightTrendShareCardData({ privacyMode = getShareTrendPrivacyMode(), endDate = todayStr() } = {}){
   const mode = privacyMode === "exact" ? "exact" : "delta";
   const td = endDate || todayStr();
-  const all = checkins().filter(d => d.date <= td);
+  const all = checkinsUpTo(td);
   if (all.length < 2) return null;
   let cs = all.filter(d => diffDays(td, d.date) < 42);
   if (cs.length < 2) cs = all.slice(-42);
@@ -9100,13 +9143,13 @@ function openShareCard(kind, { date = S.date, triggerId = null } = {}){
   if (kind === "workout") {
     const payload = buildWorkoutShareCardData(date);
     if (!payload) { toast(t("share.workoutNeedDone")); return; }
-    S.shareCard = { kind: "workout", date, busy: false, triggerId };
+    S.shareCard = { kind: "workout", date, busy: false, seq: 0, exportToken: 0, triggerId };
   } else if (kind === "trend") {
     const td = todayStr();
     const mode = getShareTrendPrivacyMode();
     const payload = buildWeightTrendShareCardData({ privacyMode: mode, endDate: td });
     if (!payload) { toast(t("share.trendNeedMore")); return; }
-    S.shareCard = { kind: "trend", date: td, privacyMode: mode, busy: false, triggerId };
+    S.shareCard = { kind: "trend", date: td, privacyMode: mode, busy: false, seq: 0, exportToken: 0, triggerId };
   } else {
     return;
   }
@@ -9114,19 +9157,73 @@ function openShareCard(kind, { date = S.date, triggerId = null } = {}){
   focusEl($("#share-close-btn") || $("#share-native-btn") || $("#share-download-btn"));
 }
 function closeShareCard({ restoreFocus = true } = {}){
-  const trig = S.shareCard?.triggerId;
+  const sc = S.shareCard;
+  const trig = sc?.triggerId;
+  if (sc) {
+    sc.seq = (sc.seq || 0) + 1;
+    sc.exportToken = (sc.exportToken || 0) + 1;
+    sc.busy = false;
+  }
   S.shareCard = null;
   render();
   if (restoreFocus && trig) focusEl($(`#${trig}`));
 }
+function syncShareBusyUi(){
+  const dis = !!S.shareCard?.busy;
+  for (const id of ["share-native-btn", "share-copy-btn", "share-download-btn"]) {
+    const el = $(`#${id}`);
+    if (el) el.disabled = dis;
+  }
+}
+function isShareExportStale(sc, snap){
+  return !sc
+    || S.shareCard !== sc
+    || (sc.seq || 0) !== snap.seq
+    || (sc.exportToken || 0) !== snap.exportToken
+    || sc.privacyMode !== snap.privacyMode
+    || sc.kind !== snap.kind
+    || sc.date !== snap.date;
+}
+function renderExportShareCanvas(){
+  const payload = currentShareCardPayload();
+  if (!payload) return null;
+  const canvas = typeof document !== "undefined" && typeof document.createElement === "function"
+    ? document.createElement("canvas")
+    : $("#share-card-canvas");
+  if (!canvas || !renderShareCardToCanvas(canvas, payload)) return null;
+  return canvas;
+}
+function beginShareExport(sc){
+  const exportCanvas = renderExportShareCanvas();
+  if (!exportCanvas) return null;
+  const token = (sc.exportToken || 0) + 1;
+  sc.exportToken = token;
+  const snap = {
+    seq: sc.seq || 0,
+    exportToken: token,
+    privacyMode: sc.privacyMode,
+    kind: sc.kind,
+    date: sc.date
+  };
+  sc.busy = true;
+  syncShareBusyUi();
+  return { exportCanvas, snap };
+}
+function finishShareExport(sc, snap){
+  if (sc && snap && S.shareCard === sc && (sc.exportToken || 0) === snap.exportToken) {
+    sc.busy = false;
+    syncShareBusyUi();
+  }
+}
 async function handleShareDownload(){
   const sc = S.shareCard;
   if (!sc || sc.busy) return;
-  const canvas = $("#share-card-canvas");
-  if (!canvas) return;
-  sc.busy = true;
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
   try {
-    const blob = await canvasToPngBlob(canvas);
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
     const filename = sanitizeShareFilename(sc.kind, sc.date);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -9137,42 +9234,48 @@ async function handleShareDownload(){
     a.remove();
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1000);
     toast(t("share.toastDownloaded"));
+  } catch {
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastDownloadFail"));
   } finally {
-    if (S.shareCard === sc) sc.busy = false;
+    finishShareExport(sc, snap);
   }
 }
 async function handleShareCopy(){
   const sc = S.shareCard;
   if (!sc || sc.busy) return;
-  const canvas = $("#share-card-canvas");
-  if (!canvas || !canCopyPng()) { toast(t("share.toastCopyFail")); return; }
-  sc.busy = true;
+  if (!canCopyPng()) { toast(t("share.toastCopyFail")); return; }
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
   try {
-    const blob = await canvasToPngBlob(canvas);
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    toast(t("share.toastCopied"));
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastCopied"));
   } catch {
-    toast(t("share.toastCopyFail"));
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastCopyFail"));
   } finally {
-    if (S.shareCard === sc) sc.busy = false;
+    finishShareExport(sc, snap);
   }
 }
 async function handleShareNative(){
   const sc = S.shareCard;
   if (!sc || sc.busy) return;
-  const canvas = $("#share-card-canvas");
-  if (!canvas || !canWebSharePng()) { toast(t("share.toastShareFail")); return; }
-  sc.busy = true;
+  if (!canWebSharePng()) { toast(t("share.toastShareFail")); return; }
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
   try {
-    const blob = await canvasToPngBlob(canvas);
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
     const filename = sanitizeShareFilename(sc.kind, sc.date);
     const file = new File([blob], filename, { type: "image/png" });
     const title = sc.kind === "trend" ? t("share.modalTrendTitle") : t("share.modalWorkoutTitle");
     await navigator.share({ files: [file], title });
   } catch (e) {
-    if (e?.name !== "AbortError") toast(t("share.toastShareFail"));
+    if (e?.name !== "AbortError" && !isShareExportStale(sc, snap)) toast(t("share.toastShareFail"));
   } finally {
-    if (S.shareCard === sc) sc.busy = false;
+    finishShareExport(sc, snap);
   }
 }
 function missingWeightModalHtml(date){
@@ -9349,7 +9452,7 @@ function viewToday(){
   // 打卡
   const c = day.checkin || {}, cf = S.cfill?.[date] || {}, u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u];
   const cv = k => Object.prototype.hasOwnProperty.call(cf, k) ? cf[k] : (k === "weight" && c.weight != null ? fmtBodyWtInput(c.weight, u) : (c[k] ?? ""));
-  const showTodayShareTrend = !!(day.checkin && numOr(day.checkin.weight) != null && checkins().length >= 3 && !(isQuickstartVisible() && quickstartDoneCount() < 4));
+  const showTodayShareTrend = !!(day.checkin && numOr(day.checkin.weight) != null && checkinsUpTo(todayStr()).length >= 3 && !(isQuickstartVisible() && quickstartDoneCount() < 4));
   html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.checkinTitle") : t("today.checkinTitleDay"))}</h2><div class="checkin-head-acts">${showTodayShareTrend ? `<button type="button" class="chip" id="today-share-trend-btn" data-act="share-trend">${esc(t("share.trendChip"))}</button>` : ""}${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div></div>
     <p class="small muted">${esc(t("today.checkinHint"))}</p>
     <div class="grid2">
@@ -11659,7 +11762,7 @@ function viewLog(){
   const daysPg = paginate(pageItems("daily"), "daily");
   const w7 = Object.values(S.days).filter(d => diffDays(td, d.date) < 7 && d.workout?.done).length;
   return `<div class="stack"><div class="hero"><div class="row between"><div><span class="eyebrow">${esc(t("log.eyebrow"))}</span><h1>${esc(t("log.title"))}</h1></div><button type="button" class="chip" id="log-jump-lift" data-act="jump-lift">${esc(t("log.jumpLift"))}</button></div></div>
-  <section class="card" id="log-weight-card"><div class="row between"><h2>${esc(t("log.weightTitle"))}</h2>${checkins().length >= 2 ? `<button type="button" class="btn small" id="share-trend-card-btn" data-act="share-trend">${esc(t("share.trendBtn"))}</button>` : ""}</div><div class="kpis">
+  <section class="card" id="log-weight-card"><div class="row between"><h2>${esc(t("log.weightTitle"))}</h2>${checkinsUpTo(td).length >= 2 ? `<button type="button" class="btn small" id="share-trend-card-btn" data-act="share-trend">${esc(t("share.trendBtn"))}</button>` : ""}</div><div class="kpis">
     <div class="kpi"><span class="v">${a7?fmtBodyWt(a7, u, { fixed: 1 }):"–"}</span><span class="k">${esc(t("log.kpiWeight", {u}))}</span></div>
     <div class="kpi"><span class="v" style="color:${rate==null?"inherit":rateColor(rate)}">${rate==null?"–":(rate>0?"+":"")+rate.toFixed(2)+"%"}</span><span class="k">${esc(t("log.kpiRate"))}</span></div>
     <div class="kpi"><span class="v">${w7}/${getDaysPerWeek(S.profile)}</span><span class="k">${esc(t("log.kpiWorkouts"))}</span></div>
@@ -14250,6 +14353,9 @@ document.addEventListener("click", async ev => {
       if (!S.shareCard || S.shareCard.kind !== "trend") break;
       const next = setShareTrendPrivacyMode(v);
       S.shareCard.privacyMode = next;
+      S.shareCard.seq = (S.shareCard.seq || 0) + 1;
+      S.shareCard.exportToken = (S.shareCard.exportToken || 0) + 1;
+      S.shareCard.busy = false;
       render();
       focusEl($(`#share-privacy-${next}`));
       break;

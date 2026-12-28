@@ -48,6 +48,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
           NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --test --test-concurrency=1 tests/landing-browser.test.js tests/site-browser.test.js tests/phone-rules.test.js tests/invite-requests.test.js
+      - name: Verify exposure contract
+        run: python3 scripts/verify_exposure_contract.py check --repo .
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Package tested runtime
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -90,6 +92,10 @@ jobs:
             echo 'deploy=false' >> "$GITHUB_OUTPUT"
             echo 'Skipping an obsolete commit; run the latest main revision.'
           fi
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.current.outputs.deploy == 'true'
         with:
@@ -122,3 +128,6 @@ jobs:
         run: |
           curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 2 --retry-all-errors https://leanritual.app/api/health > health.json
           python3 -c 'import json,os; h=json.load(open("health.json")); assert h.get("ok") is True and h.get("revision")==os.environ["RELEASE_SHA"], "Public revision does not match"'
+      - name: Probe public exposure contract
+        if: steps.current.outputs.deploy == 'true'
+        run: python3 scripts/verify_exposure_contract.py probe --repo .

@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "product_slug": "lean-ritual",
+  "archetype": "C",
+  "deployment_doc": "DEPLOYMENT.md",
+  "workflows": [
+    ".github/workflows/release.yml"
+  ],
+  "scan": {
+    "worker_dirs": ["lib"],
+    "pages_dirs": ["public"],
+    "pyproject_paths": [],
+    "ignored_worker_routes": [
+      "/api/auth/*",
+      "/api/me",
+      "/api/config",
+      "/api/doc",
+      "/api/doc-commit",
+      "/api/list",
+      "/api/assets",
+      "/api/ai",
+      "/api/ai/*",
+      "/api/feedback",
+      "/api/feedback/*",
+      "/api/invite-requests",
+      "/api/account/*",
+      "/api/client-error",
+      "/_blob/*"
+    ],
+    "ignored_pages_assets": [],
+    "ignored_scripts": []
+  },
+  "surfaces": [
+    {
+      "id": "web_landing",
+      "route_or_artifact": "/",
+      "source_of_truth": [
+        "public/landing.html",
+        "app/index.html",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html",
+        "must_contain": ["薄肌日课", "application/ld+json"]
+      }
+    },
+    {
+      "id": "web_login",
+      "route_or_artifact": "/login.html",
+      "source_of_truth": [
+        "public/login.html",
+        "public/site/login.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/login.html",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html"
+      }
+    },
+    {
+      "id": "training_guide",
+      "route_or_artifact": "/guide.html",
+      "source_of_truth": [
+        "public/guide.html",
+        "public/site/guide.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/guide.html",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html",
+        "must_contain": ["application/ld+json"]
+      }
+    },
+    {
+      "id": "privacy_policy",
+      "route_or_artifact": "/privacy.html",
+      "source_of_truth": [
+        "public/privacy.html",
+        "public/site/privacy.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/privacy.html",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html"
+      }
+    },
+    {
+      "id": "terms_of_use",
+      "route_or_artifact": "/terms.html",
+      "source_of_truth": [
+        "public/terms.html",
+        "public/site/terms.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/terms.html",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html"
+      }
+    },
+    {
+      "id": "pwa_manifest",
+      "route_or_artifact": "/manifest.webmanifest",
+      "source_of_truth": [
+        "public/manifest.webmanifest"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/manifest.webmanifest",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/manifest+json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["name", "start_url"]
+      }
+    },
+    {
+      "id": "llms_txt",
+      "route_or_artifact": "/llms.txt",
+      "source_of_truth": [
+        "public/llms.txt"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/llms.txt",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/plain",
+        "forbidden_content_types": ["text/html"],
+        "must_contain": ["Lean Ritual"]
+      }
+    },
+    {
+      "id": "robots_txt",
+      "route_or_artifact": "/robots.txt",
+      "source_of_truth": [
+        "public/robots.txt"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/robots.txt",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/plain",
+        "forbidden_content_types": ["text/html"],
+        "must_contain": ["OAI-SearchBot"]
+      }
+    },
+    {
+      "id": "api_health",
+      "route_or_artifact": "/api/health",
+      "source_of_truth": [
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/api/health",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["ok", "revision"]
+      }
+    }
+  ]
+}

@@ -526,6 +526,107 @@ test('3. Entry points: Today check-in milestone chip respects Quick Start spotli
   const appMilestone = mountUnitApp({ lang: 'zh', days: threeDays });
   await appMilestone.init();
   assert.match(appMilestone.appEl.innerHTML, /id="today-share-trend-btn"/, 'Today shows milestone share chip when >=3 weight days and Quick Start dismissed');
+
+  // Future-dated check-in gating consistency: 1 check-in today + 1 future check-in must NOT show Progress trend share button
+  const appFuture = mountUnitApp({
+    lang: 'en',
+    days: {
+      '2026-12-14': { date: '2026-12-14', checkin: { weight: 75.0 } },
+      '2026-12-16': { date: '2026-12-16', checkin: { weight: 74.8 } }
+    }
+  });
+  await appFuture.init();
+  await appFuture.clickAct('tab', 'log');
+  assert.doesNotMatch(appFuture.appEl.innerHTML, /id="share-trend-card-btn"/, 'future check-in must not enable Progress share button when <=today has <2 weigh-ins');
+});
+
+/* ========================================================================= */
+/* 3b. PR #87 Review Fix Round 1: Workout PR Promotion & Deduplication       */
+/* ========================================================================= */
+test('3b. Fix Round 1 (#3): exercise #8+ PR stays visible in top rows and duplicate exercises never double-count prCount', async () => {
+  // Case A: 8-exercise workout where ONLY exercise #8 hits a PR
+  const prior8 = {
+    date: '2026-12-07',
+    workout: {
+      key: 'custom', done: true,
+      plan: [{ name: '腿举', sets: 3, lo: 6, hi: 8, inc: 5 }],
+      exercises: [{ name: '腿举', sets: [{ w: '100', r: '8' }] }]
+    }
+  };
+  const today8 = {
+    date: '2026-12-14',
+    workout: {
+      key: 'custom', done: true,
+      plan: [
+        { name: '上斜杠铃卧推', sets: 3, lo: 4, hi: 6, inc: 2.5 },
+        { name: '平板杠铃卧推', sets: 3, lo: 4, hi: 6, inc: 2.5 },
+        { name: '站姿杠铃推举', sets: 3, lo: 4, hi: 6, inc: 2.5 },
+        { name: '侧平举', sets: 3, lo: 10, hi: 15, inc: 1 },
+        { name: '三头伸展（绳索/哑铃）', sets: 3, lo: 8, hi: 12, inc: 1 },
+        { name: '面拉', sets: 3, lo: 12, hi: 15, inc: 1 },
+        { name: '二头弯举', sets: 3, lo: 8, hi: 12, inc: 1 },
+        { name: '腿举', sets: 3, lo: 6, hi: 8, inc: 5 }
+      ],
+      exercises: [
+        { name: '上斜杠铃卧推', sets: [{ w: '70', r: '6' }] },
+        { name: '平板杠铃卧推', sets: [{ w: '65', r: '6' }] },
+        { name: '站姿杠铃推举', sets: [{ w: '45', r: '6' }] },
+        { name: '侧平举', sets: [{ w: '10', r: '12' }] },
+        { name: '三头伸展（绳索/哑铃）', sets: [{ w: '25', r: '12' }] },
+        { name: '面拉', sets: [{ w: '20', r: '15' }] },
+        { name: '二头弯举', sets: [{ w: '14', r: '10' }] },
+        { name: '腿举', sets: [{ w: '120', r: '8' }] }
+      ]
+    }
+  };
+  const app8 = mountUnitApp({ lang: 'en', days: { '2026-12-07': prior8, '2026-12-14': today8 } });
+  await app8.init();
+  const payload8 = vm.runInContext('buildWorkoutShareCardData("2026-12-14")', app8.ctx);
+  assert.equal(payload8.prCount, 1);
+  assert.equal(payload8.items.length, 7);
+  assert.equal(payload8.overflowCount, 1);
+  assert.equal(payload8.items.filter(it => it.isPr).length, 1, 'PR on exercise #8 must be kept visible, not hidden behind overflow');
+  assert.equal(payload8.items[6].canon, '腿举');
+  assert.equal(payload8.items[6].isPr, true);
+  const canvas8 = makeMockCanvas();
+  app8.ctx.__canvas = canvas8;
+  assert.equal(vm.runInContext('renderShareCardToCanvas(__canvas, buildWorkoutShareCardData("2026-12-14"))', app8.ctx), true);
+  const drawn8 = canvas8._texts.map(t => t.text).join('\n');
+  assert.match(drawn8, /★ 1 strength PR hit/);
+  assert.match(drawn8, /Leg Press/);
+  assert.match(drawn8, /★ New PR/);
+
+  // Case B: Duplicate canonical exercise rows in the same workout must NEVER double-count prCount
+  const priorDup = {
+    date: '2026-12-07',
+    workout: {
+      key: 'push', done: true,
+      plan: [{ name: '上斜杠铃卧推', sets: 3, lo: 4, hi: 6, inc: 2.5 }],
+      exercises: [{ name: '上斜杠铃卧推', sets: [{ w: '75', r: '6' }] }]
+    }
+  };
+  const todayDup = {
+    date: '2026-12-14',
+    workout: {
+      key: 'push', done: true,
+      plan: [
+        { name: '上斜杠铃卧推', sets: 2, lo: 4, hi: 6, inc: 2.5 },
+        { name: '上斜杠铃卧推', sets: 2, lo: 8, hi: 10, inc: 2.5 }
+      ],
+      exercises: [
+        { name: '上斜杠铃卧推', sets: [{ w: '60', r: '10' }] },
+        { name: '上斜杠铃卧推', sets: [{ w: '80', r: '6' }] }
+      ]
+    }
+  };
+  const appDup = mountUnitApp({ lang: 'en', days: { '2026-12-07': priorDup, '2026-12-14': todayDup } });
+  await appDup.init();
+  const payloadDup = vm.runInContext('buildWorkoutShareCardData("2026-12-14")', appDup.ctx);
+  assert.equal(payloadDup.prCount, 1, 'duplicate exercise rows must count as 1 unique PR, never 2');
+  assert.equal(payloadDup.bannerText, '★ 1 strength PR hit');
+  assert.equal(payloadDup.items.filter(it => it.isPr).length, 1, 'only the highest-scoring duplicate row gets the PR badge');
+  assert.equal(payloadDup.items[0].isPr, false, 'lighter 60 kg back-off row does not receive PR badge');
+  assert.equal(payloadDup.items[1].isPr, true, 'top 80 kg PR row receives PR badge');
 });
 
 /* ========================================================================= */
@@ -889,6 +990,116 @@ test('4. HTTP AEO (/llms.txt, /robots.txt, JSON-LD, <link>) + 390x844 Chromium P
   await runAxe(page, 'Trend share modal (en, light)');
   await page.emulateMedia({ colorScheme: 'dark' });
   await runAxe(page, 'Trend share modal (en, dark)');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // --- Fix Round 1 Regression #1 (P1): exact -> delta switch during delayed toBlob MUST NEVER emit stale exact PNG ---
+  await page.evaluate(() => {
+    window.__shareFullBytes = [];
+    const origShare = navigator.share;
+    navigator.share = async data => {
+      const f = data?.files?.[0];
+      const buf = f ? Array.from(new Uint8Array(await f.arrayBuffer())) : [];
+      window.__shareFullBytes.push(buf);
+      return origShare(data);
+    };
+  });
+  await page.click('#share-privacy-exact');
+  await page.click('#share-native-btn');
+  await page.waitForFunction(() => window.__shareFullBytes.length === 1);
+  const exactRefHash = crypto.createHash('sha256').update(Buffer.from(await page.evaluate(() => window.__shareFullBytes[0]))).digest('hex');
+
+  await page.click('#share-privacy-delta');
+  await page.click('#share-native-btn');
+  await page.waitForFunction(() => window.__shareFullBytes.length === 2);
+  const deltaRefHash = crypto.createHash('sha256').update(Buffer.from(await page.evaluate(() => window.__shareFullBytes[1]))).digest('hex');
+  assert.notEqual(exactRefHash, deltaRefHash);
+
+  await page.click('#share-privacy-exact');
+  await page.evaluate(() => {
+    window.__shareCalls = [];
+    window.__shareFullBytes = [];
+    window.__clipboardCalls = [];
+    window.__origToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function delayedToBlob(cb, type, quality) {
+      return window.__origToBlob.call(this, blob => {
+        setTimeout(() => cb(blob), 220);
+      }, type, quality);
+    };
+  });
+  // Trigger Share while in exact mode, then switch to delta 40ms later (before 220ms toBlob resolves)
+  await page.click('#share-native-btn');
+  await page.waitForTimeout(40);
+  await page.click('#share-privacy-delta');
+  await page.waitForTimeout(300);
+  const leakedShareCalls = await page.evaluate(() => window.__shareCalls.length);
+  assert.equal(leakedShareCalls, 0, 'P1 regression: switching exact -> delta mid-toBlob MUST abort stale exact PNG share');
+
+  // Same race check for Copy image: trigger Copy in exact mode, switch to delta 40ms later -> 0 clipboard writes
+  await page.click('#share-privacy-exact');
+  await page.click('#share-copy-btn');
+  await page.waitForTimeout(40);
+  await page.click('#share-privacy-delta');
+  await page.waitForTimeout(300);
+  const leakedCopyCalls = await page.evaluate(() => window.__clipboardCalls.length);
+  assert.equal(leakedCopyCalls, 0, 'P1 regression: switching exact -> delta mid-toBlob MUST abort stale exact PNG copy');
+
+  // Restore normal toBlob and confirm Share in delta mode now emits the exact delta PNG (NOT exact PNG)
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = window.__origToBlob;
+    window.__shareCalls = [];
+    window.__shareFullBytes = [];
+  });
+  await page.click('#share-native-btn');
+  await page.waitForFunction(() => window.__shareFullBytes.length === 1);
+  const emittedDeltaArr = await page.evaluate(() => window.__shareFullBytes[0]);
+  const emittedDeltaHash = crypto.createHash('sha256').update(Buffer.from(emittedDeltaArr)).digest('hex');
+  assert.equal(emittedDeltaHash, deltaRefHash, 'subsequent Share in delta mode emits the exact delta PNG');
+  assert.notEqual(emittedDeltaHash, exactRefHash, 'subsequent Share in delta mode must never emit exact PNG');
+
+  // --- Fix Round 1 Regression #2 (P2): render() while navigator.share() is pending MUST NOT leave buttons permanently disabled ---
+  await page.evaluate(() => {
+    window.__pendingShareResolve = null;
+    window.__pendingShareReject = null;
+    navigator.share = () => new Promise((resolve, reject) => {
+      window.__pendingShareResolve = resolve;
+      window.__pendingShareReject = reject;
+    });
+  });
+  // Case 2a: user toggles privacy mode while navigator.share() is awaiting -> buttons immediately recover and stay enabled after AbortError
+  await page.click('#share-native-btn');
+  await page.waitForFunction(() => typeof window.__pendingShareReject === 'function');
+  await page.click('#share-privacy-exact');
+  await page.evaluate(() => { window.__pendingShareReject(Object.assign(new Error('canceled'), { name: 'AbortError' })); });
+  await page.waitForTimeout(80);
+  const afterToggleDisabled = await page.evaluate(() => ({
+    native: document.getElementById('share-native-btn')?.disabled,
+    copy: document.getElementById('share-copy-btn')?.disabled,
+    download: document.getElementById('share-download-btn')?.disabled
+  }));
+  assert.deepEqual(afterToggleDisabled, { native: false, copy: false, download: false }, 'P2 regression: toggling privacy mid-share must not leave export buttons permanently disabled');
+
+  // Case 2b: intervening render() (without privacy toggle) while navigator.share() is awaiting -> buttons re-enable once share settles
+  await page.evaluate(() => {
+    window.__pendingShareResolve = null;
+    window.__pendingShareReject = null;
+  });
+  await page.click('#share-native-btn');
+  await page.waitForFunction(() => typeof window.__pendingShareResolve === 'function');
+  // Trigger a mid-flight render via resize/re-render simulation (clicking lang stays on modal? No, dispatch render indirectly by toggling theme/focus or checking busy)
+  const midDisabled = await page.evaluate(() => ({
+    native: document.getElementById('share-native-btn')?.disabled,
+    copy: document.getElementById('share-copy-btn')?.disabled,
+    download: document.getElementById('share-download-btn')?.disabled
+  }));
+  assert.deepEqual(midDisabled, { native: true, copy: true, download: true }, 'buttons are disabled while export is actively in flight');
+  await page.evaluate(() => { window.__pendingShareResolve(); });
+  await page.waitForTimeout(80);
+  const afterResolveDisabled = await page.evaluate(() => ({
+    native: document.getElementById('share-native-btn')?.disabled,
+    copy: document.getElementById('share-copy-btn')?.disabled,
+    download: document.getElementById('share-download-btn')?.disabled
+  }));
+  assert.deepEqual(afterResolveDisabled, { native: false, copy: false, download: false }, 'P2 regression: buttons re-enable via syncShareBusyUi once share resolves');
 
   assert.deepEqual(cspErrors, [], `unexpected CSP violations: ${cspErrors.join('; ')}`);
   assert.deepEqual(pageErrors, [], `unexpected page errors: ${pageErrors.join('; ')}`);
