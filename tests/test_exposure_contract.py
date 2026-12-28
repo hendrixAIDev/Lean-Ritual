@@ -44,6 +44,7 @@ class ExposureContractTests(unittest.TestCase):
             (repo / "app").mkdir()
             shutil.copy2(ROOT / "app" / "index.html", repo / "app" / "index.html")
             (repo / "lib").mkdir()
+            shutil.copy2(ROOT / "lib" / "stripe-billing.js", repo / "lib" / "stripe-billing.js")
             (repo / "public" / "site").mkdir(parents=True)
             for name in ("landing.html", "login.html", "guide.html", "privacy.html", "terms.html", "manifest.webmanifest", "llms.txt", "robots.txt"):
                 shutil.copy2(ROOT / "public" / name, repo / "public" / name)

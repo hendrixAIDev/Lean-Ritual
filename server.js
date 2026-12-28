@@ -45,6 +45,10 @@ const CFG = {
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
   googleMockBase: process.env.GOOGLE_OAUTH_MOCK_BASE || "",
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || "",
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || "",
+  stripeWebhookSecretPrevious: process.env.STRIPE_WEBHOOK_SECRET_PREVIOUS || "",
+  stripeApiBase: process.env.STRIPE_API_BASE_URL || "",
   alertUrl: typeof process.env.ALERT_URL === "string" ? process.env.ALERT_URL.trim() : "",
   cookieSecure: process.env.COOKIE_SECURE === "1",         // 走 HTTPS 时设为 1
   trustProxy: process.env.TRUST_PROXY === "1",             // 在 Caddy/Nginx 后面时设为 1，按 X-Forwarded-For 限流
@@ -149,6 +153,15 @@ const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.
 const aiCredits = require("./lib/ai-credits").createAiCredits(db, {
   freeDailyCap: Number.isSafeInteger(CFG.aiFreeDailyCap) && CFG.aiFreeDailyCap >= 1 ? CFG.aiFreeDailyCap : 12
 });
+const stripeBilling = require("./lib/stripe-billing").createStripeBilling(db, {
+  secretKey: CFG.stripeSecretKey,
+  webhookSecret: CFG.stripeWebhookSecret,
+  webhookSecretPrevious: CFG.stripeWebhookSecretPrevious,
+  stripeApiBase: CFG.stripeApiBase,
+  publicOrigin: CFG.authBaseURL,
+  aiCredits,
+});
+const getCreditsStatus = user => ({ ...aiCredits.getStatus(user), hasBillingPortal: stripeBilling.hasCustomerForUser(user.id) });
 const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang, aiCredits });
 const { importRoutinesWithAI } = require("./lib/routine-import");
 const clientErrors = require("./lib/client-errors").createClientErrors({
@@ -256,6 +269,13 @@ async function handle(req, res){
     return res.end();
   }
   if (p.startsWith("/api/auth/")) return authentication.handle(req, res);
+  if (p === "/api/stripe/webhook") {
+    if (m !== "POST") throw httpErr(405, "method");
+    const rawBody = await readBody(req, 1024 * 1024);
+    const sig = typeof req.headers["stripe-signature"] === "string" ? req.headers["stripe-signature"] : "";
+    const result = await stripeBilling.handleWebhook(rawBody, sig);
+    return send(res, 200, result);
+  }
   if (p === "/api/client-error") {
     return clientErrors.handle(req, res, { getUser: () => authentication.telemetryUser(req), ip: clientIP(req), readBody });
   }
@@ -271,6 +291,7 @@ async function handle(req, res){
     return send(res, 200, { ok: true, ...(releaseRevision ? { revision: releaseRevision } : {}) });
   }
   if (p === "/api/config" && m === "GET") return send(res, 200, { allowSignup: true, invite: false, ai: aiProxy.enabled, googleAuth: Boolean(authentication?.googleEnabled) });
+  if (p === "/api/billing/config" && m === "GET") return send(res, 200, stripeBilling.getConfig());
   if (p === "/api/invite-requests") {
     if (m !== "POST") throw httpErr(405, "method");
     const raw = await readInviteRequestBody(req, res, {
@@ -318,7 +339,7 @@ async function handle(req, res){
       return;
     }
     if (p === "/api/me" && m === "GET") {
-      const credits = aiCredits.getStatus(user);
+      const credits = getCreditsStatus(user);
       return send(res, 200, {
         id: user.id,
         username: user.username,
@@ -337,6 +358,7 @@ async function handle(req, res){
         aiModel: aiProxy.model,
         aiBudget: aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null,
         aiCredits: credits,
+        billing: stripeBilling.getConfig(),
         consentVersion: user.consentVersion || null,
         consentedAt: user.consentedAt || null,
         requiredConsentVersion: CONSENT_VERSION,
@@ -374,6 +396,28 @@ async function handle(req, res){
       const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
       const resVerify = await authentication.resendVerificationForUser(user, { lang });
       return send(res, 200, resVerify);
+    }
+    if (p === "/api/billing/checkout" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const result = await stripeBilling.createCheckoutSession(user, { ...b, lang });
+      return send(res, 200, result);
+    }
+    if (p === "/api/billing/portal" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const result = await stripeBilling.createPortalSession(user, { ...b, lang });
+      return send(res, 200, result);
+    }
+    if (p === "/api/billing/reconcile" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const result = await stripeBilling.reconcileCheckoutSession(user, b?.sessionId);
+      const credits = result.aiCredits ? getCreditsStatus(user) : null;
+      const headers = credits ? { "X-Bojin-AI-Credits": JSON.stringify(credits) } : {};
+      return send(res, 200, { ...result, ...(credits ? { aiCredits: credits } : {}) }, headers);
     }
     if (p === "/api/doc-commit" && m === "POST") {
       docQuota.throttle(user.id, res);
@@ -469,14 +513,14 @@ async function handle(req, res){
       try {
         const result = await aiProxy(user, b);
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
-        const credits = aiCredits.getStatus(user);
+        const credits = getCreditsStatus(user);
         const headers = { "X-Bojin-AI-Credits": JSON.stringify(credits) };
         if (budget) headers["X-Bojin-AI-Budget"] = JSON.stringify(budget);
         return send(res, 200, result, headers);
       } catch (err) {
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
         if (budget) res.setHeader("X-Bojin-AI-Budget", JSON.stringify(budget));
-        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(aiCredits.getStatus(user))); } catch {}
+        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(getCreditsStatus(user))); } catch {}
         throw err;
       }
     }
@@ -486,14 +530,14 @@ async function handle(req, res){
       try {
         const result = await importRoutinesWithAI(aiProxy, user, b, { getUserLang });
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
-        const credits = aiCredits.getStatus(user);
+        const credits = getCreditsStatus(user);
         const headers = { "X-Bojin-AI-Credits": JSON.stringify(credits) };
         if (budget) headers["X-Bojin-AI-Budget"] = JSON.stringify(budget);
         return send(res, 200, result, headers);
       } catch (err) {
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
         if (budget) res.setHeader("X-Bojin-AI-Budget", JSON.stringify(budget));
-        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(aiCredits.getStatus(user))); } catch {}
+        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(getCreditsStatus(user))); } catch {}
         throw err;
       }
     }
@@ -615,7 +659,7 @@ async function cli(args){
   const server = http.createServer((req, res) => {
     handle(req, res).catch(e => {
       const status = e.status || 500; if (status >= 500) console.error("request failed", e.code || "server_error");
-      if (!res.headersSent) send(res, status, { error: e.code || "server_error", message: status >= 500 && !e.code ? "服务器出错" : e.message });
+      if (!res.headersSent) send(res, status, { error: e.code || "server_error", message: status >= 500 && !e.code ? "服务器出错" : e.message, ...(e.extra && typeof e.extra === "object" ? e.extra : {}) });
       else res.destroy();
     });
   });

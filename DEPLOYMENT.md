@@ -28,6 +28,7 @@ Lean Ritual (`https://leanritual.app`) is a self-hosted Node 24 + SQLite + Bette
 | `llms_txt` | `/llms.txt` | `public/llms.txt` | `deploy` | `push:main` | `GET https://leanritual.app/llms.txt` -> 200 `text/plain` (forbid `text/html`) |
 | `robots_txt` | `/robots.txt` | `public/robots.txt` | `deploy` | `push:main` | `GET https://leanritual.app/robots.txt` -> 200 `text/plain` (forbid `text/html`) |
 | `api_health` | `/api/health` | `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/api/health` -> 200 `application/json` (forbid `text/html`) |
+| `api_billing_config` | `/api/billing/config` | `server.js`, `lib/stripe-billing.js` | `deploy` | `push:main` | `GET https://leanritual.app/api/billing/config` -> 200 `application/json` (forbid `text/html`) |
 <!-- EXPOSURE-DEPLOY-MATRIX:END -->
 
 ## Local Verification Commands
