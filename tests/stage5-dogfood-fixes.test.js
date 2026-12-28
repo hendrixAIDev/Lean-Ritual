@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
+const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
@@ -45,18 +46,31 @@ function sha256File(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 }
 
-function startLocalServer(t) {
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+    srv.on("error", reject);
+  });
+}
+
+async function startLocalServer(t, { withDir = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-s5-fixes-"));
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["server.js"], {
     cwd: ROOT,
     env: {
       ...process.env,
       HOST: "127.0.0.1",
-      PORT: "0",
+      PORT: String(port),
       DATA_DIR: dir,
       MAIL_MODE: "file",
       COOKIE_SECURE: "0",
-      AUTH_BASE_URL: "http://127.0.0.1:8080",
+      AUTH_BASE_URL: baseUrl,
       AUTH_SECRET: "stage5-fixes-test-secret-with-32-chars-minimum",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -69,16 +83,15 @@ function startLocalServer(t) {
     }
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return new Promise((resolve, reject) => {
+  await new Promise((resolve, reject) => {
     let buf = "", errBuf = "";
     const timer = setTimeout(() => reject(new Error("server startup timeout: " + errBuf + buf)), 10000);
     child.stderr.on("data", d => { errBuf += d.toString(); });
     child.stdout.on("data", d => {
       buf += d.toString();
-      const m = buf.match(/:(\d+)/);
-      if (m) {
+      if (buf.includes(`:${port}`)) {
         clearTimeout(timer);
-        resolve(`http://127.0.0.1:${m[1]}`);
+        resolve();
       }
     });
     child.once("exit", code => {
@@ -86,6 +99,7 @@ function startLocalServer(t) {
       reject(new Error(`server exited early (${code}): ${errBuf}`));
     });
   });
+  return withDir ? { baseUrl, dir } : baseUrl;
 }
 
 test("double npm run build is byte-deterministic for index.html, csp-hashes.json, and leanritual-cli.tgz", () => {
@@ -474,6 +488,211 @@ test("HTTP E2E Round 2 regressions: fractional reps rejected without clobbering 
     body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" }),
   });
   assert.equal(pingAfterLogout.status, 401, "Online auth logout must revoke g2 grant on server");
+});
+
+test("HTTP E2E Round 3 regressions: CLI auth logout never claims remoteRevoked without HTTP 2xx, handles LEANRITUAL_TOKEN/--token, and POST /oauth/revoke is strictly idempotent across disconnect->reconnect->retry", async t => {
+  const { baseUrl, dir } = await startLocalServer(t, { withDir: true });
+  const cli = path.join(ROOT, "bin/leanritual.js");
+  const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-r3-logout-"));
+  t.after(() => fs.rmSync(cfgDir, { recursive: true, force: true }));
+
+  // Helper: register a verified email user + session cookie, and authorize a given client_id cleanly.
+  const email = "round3-oauth@example.com";
+  const password = "Round3StrongPassword!123";
+  const signUpRes = await fetch(baseUrl + "/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: baseUrl, "X-Bojin": "1" },
+    body: JSON.stringify({
+      email,
+      name: "Round3 User",
+      password,
+      callbackURL: "/login.html",
+      consentTerms: true,
+      consentSensitiveCrossBorder: true,
+      agreedConsentVersion: "2026-11-25",
+    }),
+  });
+  assert.equal(signUpRes.status, 200, await signUpRes.clone().text());
+  const mailDir = path.join(dir, "mail");
+  const verifyMail = fs.readdirSync(mailDir)
+    .map(f => JSON.parse(fs.readFileSync(path.join(mailDir, f), "utf8")))
+    .find(m => m.kind === "verify");
+  assert.ok(verifyMail && verifyMail.url, "verification mail must be written");
+  const verRes = await fetch(verifyMail.url, { redirect: "manual" });
+  assert.equal(verRes.status, 302);
+  const signInRes = await fetch(baseUrl + "/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: baseUrl, "X-Bojin": "1" },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(signInRes.status, 200, await signInRes.clone().text());
+  const sessionCookie = signInRes.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+
+  const redirectUri = "http://127.0.0.1:43211/callback";
+  const regRes = await fetch(baseUrl + "/oauth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_name: "Round3 Reconnect Client", redirect_uris: [redirectUri], token_endpoint_auth_method: "none" }),
+  });
+  assert.equal(regRes.status, 201);
+  const { client_id } = await regRes.json();
+
+  async function authorizeExistingUser(cid) {
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const authGet = await fetch(
+      `${baseUrl}/oauth/authorize?client_id=${encodeURIComponent(cid)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent("fitness:read fitness:write feedback:write")}&state=r3&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`,
+      { headers: { Cookie: sessionCookie } }
+    );
+    assert.equal(authGet.status, 200);
+    const html = await authGet.text();
+    const csrfCookie = authGet.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+    const csrfMatch = html.match(/name="csrf_token"\s+value="([^"]+)"/);
+    assert.ok(csrfMatch, "authorize page must include csrf_token");
+    const form = new URLSearchParams({
+      action: "approve",
+      csrf_token: csrfMatch[1],
+      client_id: cid,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "fitness:read fitness:write feedback:write",
+      state: "r3",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    const authPost = await fetch(baseUrl + "/oauth/authorize", {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: `${sessionCookie}; ${csrfCookie}` },
+      body: form.toString(),
+    });
+    assert.equal(authPost.status, 302);
+    const code = new URL(authPost.headers.get("location")).searchParams.get("code");
+    const tokRes = await fetch(baseUrl + "/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grant_type: "authorization_code", client_id: cid, code, redirect_uri: redirectUri, code_verifier: verifier }),
+    });
+    assert.equal(tokRes.status, 200);
+    return tokRes.json();
+  }
+
+  async function mcpPing(token) {
+    return fetch(baseUrl + "/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+  }
+
+  // Case 1: CLI `auth logout` with no stored token and no env/flag token makes 0 HTTP requests and reports remoteRevoked=false
+  let trapHits = 0;
+  const trap = http.createServer((req, res) => { trapHits++; res.writeHead(200); res.end("{}"); });
+  await new Promise(resolve => trap.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => trap.close(resolve)));
+  const missingCfg = path.join(cfgDir, "missing.json");
+  const noTokRes = spawnSync(process.execPath, [cli, "auth", "logout", "--config", missingCfg, "--base-url", `http://127.0.0.1:${trap.address().port}`, "--json"], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+  });
+  assert.equal(noTokRes.status, 0, noTokRes.stderr);
+  assert.equal(trapHits, 0, "auth logout with no token must make zero HTTP requests");
+  const noTokJson = JSON.parse(noTokRes.stdout);
+  assert.equal(noTokJson.ok, true);
+  assert.equal(noTokJson.localCleared, false);
+  assert.equal(noTokJson.remoteAttempted, false);
+  assert.equal(noTokJson.remoteRevoked, false);
+  assert.match(noTokJson.message, /no stored token/i);
+
+  // Case 2: Offline logout fails (exit 1, deletes credentials.json); subsequent online retry reports remoteAttempted=false, remoteRevoked=false (NOT true!)
+  const gRetry = await authorizeExistingUser(client_id);
+  const retryCfg = path.join(cfgDir, "retry.json");
+  fs.writeFileSync(retryCfg, JSON.stringify({ baseUrl: "http://127.0.0.1:1", accessToken: gRetry.access_token, refreshToken: gRetry.refresh_token }), { mode: 0o600 });
+  const offRes = spawnSync(process.execPath, [cli, "auth", "logout", "--config", retryCfg, "--json"], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+  });
+  assert.equal(offRes.status, 1);
+  assert.equal(fs.existsSync(retryCfg), false, "offline logout deletes local credentials.json");
+  const offJson = JSON.parse(offRes.stdout);
+  assert.equal(offJson.ok, false);
+  assert.equal(offJson.localCleared, true);
+  assert.equal(offJson.remoteAttempted, true);
+  assert.equal(offJson.remoteRevoked, false);
+
+  const onlineRetry = spawnSync(process.execPath, [cli, "auth", "logout", "--config", retryCfg, "--base-url", baseUrl, "--json"], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+  });
+  assert.equal(onlineRetry.status, 0, onlineRetry.stderr);
+  const retryJson = JSON.parse(onlineRetry.stdout);
+  assert.equal(retryJson.localCleared, false);
+  assert.equal(retryJson.remoteAttempted, false);
+  assert.equal(retryJson.remoteRevoked, false, "online retry with no stored token must NOT claim remoteRevoked=true");
+  // Original token was still active because offline revocation failed — clean it up via Case 3 below!
+  assert.equal((await mcpPing(gRetry.access_token)).status, 200);
+
+  // Case 3a: CLI `auth logout` with ONLY LEANRITUAL_TOKEN (no credentials file) actually revokes on server & warns env var is still set
+  const envOut = spawnSync(process.execPath, [cli, "auth", "logout", "--config", retryCfg, "--base-url", baseUrl], {
+    env: { PATH: process.env.PATH, HOME: cfgDir, LEANRITUAL_TOKEN: gRetry.access_token },
+    encoding: "utf8",
+  });
+  assert.equal(envOut.status, 0, envOut.stderr);
+  assert.match(envOut.stdout, /Remote OAuth grant revoked on server/i);
+  assert.match(envOut.stdout, /unset LEANRITUAL_TOKEN/);
+  assert.equal((await mcpPing(gRetry.access_token)).status, 401, "LEANRITUAL_TOKEN must be revoked on server");
+
+  // Case 3b: CLI `auth logout` with ONLY --token (no credentials file) revokes on server and returns remoteRevoked=true
+  const gFlag = await authorizeExistingUser(client_id);
+  const flagOut = spawnSync(process.execPath, [cli, "auth", "logout", "--config", retryCfg, "--base-url", baseUrl, "--token", gFlag.access_token, "--json"], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+  });
+  assert.equal(flagOut.status, 0, flagOut.stderr);
+  const flagJson = JSON.parse(flagOut.stdout);
+  assert.equal(flagJson.remoteAttempted, true);
+  assert.equal(flagJson.remoteRevoked, true);
+  assert.equal(flagJson.envTokenStillSet, false);
+  assert.equal((await mcpPing(gFlag.access_token)).status, 401, "--token must be revoked on server");
+
+  // Case 4: Disconnect -> Reconnect (same user + client_id) -> Retry Old Disconnect (access_1 and refresh_1) leaves new session alive!
+  const s1 = await authorizeExistingUser(client_id);
+  assert.equal((await mcpPing(s1.access_token)).status, 200);
+
+  const disc1 = await fetch(baseUrl + "/oauth/revoke", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: s1.access_token }).toString(),
+  });
+  assert.equal(disc1.status, 200);
+  assert.equal((await mcpPing(s1.access_token)).status, 401, "s1 access_token revoked");
+  const s1Ref = await fetch(baseUrl + "/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "refresh_token", client_id, refresh_token: s1.refresh_token }),
+  });
+  assert.equal(s1Ref.status, 400, "s1 refresh_token revoked");
+
+  // Reconnect the exact same user + client_id
+  const s2 = await authorizeExistingUser(client_id);
+  assert.equal((await mcpPing(s2.access_token)).status, 200, "new s2 session active");
+
+  // Retry old disconnect with s1.access_token AND s1.refresh_token
+  for (const oldTok of [s1.access_token, s1.refresh_token]) {
+    const retryDisc = await fetch(baseUrl + "/oauth/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: oldTok }).toString(),
+    });
+    assert.equal(retryDisc.status, 200);
+    assert.equal((await mcpPing(s2.access_token)).status, 200, "Retrying already-revoked token must NOT revoke new s2 access_token");
+  }
+  const s2Ref = await fetch(baseUrl + "/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "refresh_token", client_id, refresh_token: s2.refresh_token }),
+  });
+  assert.equal(s2Ref.status, 200, "New s2 refresh_token must still succeed after retrying old disconnect");
 });
 
 test("privacy.html separates data export from OAuth revocation and terms.html qualifies Pro vs pack 12/day cap waiver", () => {

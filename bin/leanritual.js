@@ -632,54 +632,113 @@ async function main() {
     if (sub === "login") return runAuthLogin({ flags, cfgPath, baseUrl });
     if (sub === "status") {
       const creds = readCredentials(cfgPath);
+      const hasFlagToken = Boolean(typeof flags.token === "string" && flags.token.trim());
+      const hasEnvToken = Boolean(process.env.LEANRITUAL_TOKEN && process.env.LEANRITUAL_TOKEN.trim());
+      const hasFileToken = Boolean(creds?.accessToken);
+      const tokenSource = hasFlagToken ? "flag" : (hasEnvToken ? "env" : (hasFileToken ? "file" : "none"));
       const status = {
-        authenticated: Boolean(creds?.accessToken || process.env.LEANRITUAL_TOKEN || flags.token),
+        authenticated: tokenSource !== "none",
+        tokenSource,
         configPath: cfgPath,
         baseUrl,
         expiresAt: creds?.expiresAt ? new Date(creds.expiresAt).toISOString() : null,
       };
-      printResult(status, flags.jsonOut, s =>
-        s.authenticated
-          ? `Authenticated (${s.baseUrl}) · credentials: ${s.configPath}`
-          : `Not authenticated · credentials path: ${s.configPath}`
-      );
+      printResult(status, flags.jsonOut, s => {
+        if (!s.authenticated) return `Not authenticated · credentials path: ${s.configPath}`;
+        if (s.tokenSource === "env") return `Authenticated via LEANRITUAL_TOKEN env var (${s.baseUrl}) · credentials file: ${s.configPath}`;
+        if (s.tokenSource === "flag") return `Authenticated via --token flag (${s.baseUrl}) · credentials file: ${s.configPath}`;
+        return `Authenticated (${s.baseUrl}) · credentials: ${s.configPath}`;
+      });
       return;
     }
     if (sub === "logout") {
-      const creds = readCredentials(cfgPath);
-      const tokenToRevoke = creds?.refreshToken || creds?.accessToken || "";
-      let remoteRevoked = true;
-      let remoteError = "";
-      if (tokenToRevoke) {
-        try {
-          const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/oauth/revoke`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded",
-              "X-LeanRitual-Client": "cli",
-            },
-            body: new URLSearchParams({ token: tokenToRevoke }).toString(),
-          });
-          if (!resp.ok) {
-            remoteRevoked = false;
-            remoteError = `HTTP ${resp.status}`;
-          }
-        } catch (err) {
-          remoteRevoked = false;
-          remoteError = err && err.message ? err.message : String(err);
-        }
-      }
       assertNoSymlinkPath(cfgPath);
-      fs.rmSync(cfgPath, { force: true });
+      const hadCredsFile = fs.existsSync(cfgPath);
+      const creds = readCredentials(cfgPath);
+      const fileToken = String(creds?.refreshToken || creds?.accessToken || "").trim();
+      const flagToken = typeof flags.token === "string" ? flags.token.trim() : "";
+      const envToken = typeof process.env.LEANRITUAL_TOKEN === "string" ? process.env.LEANRITUAL_TOKEN.trim() : "";
+      const envTokenStillSet = Boolean(envToken);
+      const tokensToRevoke = [...new Set([fileToken, flagToken, envToken].filter(Boolean))];
+
+      let remoteAttempted = false;
+      let remoteRevoked = false;
+      let remoteError = "";
+      if (tokensToRevoke.length > 0) {
+        remoteAttempted = true;
+        let allOk = true;
+        for (const tok of tokensToRevoke) {
+          try {
+            const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/oauth/revoke`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-LeanRitual-Client": "cli",
+              },
+              body: new URLSearchParams({ token: tok }).toString(),
+            });
+            if (!resp.ok) {
+              allOk = false;
+              remoteError = remoteError || `HTTP ${resp.status}`;
+            }
+          } catch (err) {
+            allOk = false;
+            remoteError = remoteError || (err && err.message ? err.message : String(err));
+          }
+        }
+        remoteRevoked = allOk;
+      }
+
+      let localCleared = false;
+      if (hadCredsFile) {
+        assertNoSymlinkPath(cfgPath);
+        fs.rmSync(cfgPath, { force: true });
+        localCleared = true;
+      }
+
+      if (!remoteAttempted) {
+        const message = localCleared
+          ? "Removed empty credentials file; no stored token found, so remote revocation was not attempted."
+          : "No stored token found; remote revocation not attempted.";
+        printResult(
+          { ok: true, localCleared, remoteAttempted: false, remoteRevoked: false, envTokenStillSet: false, message },
+          flags.jsonOut,
+          () => message
+        );
+        return;
+      }
+
       if (!remoteRevoked) {
-        console.error(`Warning: local credentials were removed, but remote OAuth token revocation failed (${remoteError}).`);
+        const prefix = localCleared ? "local credentials were removed, but " : "";
+        const suffix = localCleared
+          ? " Because local credentials were cleared, revoke any previously issued token directly via POST /oauth/revoke, --token, or account deletion if needed."
+          : "";
+        console.error(`Warning: ${prefix}remote OAuth token revocation failed (${remoteError}).${suffix}`);
         if (flags.jsonOut) {
-          console.log(JSON.stringify({ ok: false, localCleared: true, remoteRevoked: false, error: remoteError }, null, 2));
+          console.log(JSON.stringify({
+            ok: false,
+            localCleared,
+            remoteAttempted: true,
+            remoteRevoked: false,
+            envTokenStillSet,
+            error: remoteError,
+          }, null, 2));
         }
         process.exitCode = 1;
         return;
       }
-      printResult({ ok: true, localCleared: true, remoteRevoked: true }, flags.jsonOut, () => "Logged out and removed local credentials.");
+
+      const envNote = envTokenStillSet
+        ? ' Note: LEANRITUAL_TOKEN is still set in your shell environment — run "unset LEANRITUAL_TOKEN" to clear it locally.'
+        : "";
+      const summary = localCleared
+        ? `Logged out, revoked OAuth grant on server, and removed local credentials.${envNote}`
+        : `Remote OAuth grant revoked on server.${envNote}`;
+      printResult(
+        { ok: true, localCleared, remoteAttempted: true, remoteRevoked: true, envTokenStillSet },
+        flags.jsonOut,
+        () => summary
+      );
       return;
     }
     throw new Error(`Unknown auth subcommand: ${sub}`);
