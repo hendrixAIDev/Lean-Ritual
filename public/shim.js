@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   const H = { "X-Bojin": "1" };
+  const browserHistory = typeof window !== "undefined" ? window.history : null;
   // Server restarts/deploys take a few seconds. Requests that are safe to repeat
   // (reads, whole-document PUT, top-level PATCH merge, DELETE) wait and retry
   // instead of failing; POSTs (photo upload, AI) are never repeated automatically.
@@ -203,5 +204,10 @@
     logout: () => api("POST", "/api/auth/sign-out", {}),
     sendFeedback: payload => api("POST", "/api/feedback", payload),
     importRoutine: (payload, opts = {}) => api("POST", "/api/ai/import-routine", payload, null, opts.signal),
+    getBillingConfig: () => api("GET", "/api/billing/config"),
+    startBillingCheckout: (plan, opts = {}) => api("POST", "/api/billing/checkout", { plan, ...opts }),
+    openBillingPortal: (opts = {}) => api("POST", "/api/billing/portal", opts),
+    reconcileBillingSession: sessionId => api("POST", "/api/billing/reconcile", { sessionId }),
+    replaceUrl: url => { try { browserHistory?.replaceState?.(null, "", url); } catch {} },
   };
 })();

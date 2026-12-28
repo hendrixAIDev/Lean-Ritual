@@ -24,6 +24,8 @@
       "/api/feedback/*",
       "/api/invite-requests",
       "/api/account/*",
+      "/api/billing/*",
+      "/api/stripe/webhook",
       "/api/client-error",
       "/_blob/*"
     ],
@@ -180,6 +182,24 @@
         "expected_content_type": "application/json",
         "forbidden_content_types": ["text/html"],
         "json_keys": ["ok", "revision"]
+      }
+    },
+    {
+      "id": "api_billing_config",
+      "route_or_artifact": "/api/billing/config",
+      "source_of_truth": [
+        "server.js",
+        "lib/stripe-billing.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/api/billing/config",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["ok", "product", "mode", "plans"]
       }
     }
   ]

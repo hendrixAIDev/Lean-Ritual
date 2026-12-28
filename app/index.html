@@ -425,6 +425,24 @@ body.has-draft-bar .toast{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
 .share-acts-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .share-acts-row.single{grid-template-columns:1fr}
 .checkin-head-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.billing-modal-dialog{max-width:500px;gap:12px}
+.billing-modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.billing-close-btn{min-width:44px;min-height:44px;flex:none;padding:0;font-size:20px;line-height:1}
+.billing-plan-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:440px){.billing-plan-grid{grid-template-columns:1fr 1fr}}
+.billing-plan{display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.billing-plan.is-recommended{border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.billing-plan-top{display:flex;flex-direction:column;gap:6px;min-width:0}
+.billing-plan-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.billing-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--accent);color:var(--on-accent);white-space:nowrap}
+.billing-badge.subtle{background:var(--sunk);color:var(--ink)}
+.billing-price-row{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.billing-price{font-family:var(--f-num);font-size:26px;font-weight:700;line-height:1.05;color:var(--ink)}
+.billing-price-sub{font-size:13px;color:var(--muted)}
+.billing-return-banner{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 10px 8px 12px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--ink);margin-bottom:10px;font-size:14px;min-width:0}
+.billing-return-banner.is-muted{border-color:var(--line);background:var(--sunk)}
+.billing-return-banner-text{flex:1 1 auto;min-width:0;line-height:1.45;padding-block:9px;overflow-wrap:anywhere}
+.billing-return-close{flex:none;min-width:44px;min-height:44px;padding:0;border:1px solid transparent;background:transparent;color:var(--ink);font-size:20px;line-height:1;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 @media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
@@ -988,10 +1006,11 @@ const I18N = {
     "ai.budgetGlobalPaused":"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可继续手动记录饮食和训练。",
     "ai.creditBalance":"1 次 AI 额度 · 剩余 {n} 次（永久有效）",
     "ai.creditPro":"Pro 会员 · AI 额度不限次",
-    "ai.creditDailyCap":"今日免费 AI 额度已达 {cap} 次上限，明天（UTC）自动恢复；手动训练、饮食与体重记录不限次。",
+    "ai.creditDailyCap":"今日免费 AI 额度已达 {cap} 次上限，明天（UTC）自动恢复；任意充值（$1 起）或升级 Pro 可立即解除每日限速。",
     "ai.creditUnverified":"AI 额度：0 次 · 验证邮箱或绑定 Google 领 100 次永久有效免费额度；手动记录永久免费。",
     "ai.creditVerifyAction":"去验证领取",
     "ai.creditExhausted":"免费 AI 额度已用完（剩余 0 次）；手动训练、饮食与 7 日均线体重记录永久免费。",
+    "ai.creditUpgradeAction":"充值 / 升级 Pro",
     "ai.creditShadow":"当前账号需先完成身份验证才能使用免费 AI 额度；手动记录永久免费。",
     "setup.sec1":"身体指标", "setup.sex":"性别", "setup.male":"男", "setup.female":"女",
     "setup.age":"年龄 岁", "setup.height":"身高 cm", "setup.weight":"体重 {u}",
@@ -1357,7 +1376,49 @@ const I18N = {
     "account.mustChange":"这个账号还在用初始密码，请先改一个只有你知道的密码。",
     "account.oldPw":"原密码", "account.newPw":"新密码（至少 8 位）", "account.newPw2":"再输一次新密码",
     "account.username":"用户名", "account.email":"邮箱", "account.emailVerifiedTag":"已验证", "account.emailUnverifiedTag":"未验证", "account.google":"Google 账号", "account.googleLinked":"已绑定", "account.phone":"手机号", "account.joined":"注册时间",
-    "account.aiCredits":"AI 额度", "account.aiCreditsVal":"剩余 {n} 次（永久有效）", "account.aiCreditsPro":"Pro（不限次）", "account.aiCreditsUnverified":"0 次 · 验证邮箱或绑定 Google 领 100 次免费额度",
+    "account.aiCredits":"AI 额度", "account.aiCreditsVal":"剩余 {n} 次（永久有效）", "account.aiCreditsPro":"Pro（不限次）", "account.aiCreditsProUntil":"Pro（不限次 · 有效至 {date}）", "account.aiCreditsUnverified":"0 次 · 验证邮箱或绑定 Google 领 100 次免费额度",
+    "account.billingOpen":"充值额度 / 升级 Pro",
+    "account.billingPortal":"管理账单与发票",
+    "billing.title":"充值 AI 额度 / 升级 Pro",
+    "billing.closeAria":"关闭价格窗口",
+    "billing.freeCoreNote":"手动训练、宏量营养素、7 日体重均线、分享卡与全量导出永久免费；仅在主动调用 AI 时消耗额度。",
+    "billing.balanceSummary":"当前余额：{val}",
+    "billing.payMethods":"通过 Stripe 安全结账 · 支持银行卡、Apple Pay 与 Stripe Link。",
+    "billing.comingSoon":"线上充值即将开放，目前核心手动功能永久免费。",
+    "billing.shadowHint":"购买额度前请先绑定邮箱、Google 账号或手机号，避免清理浏览器后丢失已购额度。",
+    "billing.proActivePortalHint":"你当前已是有效 Pro 会员。如需切换月付/年付或取消订阅，请点下方「管理账单与发票」，避免重复订阅。",
+    "billing.plan.pro_active.cta":"当前已是 Pro · 请在账单管理切换",
+    "billing.redirecting":"正在前往 Stripe…",
+    "billing.portalOpening":"正在打开账单门户…",
+    "billing.plan.pack_600.title":"超值额度包",
+    "billing.plan.pack_600.badge":"推荐 · +20% 赠送",
+    "billing.plan.pack_600.sub":"600 次 · 永久有效",
+    "billing.plan.pack_600.desc":"一次性买断，永不过期；立即解除每日 12 次免费限速。",
+    "billing.plan.pack_600.cta":"支付 $4.90",
+    "billing.plan.starter_100.title":"$1 尝鲜包",
+    "billing.plan.starter_100.badge":"无月费压力",
+    "billing.plan.starter_100.sub":"100 次 · 永久有效",
+    "billing.plan.starter_100.desc":"随用随充、永不过期；同样立即解除每日 12 次免费限速。",
+    "billing.plan.starter_100.cta":"支付 $1.00",
+    "billing.plan.pro_monthly.title":"Pro 月付",
+    "billing.plan.pro_monthly.badge":"按月订阅",
+    "billing.plan.pro_monthly.sub":"/ 月 · 无限畅用",
+    "billing.plan.pro_monthly.desc":"拍餐估热量、换动作、导入课表与 14 天复盘无限使用；随时可取消，原有永久额度不受影响。",
+    "billing.plan.pro_monthly.cta":"订阅 $4.99/月",
+    "billing.plan.pro_yearly.title":"Pro 年付",
+    "billing.plan.pro_yearly.badge":"省约 35%",
+    "billing.plan.pro_yearly.sub":"/ 年 · 无限畅用",
+    "billing.plan.pro_yearly.desc":"全年原生 AI 无限畅用，折合每月约 $3.25；原有永久额度不受影响。",
+    "billing.plan.pro_yearly.cta":"订阅 $39/年",
+    "billing.returnSuccessPack":"支付成功！{credits} 次永久 AI 额度已到账，每日 12 次限速已解除。",
+    "billing.returnSuccessPro":"欢迎升级 Pro！无限原生 AI 已生效，原有的永久额度完整保留。",
+    "billing.returnSuccessGeneric":"支付已完成，AI 额度已同步更新。",
+    "billing.returnPending":"支付正在确认中，通常几秒内自动到账，可稍后继续使用。",
+    "billing.returnCanceled":"已取消结账，你刚才输入的草稿已保留。",
+    "billing.returnPortal":"已从账单管理返回，当前订阅状态已刷新。",
+    "billing.returnCloseAria":"关闭提示条",
+    "billing.errCheckout":"暂时无法创建支付会话，请稍后再试。",
+    "billing.errPortal":"暂时无法打开账单管理页面，请稍后再试。",
     "account.resendVerify":"重新发送验证邮件", "account.verifySent":"验证邮件已发送，点击邮件内链接即可领取 100 次永久有效 AI 额度",
     "account.bindEmailOpen":"绑定邮箱领 100 次额度", "account.bindEmailLabel":"输入邮箱（验证后即赠 100 次永久有效 AI 额度）", "account.bindEmailSend":"发送验证邮件", "account.bindEmailSent":"验证邮件已发往 {email}，点击邮件内链接即可解锁 100 次免费 AI 额度",
     "account.linkGoogle":"绑定 Google 账号", "account.linkGoogleUnlock":"绑定 Google 领 100 次额度",
@@ -1823,10 +1884,11 @@ const I18N = {
     "ai.budgetGlobalPaused":"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log meals and workouts manually.",
     "ai.creditBalance":"1 AI credit · {n} left (never expire)",
     "ai.creditPro":"Pro · Unlimited AI credits",
-    "ai.creditDailyCap":"Daily free AI pacing limit ({cap}/day) reached — resets tomorrow (UTC). Manual logging stays unlimited.",
+    "ai.creditDailyCap":"Daily free AI pacing limit ({cap}/day) reached — resets tomorrow (UTC). Any top-up ($1+) or Pro removes the daily cap.",
     "ai.creditUnverified":"AI credits: 0 · Verify email or link Google for 100 non-expiring free credits. Manual logging is always free.",
     "ai.creditVerifyAction":"Verify & unlock",
     "ai.creditExhausted":"Free AI credits used (0 left). Manual workout, meal & 7-day weight tracking stay free forever.",
+    "ai.creditUpgradeAction":"Add credits / Go Pro",
     "ai.creditShadow":"This account needs a verified sign-in before using free AI credits. Manual logging is always free.",
     "setup.sec1":"Body Metrics", "setup.sex":"Sex", "setup.male":"Male", "setup.female":"Female",
     "setup.age":"Age (yrs)", "setup.height":"Height cm", "setup.weight":"Weight {u}",
@@ -2192,7 +2254,49 @@ const I18N = {
     "account.mustChange":"This account still uses a temporary password — please set a new password.",
     "account.oldPw":"Current password", "account.newPw":"New password (8+ chars)", "account.newPw2":"Confirm new password",
     "account.username":"Username", "account.email":"Email", "account.emailVerifiedTag":"Verified", "account.emailUnverifiedTag":"Unverified", "account.google":"Google", "account.googleLinked":"Connected", "account.phone":"Phone", "account.joined":"Joined",
-    "account.aiCredits":"AI credits", "account.aiCreditsVal":"{n} left (never expire)", "account.aiCreditsPro":"Pro (unlimited)", "account.aiCreditsUnverified":"0 · Verify email or link Google for 100 free credits",
+    "account.aiCredits":"AI credits", "account.aiCreditsVal":"{n} left (never expire)", "account.aiCreditsPro":"Pro (unlimited)", "account.aiCreditsProUntil":"Pro (unlimited · active until {date})", "account.aiCreditsUnverified":"0 · Verify email or link Google for 100 free credits",
+    "account.billingOpen":"Add Credits / Go Pro",
+    "account.billingPortal":"Manage Billing & Receipts",
+    "billing.title":"Add AI Credits or Go Pro",
+    "billing.closeAria":"Close pricing dialog",
+    "billing.freeCoreNote":"Core workout logging, macros, 7-day weight trends, share cards, and full data export are free forever. Credits are only used when you invoke AI.",
+    "billing.balanceSummary":"Current balance: {val}",
+    "billing.payMethods":"Secure Stripe Checkout · Card, Apple Pay, and Stripe Link supported.",
+    "billing.comingSoon":"Billing is coming soon. Core manual tracking remains free forever.",
+    "billing.shadowHint":"Bind an email, Google account, or phone number before purchasing so your credits stay linked to your account.",
+    "billing.proActivePortalHint":"You already have an active Pro subscription. Use Manage Billing & Receipts below to switch monthly/yearly plans or cancel without double-billing.",
+    "billing.plan.pro_active.cta":"Active Pro · Manage in Billing Portal",
+    "billing.redirecting":"Opening Stripe Checkout…",
+    "billing.portalOpening":"Opening Billing Portal…",
+    "billing.plan.pack_600.title":"Value Pack",
+    "billing.plan.pack_600.badge":"Recommended · +20% bonus",
+    "billing.plan.pack_600.sub":"600 credits · never expire",
+    "billing.plan.pack_600.desc":"One-time purchase with zero recurring commitment. Instantly lifts the 12/day free cap.",
+    "billing.plan.pack_600.cta":"Pay $4.90",
+    "billing.plan.starter_100.title":"$1 Starter Top-Up",
+    "billing.plan.starter_100.badge":"No commitment",
+    "billing.plan.starter_100.sub":"100 credits · never expire",
+    "billing.plan.starter_100.desc":"Low-friction impulse pack that never expires and lifts the 12/day free pacing cap.",
+    "billing.plan.starter_100.cta":"Pay $1.00",
+    "billing.plan.pro_monthly.title":"Pro Monthly",
+    "billing.plan.pro_monthly.badge":"Monthly",
+    "billing.plan.pro_monthly.sub":"/ mo · unlimited AI",
+    "billing.plan.pro_monthly.desc":"Unlimited meal AI, exercise swaps, routine imports & 14-day reviews. Cancel anytime; stacked credits stay intact.",
+    "billing.plan.pro_monthly.cta":"Subscribe $4.99/mo",
+    "billing.plan.pro_yearly.title":"Pro Yearly",
+    "billing.plan.pro_yearly.badge":"Save ~35%",
+    "billing.plan.pro_yearly.sub":"/ yr · unlimited AI",
+    "billing.plan.pro_yearly.desc":"Unlimited native AI all year (~$3.25/mo). Any stacked non-expiring credits remain intact.",
+    "billing.plan.pro_yearly.cta":"Subscribe $39/yr",
+    "billing.returnSuccessPack":"Payment confirmed! {credits} never-expiring AI credits added and the 12/day cap is lifted.",
+    "billing.returnSuccessPro":"Welcome to Pro! Unlimited native AI is active, and your existing non-expiring credits are preserved.",
+    "billing.returnSuccessGeneric":"Payment confirmed — your AI balance has been refreshed.",
+    "billing.returnPending":"Payment is confirming with Stripe and should appear within a few seconds.",
+    "billing.returnCanceled":"Checkout canceled. Your unsaved draft is still here.",
+    "billing.returnPortal":"Returned from Billing Portal — your plan status has been refreshed.",
+    "billing.returnCloseAria":"Dismiss notice",
+    "billing.errCheckout":"Unable to start checkout right now. Please try again.",
+    "billing.errPortal":"Unable to open Billing Portal right now. Please try again.",
     "account.resendVerify":"Resend verification email", "account.verifySent":"Verification email sent — click the link in your inbox to unlock 100 non-expiring AI credits",
     "account.bindEmailOpen":"Verify email for 100 credits", "account.bindEmailLabel":"Email address (verify to unlock 100 non-expiring AI credits)", "account.bindEmailSend":"Send verification email", "account.bindEmailSent":"Verification email sent to {email} — click the link to unlock 100 free AI credits",
     "account.linkGoogle":"Link Google", "account.linkGoogleUnlock":"Link Google for 100 credits",
@@ -2632,10 +2736,16 @@ const API_ERR_EN = {
   ai_busy:"AI is busy right now. Please try again in a moment.",
   ai_user_monthly_cap:"You've reached this month's AI limit (resets next month UTC). You can still log meals and workouts manually.",
   ai_global_monthly_cap:"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log everything manually.",
-  free_credit_daily_cap:"Free AI credits pace at 12 calls/day and reset tomorrow (UTC). Manual workout, meal, and weight logging stay unlimited.",
+  free_credit_daily_cap:"Free AI credits pace at 12 calls/day and reset tomorrow (UTC). Any top-up ($1+) or Pro removes the daily cap; manual tracking stays free forever.",
   credits_verification_required:"Verify your email or link Google in Me to unlock 100 non-expiring free AI credits. Manual logging stays free forever.",
-  insufficient_credits:"Your 100 free AI credits are used up. Manual workout, macro, and 7-day weight tracking stay free forever.",
+  insufficient_credits:"Your free AI credits are used up. You can add never-expiring credits ($1 / $4.90) or upgrade to Pro; manual tracking stays free forever.",
   shadow_account_no_credits:"This account needs a verified sign-in before using free AI credits. Manual tracking stays free forever.",
+  shadow_account_billing_blocked:"Bind an email, Google account, or phone number before purchasing credits so your balance stays linked to your account.",
+  billing_not_configured:"Billing is coming soon.",
+  already_pro_subscriber:"You already have an active Pro subscription. Use Manage Billing & Receipts to switch plans or manage your subscription.",
+  no_billing_customer:"No Stripe billing history found for this account yet.",
+  stripe_checkout_failed:"Unable to start checkout right now. Please try again.",
+  stripe_portal_failed:"Unable to open Billing Portal right now. Please try again.",
   INVALID_EMAIL:"Please enter a valid email address.",
   EMAIL_ALREADY_VERIFIED:"This email is already verified.",
   USER_ALREADY_EXISTS:"This email is already linked to another account.",
@@ -2709,10 +2819,16 @@ const API_ERR_ZH = {
   ai_busy:"AI 正在处理中，请稍后再试。",
   ai_user_monthly_cap:"本月 AI 额度已用完，下月（UTC）自动重置。你仍可手动填写饮食和训练记录。",
   ai_global_monthly_cap:"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可手动填写记录。",
-  free_credit_daily_cap:"免费 AI 额度每天最多使用 12 次，明天（UTC）自动恢复；手动训练、饮食和体重记录不限次。",
+  free_credit_daily_cap:"免费 AI 额度每天最多使用 12 次，明天（UTC）自动恢复；任意充值（$1 起）或升级 Pro 可立即解除每日限速，手动记录永久免费。",
   credits_verification_required:"请先在「我的」验证邮箱或绑定 Google，即可领取 100 次永久有效免费 AI 额度；手动记录永久免费。",
-  insufficient_credits:"你的 100 次免费 AI 额度已用完，手动训练、饮食和 7 日均线体重记录永久免费。",
+  insufficient_credits:"你的 AI 额度已用完。可按需充值永久有效额度（$1 / $4.90）或升级 Pro；手动训练、饮食和 7 日均线体重记录永久免费。",
   shadow_account_no_credits:"当前账号需先完成身份验证才能使用免费 AI 额度，手动记录永久免费。",
+  shadow_account_billing_blocked:"购买额度前请先绑定邮箱、Google 账号或手机号，避免清理浏览器后丢失已购额度。",
+  billing_not_configured:"充值功能即将开放。",
+  already_pro_subscriber:"你当前已是有效 Pro 会员，如需切换月付/年付或管理订阅，请前往「管理账单与发票」。",
+  no_billing_customer:"当前账号尚未产生 Stripe 账单记录。",
+  stripe_checkout_failed:"暂时无法创建支付会话，请稍后再试。",
+  stripe_portal_failed:"暂时无法打开账单管理页面，请稍后再试。",
   INVALID_EMAIL:"请输入有效的邮箱地址。",
   EMAIL_ALREADY_VERIFIED:"该邮箱已完成验证。",
   USER_ALREADY_EXISTS:"该邮箱已被其他账号使用。",
@@ -3511,7 +3627,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, aiCredits:null, bindEmail:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, aiCredits:null, billingConfig:null, billingModal:null, billingBanner:null, bindEmail:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null, shareCard:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -3579,7 +3695,7 @@ function formatSaveErr(e){
   const msg = e?.message || (code && hasOwn(API_ERR_ZH, code) ? API_ERR_ZH[code] : "");
   return msg ? "保存失败：" + msg : "保存失败（" + (code || "网络问题") + "），请稍后再试";
 }
-const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "free_credit_daily_cap", "credits_verification_required", "insufficient_credits", "shadow_account_no_credits", "doc_quota", "doc_rate_limited"]);
+const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "free_credit_daily_cap", "credits_verification_required", "insufficient_credits", "shadow_account_no_credits", "shadow_account_billing_blocked", "billing_not_configured", "already_pro_subscriber", "no_billing_customer", "doc_quota", "doc_rate_limited"]);
 function reportFlowErr(name, e){
   try {
     const code = typeof e?.code === "string" ? e.code.trim() : "";
@@ -6490,7 +6606,7 @@ function render(){
   if (!S.ready) return;
   if (S.consentRequired) { tabs.hidden = true; app.innerHTML = viewConsentGate(); syncDraftBar(); return; }
   if (S.loadError) { tabs.hidden = true; app.innerHTML = banner(); syncDraftBar(); return; }
-  if (!S.profile || S.editing) { tabs.hidden = true; app.innerHTML = banner() + viewSetup(); syncDraftBar(); return; }
+  if (!S.profile || S.editing) { tabs.hidden = true; app.innerHTML = banner() + viewSetup() + billingModalHtml(); syncDraftBar(); return; }
   const ae = typeof document !== "undefined" ? document.activeElement : null;
   const keepFocus = ae && app.contains?.(ae) && ae.id ? {
     id: ae.id,
@@ -6503,7 +6619,7 @@ function render(){
   tabs.setAttribute?.("aria-label", t("nav.aria"));
   tabs.innerHTML = `<div class="in">${TABS.map(k => `<button type="button" data-act="tab" data-v="${k}" class="${S.tab===k?"on":""}" aria-current="${S.tab===k?"page":"false"}">${ICON[k]}<span>${esc(t("tab." + k))}</span></button>`).join("")}</div>`;
   const v = {today:viewToday, food:viewFood, log:viewLog, fb:viewFeedback, me:viewMe}[S.tab] || viewToday;
-  app.innerHTML = banner() + v() + shareCardModalHtml();
+  app.innerHTML = banner() + v() + shareCardModalHtml() + billingModalHtml();
   mountSharePreviewCanvas();
   if (keepFocus) {
     const nextEl = typeof document.getElementById === "function" ? document.getElementById(keepFocus.id) : null;
@@ -6520,10 +6636,15 @@ function render(){
   syncDraftBar();
 }
 function banner(){
-  if (S.loadError) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
-  if (S.noId) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.noId"))}</div>`;
-  if (!S.cloud) return `<div class="banner" style="margin-bottom:10px">${esc(t("banner.offline"))}</div>`;
-  return "";
+  let out = "";
+  if (S.billingBanner && S.billingBanner.text) {
+    const cls = S.billingBanner.kind === "muted" ? " is-muted" : "";
+    out += `<div class="billing-return-banner${cls}" id="billing-return-banner" role="status"><span class="billing-return-banner-text">${esc(S.billingBanner.text)}</span><button type="button" class="billing-return-close" id="billing-banner-close" data-act="billing-banner-dismiss" aria-label="${esc(t("billing.returnCloseAria"))}"><span aria-hidden="true">×</span></button></div>`;
+  }
+  if (S.loadError) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
+  if (S.noId) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.noId"))}</div>`;
+  if (!S.cloud) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.offline"))}</div>`;
+  return out;
 }
 function dateBar(){
   const td = todayStr();
@@ -8005,7 +8126,7 @@ function isLoggedWorkoutDirty(d, savedW){
 }
 function workoutDraftProgress(date = S.date){
   if (!S.ready || S.consentRequired || S.loadError || !S.profile || S.editing || S.tab !== "today") return null;
-  if (S.exNoteOpen || S.ed || S.addEx || S.missingWeightModal || S.shareCard) return null;
+  if (S.exNoteOpen || S.ed || S.addEx || S.missingWeightModal || S.shareCard || S.billingModal) return null;
   const plan = planFor(date);
   if (!plan?.key || !Array.isArray(plan.ex) || !plan.ex.length) return null;
   const day = S.days[date] || {};
@@ -8276,7 +8397,7 @@ function openLiftProgress(rawName){
   syncCardioInputsFromDom(S.date);
   syncQuickstartWeightFromDom();
   closeCleanExNoteEditorOnLeave();
-  S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.adopt = null; S.undoConflict = null;
+  S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.billingModal = null; S.adopt = null; S.undoConflict = null;
   if (S.date > todayStr()) S.date = todayStr();
   S.tab = "log";
   lsSet("bj-tab", "log");
@@ -9142,6 +9263,293 @@ function canvasToPngBlob(canvas){
     } catch (e) { reject(e); }
   });
 }
+const DEFAULT_BILLING_PLANS = [
+  { id: "pack_600", mode: "payment", amountCents: 490, currency: "usd", credits: 600, interval: null, defaultSelected: true, badge: "recommended" },
+  { id: "starter_100", mode: "payment", amountCents: 100, currency: "usd", credits: 100, interval: null, defaultSelected: false, badge: "impulse" },
+  { id: "pro_monthly", mode: "subscription", amountCents: 499, currency: "usd", credits: null, interval: "month", defaultSelected: false, badge: null },
+  { id: "pro_yearly", mode: "subscription", amountCents: 3900, currency: "usd", credits: null, interval: "year", defaultSelected: false, badge: "best_value" },
+];
+const CHECKOUT_DRAFT_KEY = "bj-checkout-draft";
+const BILLING_SYNC_KEY = "bj-billing-sync";
+function fmtUsdCents(cents){
+  const n = Number(cents || 0) / 100;
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
+function billingCreditSummaryText(cr){
+  if (!cr) return "";
+  if (cr.proActive) {
+    const exp = typeof cr.proExpiresAt === "string" && cr.proExpiresAt.length >= 10 ? cr.proExpiresAt.slice(0, 10) : "";
+    return exp ? t("account.aiCreditsProUntil", { date: exp }) : t("account.aiCreditsPro");
+  }
+  const isUnverified = !cr.verified && !cr.proActive && !cr.isShadow;
+  if (isUnverified && cr.totalCredits === 0) return t("account.aiCreditsUnverified");
+  return t("account.aiCreditsVal", { n: cr.totalCredits });
+}
+function saveCheckoutDraftSnapshot(){
+  if (!storageUser) return;
+  try {
+    const mealEl = typeof document !== "undefined" ? $("#m-text") : null;
+    const mealText = mealEl && mealEl.value !== undefined ? String(mealEl.value) : getMealTextDraft(S.date);
+    if (mealEl && mealEl.value !== undefined) setMealTextDraft(S.date, mealText);
+    const todayAiEl = typeof document !== "undefined" ? $("#today-ai-text") : null;
+    const todayAiState = S.todayAiByDate?.[S.date] || null;
+    const todayAiText = todayAiEl && todayAiEl.value !== undefined ? String(todayAiEl.value) : String(todayAiState?.text || "");
+    const todayAiOpen = Boolean(todayAiState?.open || (todayAiEl && todayAiEl.value !== undefined));
+    const meRtEl = typeof document !== "undefined" ? $("#me-rt-text") : null;
+    const meImportText = meRtEl && meRtEl.value !== undefined ? String(meRtEl.value) : String(S.meImport?.importText || "");
+    const meImportOpen = Boolean(S.meImport?.open || (meRtEl && meRtEl.value !== undefined));
+    const setupRtEl = typeof document !== "undefined" ? $("#setup-rt-text") : null;
+    const setupImportText = setupRtEl && setupRtEl.value !== undefined ? String(setupRtEl.value) : String(S.setupUi?.importText || "");
+    const snap = {
+      v: 1,
+      uid: storageUser,
+      tab: S.tab || "today",
+      date: S.date || todayStr(),
+      editing: Boolean(S.editing),
+      scrollY: typeof window !== "undefined" ? Math.round(window.scrollY || 0) : 0,
+      mealText,
+      mealType: selectedMealType(),
+      mealMode: S.mealMode || null,
+      todayAiText,
+      todayAiOpen,
+      meImportText,
+      meImportOpen,
+      setupImportText,
+      savedAt: Date.now(),
+    };
+    lsSet(CHECKOUT_DRAFT_KEY, snap);
+    if (typeof sessionStorage !== "undefined") {
+      try { sessionStorage.setItem(`bj-user:${storageUser}:${CHECKOUT_DRAFT_KEY}`, JSON.stringify(snap)); } catch {}
+    }
+  } catch {}
+}
+function restoreCheckoutDraftSnapshot(){
+  if (!storageUser) return false;
+  let snap = null;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      const raw = sessionStorage.getItem(`bj-user:${storageUser}:${CHECKOUT_DRAFT_KEY}`);
+      if (raw) snap = JSON.parse(raw);
+      sessionStorage.removeItem(`bj-user:${storageUser}:${CHECKOUT_DRAFT_KEY}`);
+    } catch {}
+  }
+  if (!snap) snap = lsGet(CHECKOUT_DRAFT_KEY, null);
+  lsDel(CHECKOUT_DRAFT_KEY);
+  if (!snap || typeof snap !== "object" || snap.uid !== storageUser) return false;
+  if (snap.savedAt && Date.now() - Number(snap.savedAt) > 6 * 3600 * 1000) return false;
+  if (typeof snap.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(snap.date)) S.date = snap.date;
+  if (typeof snap.tab === "string" && TABS.includes(snap.tab)) { S.tab = snap.tab; lsSet("bj-tab", snap.tab); }
+  if (snap.editing) S.editing = true;
+  if (typeof snap.mealText === "string" && snap.mealText) setMealTextDraft(S.date, snap.mealText);
+  if (typeof snap.mealType === "string" && MEAL_TYPES.includes(snap.mealType)) S.mtype = snap.mealType;
+  if (snap.mealMode === "ai" || snap.mealMode === "manual") S.mealMode = snap.mealMode;
+  if (snap.todayAiOpen || (typeof snap.todayAiText === "string" && snap.todayAiText)) {
+    const st = ensureTodayAiState(S.date);
+    st.open = true;
+    st.text = String(snap.todayAiText || "");
+  }
+  if (snap.meImportOpen || (typeof snap.meImportText === "string" && snap.meImportText)) {
+    S.meImport = { ...(S.meImport || { open: true, importText: "", routines: [], busy: false, err: null, msg: null }), open: true, importText: String(snap.meImportText || "") };
+  }
+  if (typeof snap.setupImportText === "string" && snap.setupImportText) {
+    const ui = ensureSetupUi();
+    ui.planSource = "custom";
+    ui.importText = snap.setupImportText;
+  }
+  if (Number.isFinite(snap.scrollY) && snap.scrollY > 0 && typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    setTimeout(() => { try { window.scrollTo(0, snap.scrollY); } catch {} }, 40);
+  }
+  return true;
+}
+let billingBroadcastChannel = null;
+function broadcastBillingSync(){
+  if (!S.uid) return;
+  const msg = { type: "entitlement_updated", uid: S.uid, ts: Date.now() };
+  try {
+    if (typeof BroadcastChannel === "function") {
+      billingBroadcastChannel = billingBroadcastChannel || new BroadcastChannel("lean-ritual-billing");
+      billingBroadcastChannel.postMessage(msg);
+    }
+  } catch {}
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(BILLING_SYNC_KEY, JSON.stringify(msg));
+  } catch {}
+}
+let lastBillingRefreshAt = 0;
+async function refreshBillingEntitlement({ force = false } = {}){
+  if (!S.ready || S.consentRequired || !window.ritual?.refreshMe) return null;
+  const now = Date.now();
+  if (!force && now - lastBillingRefreshAt < 2500) return S.aiCredits;
+  lastBillingRefreshAt = now;
+  try {
+    const fresh = await window.ritual.refreshMe();
+    if (!fresh) return null;
+    const prevKey = JSON.stringify({
+      c: S.aiCredits?.totalCredits,
+      p: S.aiCredits?.proActive,
+      h: S.aiCredits?.hasPaid,
+      bp: S.aiCredits?.hasBillingPortal,
+      br: S.aiCredits?.blockReason,
+    });
+    S.hostUser = { ...(S.hostUser || {}), ...fresh };
+    if (fresh.aiCredits) S.aiCredits = fresh.aiCredits;
+    if (fresh.billing) S.billingConfig = fresh.billing;
+    const nextKey = JSON.stringify({
+      c: S.aiCredits?.totalCredits,
+      p: S.aiCredits?.proActive,
+      h: S.aiCredits?.hasPaid,
+      bp: S.aiCredits?.hasBillingPortal,
+      br: S.aiCredits?.blockReason,
+    });
+    if (force || prevKey !== nextKey) render();
+    return S.aiCredits;
+  } catch { return null; }
+}
+function billingModalHtml(){
+  const bm = S.billingModal;
+  if (!bm) return "";
+  const cfg = S.billingConfig || S.hostUser?.billing || null;
+  const plans = Array.isArray(cfg?.plans) && cfg.plans.length ? cfg.plans : DEFAULT_BILLING_PLANS;
+  const billingEnabled = cfg ? Boolean(cfg.billing_enabled) : true;
+  const cr = S.aiCredits || S.hostUser?.aiCredits || null;
+  const isShadow = Boolean(cr?.isShadow || S.hostUser?.isShadow);
+  const isProActive = Boolean(cr?.proActive);
+  const busyPlan = bm.busyPlan || null;
+  const portalBusy = Boolean(bm.portalBusy);
+  const balanceText = billingCreditSummaryText(cr);
+  const canCheckout = billingEnabled && !isShadow && !busyPlan && !portalBusy;
+  const planCards = plans.map(p => {
+    const isRec = Boolean(p.defaultSelected || p.id === "pack_600");
+    const isSubBlocked = isProActive && p.mode === "subscription";
+    const priceLabel = fmtUsdCents(p.amountCents);
+    const title = t(`billing.plan.${p.id}.title`);
+    const badge = t(`billing.plan.${p.id}.badge`);
+    const sub = t(`billing.plan.${p.id}.sub`);
+    const desc = t(`billing.plan.${p.id}.desc`);
+    const cta = busyPlan === p.id
+      ? t("billing.redirecting")
+      : isSubBlocked
+        ? t("billing.plan.pro_active.cta")
+        : t(`billing.plan.${p.id}.cta`);
+    const btnDisabled = !canCheckout || isSubBlocked;
+    return `<div class="billing-plan${isRec ? " is-recommended" : ""}" data-billing-plan="${esc(p.id)}"${isRec ? ' data-default-selected="true"' : ""}>
+      <div class="billing-plan-top">
+        <div class="billing-plan-head">
+          <h3>${esc(title)}</h3>
+          ${badge ? `<span class="billing-badge${isRec ? "" : " subtle"}">${esc(badge)}</span>` : ""}
+        </div>
+        <div class="billing-price-row">
+          <span class="billing-price num">${esc(priceLabel)}</span>
+          <span class="billing-price-sub">${esc(sub)}</span>
+        </div>
+        <p class="small muted">${esc(desc)}</p>
+      </div>
+      <button type="button" id="billing-buy-${esc(p.id)}" class="btn ${isRec && !isProActive ? "primary" : ""} block" data-act="billing-checkout" data-v="${esc(p.id)}" ${btnDisabled ? "disabled" : ""}>${esc(cta)}</button>
+    </div>`;
+  }).join("");
+  const showPortal = Boolean(cr?.hasBillingPortal || isProActive);
+  return `<div class="modal-backdrop billing-modal-backdrop" id="billing-modal-backdrop" data-act="billing-backdrop">
+    <div class="modal-dialog billing-modal-dialog" id="billing-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-modal-title">
+      <div class="billing-modal-head">
+        <h2 id="billing-modal-title">${esc(t("billing.title"))}</h2>
+        <button type="button" class="btn billing-close-btn" id="billing-modal-close" data-act="billing-close" aria-label="${esc(t("billing.closeAria"))}" ${busyPlan || portalBusy ? "disabled" : ""}><span aria-hidden="true">×</span></button>
+      </div>
+      ${balanceText ? `<p class="small muted" id="billing-modal-balance">${esc(t("billing.balanceSummary", { val: balanceText }))}</p>` : ""}
+      <p class="small muted">${esc(t("billing.freeCoreNote"))}</p>
+      ${isShadow ? `<p class="tip warn small" role="alert">${esc(t("billing.shadowHint"))}</p>` : ""}
+      ${isProActive ? `<p class="tip small" id="billing-pro-active-note" role="status">${esc(t("billing.proActivePortalHint"))}</p>` : ""}
+      ${!billingEnabled ? `<p class="tip small" id="billing-coming-soon" role="status">${esc(t("billing.comingSoon"))}</p>` : ""}
+      ${bm.err ? `<p class="tip bad small" id="billing-modal-err" role="alert">${esc(bm.err)}</p>` : ""}
+      <div class="billing-plan-grid">${planCards}</div>
+      <p class="small muted">${esc(t("billing.payMethods"))}</p>
+      ${showPortal ? `<button type="button" class="btn ${isProActive ? "primary " : ""}block" id="billing-modal-portal-btn" data-act="billing-portal" ${!billingEnabled || busyPlan || portalBusy ? "disabled" : ""}>${esc(portalBusy ? t("billing.portalOpening") : t("account.billingPortal"))}</button>` : ""}
+    </div>
+  </div>`;
+}
+function syncAiDraftInputsFromDom(){
+  if (typeof document === "undefined") return;
+  const mealEl = $("#m-text");
+  if (mealEl && mealEl.value !== undefined) setMealTextDraft(S.date, mealEl.value);
+  const todayAiEl = $("#today-ai-text");
+  if (todayAiEl && todayAiEl.value !== undefined) {
+    const st = ensureTodayAiState(S.date);
+    st.open = true;
+    st.text = todayAiEl.value;
+  }
+  const meRtEl = $("#me-rt-text");
+  if (meRtEl && meRtEl.value !== undefined) {
+    S.meImport = { ...(S.meImport || { open: true, importText: "", routines: [], busy: false, err: null, msg: null }), open: true, importText: meRtEl.value };
+  }
+  const setupRtEl = $("#setup-rt-text");
+  if (setupRtEl && setupRtEl.value !== undefined && S.setupUi) {
+    S.setupUi.importText = setupRtEl.value;
+  }
+}
+async function openBillingModal({ triggerId = null } = {}){
+  syncAiDraftInputsFromDom();
+  S.billingModal = { busyPlan: null, portalBusy: false, err: null, triggerId };
+  render();
+  focusEl($("#billing-buy-pack_600") || $("#billing-modal-close"));
+  if (!S.billingConfig && window.ritual?.getBillingConfig) {
+    try {
+      const cfg = await window.ritual.getBillingConfig();
+      if (cfg && cfg.ok) { S.billingConfig = cfg; if (S.billingModal) render(); }
+    } catch {}
+  }
+}
+function closeBillingModal({ restoreFocus = true } = {}){
+  const bm = S.billingModal;
+  if (!bm || bm.busyPlan || bm.portalBusy) return;
+  const triggerId = bm.triggerId;
+  S.billingModal = null;
+  render();
+  if (restoreFocus && triggerId) focusEl($(`#${triggerId}`));
+}
+async function startBillingPlanCheckout(planId){
+  if (!S.billingModal || S.billingModal.busyPlan || S.billingModal.portalBusy) return;
+  if (!window.ritual?.startBillingCheckout) return;
+  S.billingModal.busyPlan = planId;
+  S.billingModal.err = null;
+  render();
+  try {
+    saveCheckoutDraftSnapshot();
+    const res = await window.ritual.startBillingCheckout(planId, { lang: getLang() });
+    if (res && typeof res.checkoutUrl === "string" && res.checkoutUrl) {
+      location.assign(res.checkoutUrl);
+      return;
+    }
+    throw { code: "stripe_checkout_failed" };
+  } catch (e) {
+    if (S.billingModal) {
+      S.billingModal.busyPlan = null;
+      S.billingModal.err = apiErrMsg(e, t("billing.errCheckout"));
+      render();
+    }
+  }
+}
+async function openBillingPortalFlow(){
+  if (!window.ritual?.openBillingPortal || S.busy.billingPortal) return;
+  S.busy.billingPortal = true;
+  if (S.billingModal) { S.billingModal.portalBusy = true; S.billingModal.err = null; }
+  render();
+  try {
+    const res = await window.ritual.openBillingPortal({ lang: getLang() });
+    if (res && typeof res.url === "string" && res.url) {
+      location.assign(res.url);
+      return;
+    }
+    throw { code: "stripe_portal_failed" };
+  } catch (e) {
+    const msg = apiErrMsg(e, t("billing.errPortal"));
+    if (S.billingModal) { S.billingModal.portalBusy = false; S.billingModal.err = msg; }
+    else toast(msg, 5000);
+  } finally {
+    delete S.busy.billingPortal;
+    if (S.billingModal) S.billingModal.portalBusy = false;
+    render();
+  }
+}
+
 function shareCardModalHtml(){
   const sc = S.shareCard;
   if (!sc) return "";
@@ -11085,11 +11493,11 @@ function aiBudgetNotice(){
     } else if (c.blockReason === "credits_verification_required" || (!c.verified && c.totalCredits === 0)) {
       creditHtml = `<p class="tip small ai-credit-notice" role="status">${esc(t("ai.creditUnverified"))} <button type="button" class="link" data-act="verify-goto">${esc(t("ai.creditVerifyAction"))}</button></p>`;
     } else if (c.blockReason === "free_credit_daily_cap") {
-      creditHtml = `<p class="tip warn small ai-credit-notice" role="status">${esc(t("ai.creditDailyCap", {cap: c.freeDailyCap || 12}))}</p>`;
+      creditHtml = `<p class="tip warn small ai-credit-notice" role="status">${esc(t("ai.creditDailyCap", {cap: c.freeDailyCap || 12}))} <button type="button" class="link" data-act="billing-open">${esc(t("ai.creditUpgradeAction"))}</button></p>`;
     } else if (c.totalCredits <= 0) {
-      creditHtml = `<p class="tip small ai-credit-notice" role="status">${esc(t("ai.creditExhausted"))}</p>`;
+      creditHtml = `<p class="tip small ai-credit-notice" role="status">${esc(t("ai.creditExhausted"))} <button type="button" class="link" data-act="billing-open">${esc(t("ai.creditUpgradeAction"))}</button></p>`;
     } else {
-      creditHtml = `<p class="small muted ai-credit-notice" role="status">${esc(t("ai.creditBalance", {n: c.totalCredits}))}</p>`;
+      creditHtml = `<p class="small muted ai-credit-notice" role="status">${esc(t("ai.creditBalance", {n: c.totalCredits}))}${c.totalCredits <= 10 ? ` · <button type="button" class="link" data-act="billing-open">${esc(t("ai.creditUpgradeAction"))}</button>` : ""}</p>`;
     }
   }
   let budgetHtml = "";
@@ -13173,10 +13581,9 @@ function viewHostedAccount(){
   const u = S.hostUser || {}, pw = S.pwEdit, cr = S.aiCredits || u.aiCredits || null, be = S.bindEmail;
   const hasPw = u.hasPassword !== false;
   const isUnverified = cr ? (!cr.verified && !cr.proActive && !cr.isShadow) : false;
-  const creditText = !cr ? ""
-    : cr.proActive ? t("account.aiCreditsPro")
-    : isUnverified && cr.totalCredits === 0 ? t("account.aiCreditsUnverified")
-    : t("account.aiCreditsVal", {n: cr.totalCredits});
+  const creditText = billingCreditSummaryText(cr);
+  const showBillingCta = !pw && !cr?.isShadow && !u.isShadow;
+  const showBillingPortal = showBillingCta && Boolean(cr?.hasBillingPortal || cr?.proActive);
   const canVerifyEmail = isUnverified && Boolean(u.email) && !u.emailVerified;
   const canBindEmail = isUnverified && !u.email;
   // Unverified email-password accounts must verify their email before linking Google (prevents pre-hijack takeover).
@@ -13200,6 +13607,10 @@ function viewHostedAccount(){
         ${canBindEmail ? `<button class="btn primary" data-act="bind-email-open">${esc(t("account.bindEmailOpen"))}</button>` : ""}
         ${canLinkGoogle ? `<button class="btn${isUnverified && !canVerifyEmail && !canBindEmail ? " primary" : ""}" data-act="link-google" ${S.busy.linkGoogle?"disabled":""}>${esc(t(isUnverified ? "account.linkGoogleUnlock" : "account.linkGoogle"))}</button>` : ""}
       </div>`}
+    </div>` : ""}
+    ${showBillingCta ? `<div class="row" style="margin-top:4px">
+      <button type="button" class="btn primary" id="account-billing-open-btn" data-act="billing-open">${esc(t("account.billingOpen"))}</button>
+      ${showBillingPortal ? `<button type="button" class="btn" id="account-billing-portal-btn" data-act="billing-portal" ${S.busy.billingPortal ? "disabled" : ""}>${esc(S.busy.billingPortal ? t("billing.portalOpening") : t("account.billingPortal"))}</button>` : ""}
     </div>` : ""}
     <p class="small muted">${esc(t("account.privateHint"))}</p>
     <div class="row"><a class="btn" href="/api/account/export" download>${esc(t("account.export"))}</a><a class="btn" href="/terms.html">${esc(t("account.terms"))}</a><a class="btn" href="/privacy.html">${esc(t("account.privacy"))}</a></div>
@@ -13862,8 +14273,8 @@ document.addEventListener("keydown", ev => {
       return;
     }
   }
-  if ((S.shareCard || S.missingWeightModal) && ev.key === "Tab") {
-    const dlg = S.shareCard ? $("#share-card-dialog") : $("#missing-weight-dialog");
+  if ((S.billingModal || S.shareCard || S.missingWeightModal) && ev.key === "Tab") {
+    const dlg = S.billingModal ? $("#billing-modal-dialog") : S.shareCard ? $("#share-card-dialog") : $("#missing-weight-dialog");
     if (dlg && typeof dlg.querySelectorAll === "function") {
       const focusables = [...dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
       if (focusables.length) {
@@ -13875,7 +14286,8 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key !== "Escape") return;
   const curTodayAi = S.todayAiByDate?.[S.date] || null;
-  if (S.shareCard) { closeShareCard({ restoreFocus: true }); ev.preventDefault(); }
+  if (S.billingModal) { closeBillingModal({ restoreFocus: true }); ev.preventDefault(); }
+  else if (S.shareCard) { closeShareCard({ restoreFocus: true }); ev.preventDefault(); }
   else if (S.missingWeightModal) { S.missingWeightModal = null; render(); focusEl($("#save-workout-btn")); ev.preventDefault(); }
   else if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
@@ -14227,6 +14639,32 @@ document.addEventListener("click", async ev => {
       if (S.hostUser && !S.hostUser.email) S.bindEmail = { email: "", busy: false, msg: null, ok: false };
       render();
       setTimeout(() => { const el = $("#account-card"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+      break;
+    }
+    case "billing-open": {
+      await openBillingModal({ triggerId: b?.id || null });
+      break;
+    }
+    case "billing-close": {
+      closeBillingModal({ restoreFocus: true });
+      break;
+    }
+    case "billing-backdrop": {
+      if (ev.target !== b) break;
+      closeBillingModal({ restoreFocus: true });
+      break;
+    }
+    case "billing-checkout": {
+      await startBillingPlanCheckout(v);
+      break;
+    }
+    case "billing-portal": {
+      await openBillingPortalFlow();
+      break;
+    }
+    case "billing-banner-dismiss": {
+      S.billingBanner = null;
+      render();
       break;
     }
     case "resend-verify": {
@@ -16804,6 +17242,16 @@ function clearUserLocal(id = S.uid || storageUser){
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) keys.add(k); }
     }
     keys.forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem(BILLING_SYNC_KEY);
+  } catch {}
+  try {
+    if (typeof sessionStorage !== "undefined" && sessionStorage) {
+      const prefix = `bj-user:${id}:`, skeys = new Set(Object.keys(sessionStorage).filter(k => k.startsWith(prefix)));
+      if (typeof sessionStorage.length === "number" && typeof sessionStorage.key === "function") {
+        for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith(prefix)) skeys.add(k); }
+      }
+      skeys.forEach(k => sessionStorage.removeItem(k));
+    }
   } catch {}
 }
 function draftPayload(d, key = d?.key || ""){
@@ -17645,8 +18093,37 @@ async function finishBootAfterConsent(){
   S.serverSample = sample;
   S.aiBudget = me?.aiBudget || window.ritual?.getAiBudget?.() || null;
   S.aiCredits = me?.aiCredits || window.ritual?.getAiCredits?.() || null;
+  S.billingConfig = me?.billing || null;
   window.ritual?.onAiBudget?.(b => { S.aiBudget = b; if (S.ready) render(); });
   window.ritual?.onAiCredits?.(c => { S.aiCredits = c; if (S.ready) render(); });
+  if (typeof BroadcastChannel === "function") {
+    try {
+      billingBroadcastChannel = billingBroadcastChannel || new BroadcastChannel("lean-ritual-billing");
+      billingBroadcastChannel.onmessage = ev => {
+        if (S.signingOut) return;
+        if (ev?.data?.type === "entitlement_updated" && (!ev.data.uid || ev.data.uid === S.uid)) {
+          refreshBillingEntitlement({ force: true });
+        }
+      };
+    } catch {}
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("storage", ev => {
+      if (S.signingOut) return;
+      if (ev.key !== BILLING_SYNC_KEY || !ev.newValue) return;
+      try {
+        const msg = JSON.parse(ev.newValue);
+        if (msg?.type === "entitlement_updated" && (!msg.uid || msg.uid === S.uid)) {
+          refreshBillingEntitlement({ force: true });
+        }
+      } catch {}
+    });
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshBillingEntitlement();
+    });
+  }
   S.consentRequired = !!me.consentRequired;
   if (S.consentRequired) {
     S.consentDraft = {terms: false, sensitive: false};
@@ -17657,13 +18134,56 @@ async function finishBootAfterConsent(){
   try {
     const qp = new URLSearchParams(location.search);
     let dirty = false;
+    const checkoutState = qp.get("checkout");
+    const checkoutSessionId = qp.get("session_id");
+    const portalReturn = qp.get("billing_portal");
+    if (checkoutState) { qp.delete("checkout"); dirty = true; }
+    if (checkoutSessionId) { qp.delete("session_id"); dirty = true; }
+    if (portalReturn) { qp.delete("billing_portal"); dirty = true; }
     if (qp.get("verified") === "1") { toast(t("toast.verifiedCredits"), 6000); qp.delete("verified"); dirty = true; }
     if (qp.get("google_linked") === "1") { toast(t("toast.googleLinkedCredits"), 6000); qp.delete("google_linked"); dirty = true; }
     if (qp.get("google_error") === "1") { toast(t("toast.googleLinkErr"), 6000); qp.delete("google_error"); dirty = true; }
     if (qp.get("signup") === "email") { toast(t("toast.signupEmailHint"), 7000); qp.delete("signup"); dirty = true; }
-    if (dirty && typeof history !== "undefined" && history.replaceState) {
+    if (dirty) {
       const qs = qp.toString();
-      history.replaceState(null, "", (location.pathname || "/") + (qs ? "?" + qs : "") + (location.hash || ""));
+      const nextUrl = (location.pathname || "/") + (qs ? "?" + qs : "") + (location.hash || "");
+      if (typeof window?.ritual?.replaceUrl === "function") {
+        window.ritual.replaceUrl(nextUrl);
+      } else {
+        const nativeHist = (typeof Window !== "undefined" && Object.getOwnPropertyDescriptor(Window.prototype, "history")?.get?.call(window)) || window.history;
+        if (nativeHist && typeof nativeHist.replaceState === "function") nativeHist.replaceState(null, "", nextUrl);
+      }
+    }
+    if (checkoutState === "success" || checkoutState === "canceled") {
+      restoreCheckoutDraftSnapshot();
+    }
+    if (checkoutState === "success") {
+      let rec = null;
+      if (checkoutSessionId && window.ritual?.reconcileBillingSession) {
+        try { rec = await window.ritual.reconcileBillingSession(checkoutSessionId); } catch {}
+      }
+      await refreshBillingEntitlement({ force: true });
+      const isFulfilled = Boolean(rec && rec.status === "fulfilled");
+      if (isFulfilled) broadcastBillingSync();
+      const planId = rec?.planId || null;
+      if (!isFulfilled) {
+        S.billingBanner = { kind: "muted", text: t("billing.returnPending") };
+      } else if (planId === "pro_monthly" || planId === "pro_yearly") {
+        S.billingBanner = { kind: "success", text: t("billing.returnSuccessPro") };
+      } else if (planId === "pack_600" || planId === "starter_100") {
+        S.billingBanner = { kind: "success", text: t("billing.returnSuccessPack", { credits: planId === "pack_600" ? 600 : 100 }) };
+      } else {
+        S.billingBanner = { kind: "success", text: t("billing.returnSuccessGeneric") };
+      }
+      render();
+    } else if (checkoutState === "canceled") {
+      S.billingBanner = { kind: "muted", text: t("billing.returnCanceled") };
+      render();
+    } else if (portalReturn === "return") {
+      await refreshBillingEntitlement({ force: true });
+      broadcastBillingSync();
+      S.billingBanner = { kind: "muted", text: t("billing.returnPortal") };
+      render();
     }
   } catch {}
 })();
