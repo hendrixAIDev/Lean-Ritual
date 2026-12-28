@@ -164,6 +164,32 @@ const stripeBilling = require("./lib/stripe-billing").createStripeBilling(db, {
 });
 const getCreditsStatus = user => ({ ...aiCredits.getStatus(user), hasBillingPortal: stripeBilling.hasCustomerForUser(user.id) });
 const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang, aiCredits });
+const { createOAuth } = require("./lib/oauth");
+const { createConnectorTools } = require("./lib/connector-tools");
+const { createMcpAndOpenApi } = require("./lib/mcp");
+const oauth = createOAuth({
+  db,
+  baseURL: CFG.authBaseURL,
+  cookieSecure: CFG.cookieSecure,
+  getAuth: () => authentication,
+  accountData,
+  clientIP,
+  readBody,
+});
+const connectorTools = createConnectorTools({
+  db,
+  docQuota,
+  accountData,
+  aiCredits,
+  feedback,
+  oauth,
+});
+const mcpApi = createMcpAndOpenApi({
+  baseURL: CFG.authBaseURL,
+  oauth,
+  tools: connectorTools,
+  readBody,
+});
 const { importRoutinesWithAI } = require("./lib/routine-import");
 const clientErrors = require("./lib/client-errors").createClientErrors({
   expectedOrigin: new URL(CFG.authBaseURL).origin,
@@ -280,6 +306,10 @@ async function handle(req, res){
   if (p === "/api/client-error") {
     return clientErrors.handle(req, res, { getUser: () => authentication.telemetryUser(req), ip: clientIP(req), readBody });
   }
+  const oauthResult = await oauth.handle(req, res, url);
+  if (oauthResult !== false) return;
+  const mcpResult = await mcpApi.handle(req, res, url);
+  if (mcpResult !== false) return;
   // Public, cookie-independent media: answer before the session lookup so video range requests stay cheap.
   if (p.startsWith("/media/")) return media.handle(req, res);
   const user = await authentication.sessionUser(req);
@@ -390,6 +420,27 @@ async function handle(req, res){
       const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
       const resBind = await authentication.requestBindEmail(user.id, b?.email, { lang });
       return send(res, 200, resBind);
+    }
+    if (p === "/api/account/merge-shadow" && m === "POST") {
+      if (!user.isShadow) throw httpErr(400, "not_shadow_account", "当前账号已是正式账号，无需合并");
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const rawIdentifier = typeof b?.identifier === "string" ? b.identifier.trim() : "";
+      const email = typeof b?.email === "string" && b.email.trim()
+        ? b.email.trim()
+        : (rawIdentifier.includes("@") ? rawIdentifier : "");
+      const phoneNumber = typeof b?.phoneNumber === "string" && b.phoneNumber.trim()
+        ? b.phoneNumber.trim()
+        : (!rawIdentifier.includes("@") ? rawIdentifier : "");
+      const targetUser = await authentication.verifyExistingCredentials({
+        email,
+        phoneNumber,
+        password: b?.password,
+        ip: clientIP(req),
+      });
+      const mergeRes = oauth.mergeShadowIntoUser(user.id, targetUser.id);
+      const { setCookie } = await authentication.createSessionCookieForUser(targetUser.id);
+      return send(res, 200, mergeRes, { "Set-Cookie": setCookie });
     }
     if (p === "/api/account/resend-verification" && m === "POST") {
       const b = await readJSON(req, 4096);

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Anonymous GET-only checks. Never signs up, sends mail, or invokes AI."""
 import argparse
+from email.parser import HeaderParser
 import json
 from pathlib import Path
 import subprocess
@@ -24,12 +25,14 @@ def check(origin, revision=None):
             if response.returncode:
                 raise RuntimeError("curl failed before a usable response (exit %d)" % response.returncode)
             # curl includes the proxy's CONNECT response before origin headers.
-            blocks = (root / "headers").read_text().strip().split("\n\n")
+            blocks = (root / "headers").read_text().replace("\r\n", "\n").strip().split("\n\n")
+            header_lines = blocks[-1].splitlines()[1:]
+            parsed_headers = HeaderParser().parsestr("\n".join(header_lines))
             headers = {}
-            for line in blocks[-1].splitlines()[1:]:
-                if ":" in line:
-                    key, value = line.split(":", 1)
-                    headers[key.lower()] = value.strip()
+            for key in parsed_headers.keys():
+                low = key.lower()
+                if low not in headers:
+                    headers[low] = ", ".join(v.strip() for v in (parsed_headers.get_all(key) or []) if v.strip())
             return int(response.stdout), headers, (root / "body").read_text()
 
         def record(name, function):
@@ -47,7 +50,8 @@ def check(origin, revision=None):
         record("HTTP redirects to canonical HTTPS", redirect)
         def landing_page():
             status, headers, body = get("/")
-            return (status == 200 and headers.get("vary", "").lower() == "cookie" and 'id="hero-h"' in body
+            vary_tokens = {token.strip().lower() for token in headers.get("vary", "").split(",") if token.strip()}
+            return (status == 200 and "cookie" in vary_tokens and 'id="hero-h"' in body
                     and 'href="/login.html?mode=register"' in body and "/shim.js" not in body)
         record("Anonymous root serves the landing page, not the app", landing_page)
         def protected_page():

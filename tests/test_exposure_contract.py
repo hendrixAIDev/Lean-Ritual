@@ -39,12 +39,16 @@ class ExposureContractTests(unittest.TestCase):
             shutil.copy2(ROOT / "exposure.manifest.json", repo / "exposure.manifest.json")
             shutil.copy2(ROOT / "DEPLOYMENT.md", repo / "DEPLOYMENT.md")
             shutil.copy2(ROOT / "server.js", repo / "server.js")
+            shutil.copy2(ROOT / "package.json", repo / "package.json")
             (repo / ".github" / "workflows").mkdir(parents=True)
             shutil.copy2(ROOT / ".github" / "workflows" / "release.yml", repo / ".github" / "workflows" / "release.yml")
             (repo / "app").mkdir()
             shutil.copy2(ROOT / "app" / "index.html", repo / "app" / "index.html")
+            (repo / "bin").mkdir()
+            shutil.copy2(ROOT / "bin" / "leanritual.js", repo / "bin" / "leanritual.js")
             (repo / "lib").mkdir()
-            shutil.copy2(ROOT / "lib" / "stripe-billing.js", repo / "lib" / "stripe-billing.js")
+            for lib_file in ("stripe-billing.js", "oauth.js", "mcp.js", "connector-tools.js"):
+                shutil.copy2(ROOT / "lib" / lib_file, repo / "lib" / lib_file)
             (repo / "public" / "site").mkdir(parents=True)
             for name in ("landing.html", "login.html", "guide.html", "privacy.html", "terms.html", "manifest.webmanifest", "llms.txt", "robots.txt"):
                 shutil.copy2(ROOT / "public" / name, repo / "public" / name)
@@ -59,8 +63,8 @@ class ExposureContractTests(unittest.TestCase):
             )
             self.assertEqual(ok.returncode, 0, ok.stderr)
 
-            # Adding an undeclared exposure asset (e.g. openapi.json) MUST fail closed.
-            (repo / "public" / "openapi.json").write_text('{"openapi":"3.1.0"}\n', encoding="utf-8")
+            # Adding an undeclared exposure asset (e.g. llms-full.txt) MUST fail closed.
+            (repo / "public" / "llms-full.txt").write_text("# undeclared\n", encoding="utf-8")
             bad = subprocess.run(
                 [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
                 capture_output=True,
@@ -68,7 +72,7 @@ class ExposureContractTests(unittest.TestCase):
             )
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("UNDECLARED_PAGES_ASSET", bad.stderr)
-            self.assertIn("/openapi.json", bad.stderr)
+            self.assertIn("/llms-full.txt", bad.stderr)
 
 
 if __name__ == "__main__":

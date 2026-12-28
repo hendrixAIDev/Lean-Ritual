@@ -96,7 +96,11 @@ User-agent: *
 Allow: /
 Allow: /guide.html
 Allow: /llms.txt
+Allow: /openapi.json
+Allow: /.well-known/
 Allow: /privacy.html
 Allow: /terms.html
 Disallow: /api/
 Disallow: /_blob/
+Disallow: /oauth/
+Disallow: /r/

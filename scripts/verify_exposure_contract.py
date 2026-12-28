@@ -542,10 +542,15 @@ def run_probes(
             continue
 
         url = raw_url
-        for old_prefix, new_prefix in overrides.items():
-            if url.startswith(old_prefix):
-                url = new_prefix.rstrip("/") + url[len(old_prefix.rstrip("/")):]
-                break
+        if overrides.get("*"):
+            m_origin = re.match(r"^https?://[^/]+", url)
+            if m_origin:
+                url = overrides["*"].rstrip("/") + url[m_origin.end():]
+        else:
+            for old_prefix, new_prefix in overrides.items():
+                if url.startswith(old_prefix):
+                    url = new_prefix.rstrip("/") + url[len(old_prefix.rstrip("/")):]
+                    break
 
         method = str(probe.get("method", "GET")).upper()
         expected_status_raw = probe.get("expected_status", [200])
@@ -675,6 +680,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_probe(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo).resolve()
     overrides: Dict[str, str] = {}
+    if getattr(args, "base_url", None):
+        overrides["*"] = str(args.base_url).strip()
     for item in args.base_url_map or []:
         if "=" not in item:
             print(f"[ERROR] --base-url-map must be OLD=NEW, got {item!r}", file=sys.stderr)
@@ -719,6 +726,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_probe = sub.add_parser("probe", help="Run live HTTP post-deploy smoke checks from manifest")
     p_probe.add_argument("--repo", default=".", help="Path to product repository root")
     p_probe.add_argument("--manifest", default="exposure.manifest.json", help="Relative path to manifest JSON")
+    p_probe.add_argument(
+        "--base-url",
+        default=None,
+        help="Override scheme+host for all probes, e.g. http://127.0.0.1:8787",
+    )
     p_probe.add_argument(
         "--base-url-map",
         action="append",

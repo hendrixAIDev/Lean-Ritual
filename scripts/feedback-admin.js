@@ -58,6 +58,7 @@ function hydrateRow(row, dataDir) {
     id: row.id,
     uid: row.uid,
     type: row.type,
+    surface: row.surface || "pwa",
     message: row.message,
     screenshotBlobId: blobId,
     screenshotPath: blobId ? path.join(dataDir, "blobs", blobId) : null,
@@ -140,9 +141,14 @@ function main() {
       return;
     }
 
+    const hasSurface = db.prepare("PRAGMA table_info(feedback)").all().some(c => c.name === "surface");
+    const cols = hasSurface
+      ? "id, uid, type, surface, message, screenshot_blob_id, device_info, created"
+      : "id, uid, type, 'pwa' AS surface, message, screenshot_blob_id, device_info, created";
+
     if (opts.command === "show") {
       const row = db.prepare(
-        "SELECT id, uid, type, message, screenshot_blob_id, device_info, created FROM feedback WHERE id = ?"
+        `SELECT ${cols} FROM feedback WHERE id = ?`
       ).get(opts.targetId);
       if (!row) throw new Error(`Feedback not found: ${opts.targetId}`);
       const item = hydrateRow(row, dataDir);
@@ -152,10 +158,10 @@ function main() {
 
     const rows = opts.type
       ? db.prepare(
-          "SELECT id, uid, type, message, screenshot_blob_id, device_info, created FROM feedback WHERE type = ? ORDER BY created DESC, id DESC LIMIT ?"
+          `SELECT ${cols} FROM feedback WHERE type = ? ORDER BY created DESC, id DESC LIMIT ?`
         ).all(opts.type, opts.limit)
       : db.prepare(
-          "SELECT id, uid, type, message, screenshot_blob_id, device_info, created FROM feedback ORDER BY created DESC, id DESC LIMIT ?"
+          `SELECT ${cols} FROM feedback ORDER BY created DESC, id DESC LIMIT ?`
         ).all(opts.limit);
     const items = rows.map(r => hydrateRow(r, dataDir));
     console.log(opts.json ? JSON.stringify(items, null, 2) : formatListText(items));

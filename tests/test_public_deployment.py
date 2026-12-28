@@ -37,7 +37,8 @@ def run(
             status, headers, body = login_js
         else:
             status, headers, body = (404, {}, "")
-        Path(args[args.index("--dump-header") + 1]).write_text("HTTP/2 %d\n" % status + "".join("%s: %s\n" % h for h in headers.items()))
+        header_items = headers.items() if isinstance(headers, dict) else headers
+        Path(args[args.index("--dump-header") + 1]).write_text("HTTP/2 %d\n" % status + "".join("%s: %s\n" % h for h in header_items))
         Path(args[args.index("--output") + 1]).write_text(body)
         return subprocess.CompletedProcess(args, 0, stdout=str(status), stderr="")
     with mock.patch.object(check_public.subprocess, "run", curl), contextlib.redirect_stdout(io.StringIO()):
@@ -59,6 +60,10 @@ class PublicDeploymentTests(unittest.TestCase):
         for root in [(302, {"Location": "/login.html"}, ""), (200, {"Vary": "Cookie"}, '<script src="/shim.js"></script>'),
                      (200, {}, LANDING), (200, {"Vary": "Cookie"}, LANDING + '<script src="/shim.js">')]:
             self.assertFalse(run(root=root)[NAMES[0]])
+
+    def test_multi_value_vary_headers_from_proxy_pass(self):
+        self.assertTrue(run(root=(200, [("Vary", "Cookie"), ("Vary", "Accept-Encoding")], LANDING))[NAMES[0]])
+        self.assertFalse(run(root=(200, [("Vary", "Accept-Encoding")], LANDING))[NAMES[0]])
 
     def test_ungated_app_page_fails(self):
         self.assertFalse(run(gated=(200, {}, "app"))[NAMES[1]])

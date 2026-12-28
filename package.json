@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "薄肌日课 · 独立部署版",
+  "bin": {
+    "leanritual": "./bin/leanritual.js"
+  },
   "engines": {
     "node": ">=22.16"
   },

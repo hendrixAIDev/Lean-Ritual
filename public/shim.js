@@ -188,6 +188,7 @@
       return meP;
     },
     bindEmail: (email, lang) => api("POST", "/api/account/bind-email", { email, lang }),
+    mergeShadow: payload => api("POST", "/api/account/merge-shadow", payload),
     resendVerification: lang => api("POST", "/api/account/resend-verification", { lang }),
     async linkGoogle() {
       const r = await api("POST", "/api/auth/link-social", {
