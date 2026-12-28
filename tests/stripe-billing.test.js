@@ -126,12 +126,23 @@ function createMockStripeServer() {
           }));
           return;
         }
-        if (rejectLink && form.get("payment_method_types[1]") === "link") {
+        if (form.has("payment_method_types[0]") || form.has("payment_method_types")) {
           res.writeHead(400, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
             error: {
               type: "invalid_request_error",
-              param: "payment_method_types[1]",
+              param: "payment_method_types",
+              message: "The `payment_method_types` parameter is no longer supported when creating a Checkout Session. Use `allowed_payment_method_types`.",
+            },
+          }));
+          return;
+        }
+        if (rejectLink && form.get("allowed_payment_method_types[1]") === "link") {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            error: {
+              type: "invalid_request_error",
+              param: "allowed_payment_method_types[1]",
               message: "The payment method type 'link' is invalid or not activated for this account.",
             },
           }));
@@ -439,7 +450,7 @@ test("unit: Stripe signature verification, Link/branding error heuristics, and s
 
   // HM-9 fallback detectors
   assert.equal(isStripeLinkUnavailableError(400, {
-    error: { type: "invalid_request_error", param: "payment_method_types[1]", message: "The payment method type 'link' is invalid." },
+    error: { type: "invalid_request_error", param: "allowed_payment_method_types[1]", message: "The payment method type 'link' is invalid." },
   }), true);
   assert.equal(isStripeLinkUnavailableError(400, {
     error: { type: "invalid_request_error", param: "success_url", message: "Invalid checkout link URL." },
@@ -513,8 +524,8 @@ test("HTTP E2E: all 4 plans, HM-9 card/Link & branding fallback, HM-4 cross-prod
     assert.equal(stripeReq.form["metadata[product]"], "lean-ritual");
     assert.equal(stripeReq.form["metadata[user_id]"], u1.uid);
     assert.equal(stripeReq.form["metadata[plan_id]"], planId);
-    assert.equal(stripeReq.form["payment_method_types[0]"], "card");
-    assert.equal(stripeReq.form["payment_method_types[1]"], "link");
+    assert.equal(stripeReq.form["allowed_payment_method_types[0]"], "card");
+    assert.equal(stripeReq.form["allowed_payment_method_types[1]"], "link");
     assert.equal(stripeReq.form["branding_settings[display_name]"], "Lean Ritual");
     assert.equal(stripeReq.form["success_url"], `${srv.base}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`);
     assert.equal(stripeReq.form["cancel_url"], `${srv.base}/?checkout=canceled`);
@@ -537,8 +548,8 @@ test("HTTP E2E: all 4 plans, HM-9 card/Link & branding fallback, HM-4 cross-prod
   assert.equal(fbRes.status, 200);
   const fbCalls = mockStripe.requests.slice(fbBefore);
   assert.equal(fbCalls.length, 3, "retried dropping branding_settings then link");
-  assert.equal(fbCalls[2].form["payment_method_types[0]"], "card");
-  assert.equal(fbCalls[2].form["payment_method_types[1]"], undefined);
+  assert.equal(fbCalls[2].form["allowed_payment_method_types[0]"], "card");
+  assert.equal(fbCalls[2].form["allowed_payment_method_types[1]"], undefined);
   assert.equal(fbCalls[2].form["branding_settings[display_name]"], undefined);
   mockStripe.setRejectBranding(false);
   mockStripe.setRejectLink(false);
