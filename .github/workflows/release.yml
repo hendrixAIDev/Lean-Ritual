@@ -158,11 +158,14 @@ jobs:
             exit $rc
           fi
       - name: Publish leanritual CLI to npm (when NPM_TOKEN is configured)
-        if: ${{ secrets.NPM_TOKEN != '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
+          if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
+            echo "NPM_TOKEN secret not configured; skipping npm publish (CLI tarball remains served at /downloads/leanritual-cli.tgz)."
+            exit 0
+          fi
           cd packages/leanritual-cli
           mkdir -p bin
           cp ../../bin/leanritual.js ./bin/leanritual.js
