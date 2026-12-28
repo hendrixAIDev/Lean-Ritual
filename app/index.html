@@ -1376,7 +1376,7 @@ const I18N = {
     "account.mustChange":"这个账号还在用初始密码，请先改一个只有你知道的密码。",
     "account.oldPw":"原密码", "account.newPw":"新密码（至少 8 位）", "account.newPw2":"再输一次新密码",
     "account.username":"用户名", "account.email":"邮箱", "account.emailVerifiedTag":"已验证", "account.emailUnverifiedTag":"未验证", "account.google":"Google 账号", "account.googleLinked":"已绑定", "account.phone":"手机号", "account.joined":"注册时间",
-    "account.aiCredits":"AI 额度", "account.aiCreditsVal":"剩余 {n} 次（永久有效）", "account.aiCreditsPro":"Pro（不限次）", "account.aiCreditsProUntil":"Pro（不限次 · 有效至 {date}）", "account.aiCreditsUnverified":"0 次 · 验证邮箱或绑定 Google 领 100 次免费额度",
+    "account.aiCredits":"AI 额度", "account.aiCreditsVal":"剩余 {n} 次（永久有效）", "account.aiCreditsPro":"Pro（不限次）", "account.aiCreditsProUntil":"Pro（不限次 · 有效至 {date}）", "account.aiCreditsUnverified":"0 次 · 验证邮箱或绑定 Google 领 100 次免费额度", "account.aiCreditsShadow":"0 次（访客模式 · 绑定邮箱或 Google 领 100 次额度）",
     "account.billingOpen":"充值额度 / 升级 Pro",
     "account.billingPortal":"管理账单与发票",
     "billing.title":"充值 AI 额度 / 升级 Pro",
@@ -1427,6 +1427,18 @@ const I18N = {
     "toast.googleLinkedCredits":"Google 账号已绑定！100 次永久有效 AI 额度已到账",
     "toast.signupEmailHint":"注册成功！核心记录立即可用，点击验证邮件即可解锁 100 次免费 AI 额度",
     "toast.googleLinkErr":"Google 绑定未完成，请稍后重试",
+    "toast.shadowMerged":"连接器记录已合并到你的正式账号",
+    "shadow.bannerTitle":"访客连接器账号",
+    "shadow.bannerBody":"绑定 Google / 邮箱，永久保存数据并解锁 100 次免费拍照 AI 额度；或将当前记录合并到已有账号。",
+    "shadow.bindEmailBtn":"绑定邮箱",
+    "shadow.linkGoogleBtn":"绑定 Google",
+    "shadow.mergeOpenBtn":"合并到已有账号",
+    "shadow.mergeIdLabel":"已有账号邮箱或手机号",
+    "shadow.mergePwLabel":"密码",
+    "shadow.mergeSubmit":"确认合并",
+    "shadow.mergeBusy":"正在合并…",
+    "shadow.mergeErrMissing":"请填写已有账号的邮箱或手机号以及密码",
+    "shadow.mergeErrFail":"合并失败，请检查账号或密码是否正确",
     "account.privateHint":"每个人的记录只存在自己账号下，别人看不到。",
     "account.export":"导出我的记录和照片", "account.exportNote":"换手机或换浏览器直接登录账号即可自动同步，无需手动导出。导出文件含个人记录与餐食照片，仅供个人留档备份，请妥善保管、勿随意转发。", "account.terms":"使用条款", "account.privacy":"隐私说明",
     "consent.title":"继续使用前请确认同意",
@@ -2254,7 +2266,7 @@ const I18N = {
     "account.mustChange":"This account still uses a temporary password — please set a new password.",
     "account.oldPw":"Current password", "account.newPw":"New password (8+ chars)", "account.newPw2":"Confirm new password",
     "account.username":"Username", "account.email":"Email", "account.emailVerifiedTag":"Verified", "account.emailUnverifiedTag":"Unverified", "account.google":"Google", "account.googleLinked":"Connected", "account.phone":"Phone", "account.joined":"Joined",
-    "account.aiCredits":"AI credits", "account.aiCreditsVal":"{n} left (never expire)", "account.aiCreditsPro":"Pro (unlimited)", "account.aiCreditsProUntil":"Pro (unlimited · active until {date})", "account.aiCreditsUnverified":"0 · Verify email or link Google for 100 free credits",
+    "account.aiCredits":"AI credits", "account.aiCreditsVal":"{n} left (never expire)", "account.aiCreditsPro":"Pro (unlimited)", "account.aiCreditsProUntil":"Pro (unlimited · active until {date})", "account.aiCreditsUnverified":"0 · Verify email or link Google for 100 free credits", "account.aiCreditsShadow":"0 (Guest mode · Connect email or Google for 100 free credits)",
     "account.billingOpen":"Add Credits / Go Pro",
     "account.billingPortal":"Manage Billing & Receipts",
     "billing.title":"Add AI Credits or Go Pro",
@@ -2305,6 +2317,18 @@ const I18N = {
     "toast.googleLinkedCredits":"Google linked — 100 non-expiring AI credits unlocked",
     "toast.signupEmailHint":"Signed up! Core tracking is ready now — verify your email to unlock 100 free AI credits",
     "toast.googleLinkErr":"Could not link Google account. Please try again.",
+    "toast.shadowMerged":"Connector logs merged into your account",
+    "shadow.bannerTitle":"Guest Connector Account",
+    "shadow.bannerBody":"Connect Google or Email to save history across devices and unlock 100 free camera AI credits, or merge these logs into an existing account.",
+    "shadow.bindEmailBtn":"Bind Email",
+    "shadow.linkGoogleBtn":"Connect Google",
+    "shadow.mergeOpenBtn":"Merge into existing account",
+    "shadow.mergeIdLabel":"Existing account email or phone",
+    "shadow.mergePwLabel":"Password",
+    "shadow.mergeSubmit":"Merge accounts",
+    "shadow.mergeBusy":"Merging...",
+    "shadow.mergeErrMissing":"Enter your existing account email or phone and password",
+    "shadow.mergeErrFail":"Merge failed. Please check your credentials and try again.",
     "account.privateHint":"Your logs are private to your account.",
     "account.export":"Export my data & photos", "account.exportNote":"Switching devices? Just sign in — your data syncs automatically. Exports include your personal logs and meal photos for personal backup only; keep the file private.", "account.terms":"Terms of Use", "account.privacy":"Privacy Notice",
     "consent.title":"Please review and accept to continue",
@@ -3627,7 +3651,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, aiCredits:null, billingConfig:null, billingModal:null, billingBanner:null, bindEmail:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, aiCredits:null, billingConfig:null, billingModal:null, billingBanner:null, bindEmail:null, shadowBindEmail:null, shadowMerge:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null, shareCard:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -6635,15 +6659,42 @@ function render(){
   if (S.ed?.ddOpen || S.addEx?.ddOpen) positionExComboList({ allowScroll: false });
   syncDraftBar();
 }
+function renderShadowBanner(){
+  const u = S.hostUser;
+  if (!u || !u.isShadow) return "";
+  const sb = S.shadowBindEmail;
+  const sm = S.shadowMerge;
+  return `<section class="card" id="shadow-claim-banner" aria-label="${esc(t("shadow.bannerTitle"))}" style="margin-bottom:12px">
+    <div class="row between"><strong style="font-size:15px">${esc(t("shadow.bannerTitle"))}</strong></div>
+    <p class="small muted" style="margin:6px 0 10px">${esc(t("shadow.bannerBody"))}</p>
+    ${sb ? `<div class="stack" style="gap:6px">
+      <label for="shadow-bind-email-input">${esc(t("account.bindEmailLabel"))}<input id="shadow-bind-email-input" type="email" inputmode="email" autocomplete="email" value="${esc(sb.email || "")}" placeholder="name@example.com"></label>
+      ${sb.msg ? `<p class="small" role="alert" style="color:${sb.ok ? "var(--ok)" : "var(--bad)"}">${esc(sb.msg)}</p>` : ""}
+      <div class="row"><button type="button" class="btn primary" data-act="shadow-bind-email-send" ${sb.busy?"disabled":""}>${esc(sb.busy ? t("food.saving") : t("account.bindEmailSend"))}</button><button type="button" class="btn" data-act="shadow-bind-email-cancel">${esc(t("common.cancel"))}</button></div>
+    </div>`
+    : sm ? `<div class="stack" style="gap:6px">
+      <label for="shadow-merge-id">${esc(t("shadow.mergeIdLabel"))}<input id="shadow-merge-id" type="text" autocomplete="username" value="${esc(sm.identifier || "")}" placeholder="name@example.com"></label>
+      <label for="shadow-merge-pw">${esc(t("shadow.mergePwLabel"))}<input id="shadow-merge-pw" type="password" autocomplete="current-password"></label>
+      ${sm.msg ? `<p class="small" role="alert" style="color:var(--bad)">${esc(sm.msg)}</p>` : ""}
+      <div class="row"><button type="button" class="btn primary" data-act="shadow-merge-submit" ${sm.busy?"disabled":""}>${esc(sm.busy ? t("shadow.mergeBusy") : t("shadow.mergeSubmit"))}</button><button type="button" class="btn" data-act="shadow-merge-cancel">${esc(t("common.cancel"))}</button></div>
+    </div>`
+    : `<div class="row" style="flex-wrap:wrap;gap:8px">
+      ${u.googleAuthEnabled ? `<button type="button" class="btn primary" data-act="link-google" ${S.busy.linkGoogle?"disabled":""}>${esc(t("shadow.linkGoogleBtn"))}</button>` : ""}
+      <button type="button" class="btn${u.googleAuthEnabled ? "" : " primary"}" data-act="shadow-bind-email-open">${esc(t("shadow.bindEmailBtn"))}</button>
+      ${u.isHandoff ? "" : `<button type="button" class="btn" data-act="shadow-merge-open">${esc(t("shadow.mergeOpenBtn"))}</button>`}
+    </div>`}
+  </section>`;
+}
 function banner(){
   let out = "";
   if (S.billingBanner && S.billingBanner.text) {
     const cls = S.billingBanner.kind === "muted" ? " is-muted" : "";
     out += `<div class="billing-return-banner${cls}" id="billing-return-banner" role="status"><span class="billing-return-banner-text">${esc(S.billingBanner.text)}</span><button type="button" class="billing-return-close" id="billing-banner-close" data-act="billing-banner-dismiss" aria-label="${esc(t("billing.returnCloseAria"))}"><span aria-hidden="true">×</span></button></div>`;
   }
-  if (S.loadError) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
-  if (S.noId) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.noId"))}</div>`;
-  if (!S.cloud) return out + `<div class="banner" style="margin-bottom:10px">${esc(t("banner.offline"))}</div>`;
+  if (S.loadError) out += `<div class="banner" style="margin-bottom:10px">${esc(t("banner.loadError"))}<button type="button" data-act="reload-data">${esc(t("banner.reload"))}</button></div>`;
+  else if (S.noId) out += `<div class="banner" style="margin-bottom:10px">${esc(t("banner.noId"))}</div>`;
+  else if (!S.cloud) out += `<div class="banner" style="margin-bottom:10px">${esc(t("banner.offline"))}</div>`;
+  out += renderShadowBanner();
   return out;
 }
 function dateBar(){
@@ -9281,6 +9332,7 @@ function billingCreditSummaryText(cr){
     const exp = typeof cr.proExpiresAt === "string" && cr.proExpiresAt.length >= 10 ? cr.proExpiresAt.slice(0, 10) : "";
     return exp ? t("account.aiCreditsProUntil", { date: exp }) : t("account.aiCreditsPro");
   }
+  if (cr.isShadow) return t("account.aiCreditsShadow");
   const isUnverified = !cr.verified && !cr.proActive && !cr.isShadow;
   if (isUnverified && cr.totalCredits === 0) return t("account.aiCreditsUnverified");
   return t("account.aiCreditsVal", { n: cr.totalCredits });
@@ -13582,12 +13634,13 @@ function viewHostedAccount(){
   const hasPw = u.hasPassword !== false;
   const isUnverified = cr ? (!cr.verified && !cr.proActive && !cr.isShadow) : false;
   const creditText = billingCreditSummaryText(cr);
-  const showBillingCta = !pw && !cr?.isShadow && !u.isShadow;
+  const showBillingCta = !pw && !cr?.isShadow && !u.isShadow && !u.isHandoff;
   const showBillingPortal = showBillingCta && Boolean(cr?.hasBillingPortal || cr?.proActive);
   const canVerifyEmail = isUnverified && Boolean(u.email) && !u.emailVerified;
-  const canBindEmail = isUnverified && !u.email;
+  const canBindEmail = (isUnverified || Boolean(u.isShadow)) && !u.email;
   // Unverified email-password accounts must verify their email before linking Google (prevents pre-hijack takeover).
-  const canLinkGoogle = Boolean(u.googleAuthEnabled) && !u.googleLinked && !cr?.isShadow && (!u.email || Boolean(u.emailVerified));
+  // Shadow accounts have no local email/password and can upgrade in-place by linking Google.
+  const canLinkGoogle = Boolean(u.googleAuthEnabled) && !u.googleLinked && (Boolean(u.isShadow) || !u.email || Boolean(u.emailVerified));
   return `<section class="card" id="account-card"><div class="row between"><h2>${esc(t("account.title"))}</h2>${pw ? "" : `<div class="row">${hasPw ? `<button class="btn" data-act="pw-edit">${esc(t("account.changePw"))}</button>` : ""}<button class="btn" data-act="logout">${esc(t("account.logout"))}</button></div>`}</div>
     ${u.mustChange && !pw && hasPw ? `<div class="banner">${esc(t("account.mustChange"))}</div>` : ""}
     ${pw ? `<div class="stack" style="gap:6px">
@@ -14694,6 +14747,44 @@ document.addEventListener("click", async ev => {
         S.bindEmail = { email, busy: false, msg: apiErrMsg(e, t("account.pwFail")), ok: false };
       }
       render(); break;
+    }
+    case "shadow-bind-email-open": S.shadowMerge = null; S.shadowBindEmail = { email: "", busy: false, msg: null, ok: false }; render(); focusEl($("#shadow-bind-email-input")); break;
+    case "shadow-bind-email-cancel": S.shadowBindEmail = null; render(); break;
+    case "shadow-bind-email-send": {
+      const email = ($("#shadow-bind-email-input")?.value || "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        S.shadowBindEmail = { email, busy: false, msg: apiErrMsg({ code: "INVALID_EMAIL" }, ""), ok: false };
+        render(); break;
+      }
+      S.shadowBindEmail = { email, busy: true, msg: null, ok: false }; render();
+      try {
+        await window.ritual.bindEmail(email, getLang());
+        S.shadowBindEmail = { email, busy: false, msg: t("account.bindEmailSent", { email }), ok: true };
+        toast(t("account.bindEmailSent", { email }), 6000);
+      } catch (e) {
+        S.shadowBindEmail = { email, busy: false, msg: apiErrMsg(e, t("account.pwFail")), ok: false };
+      }
+      render(); break;
+    }
+    case "shadow-merge-open": S.shadowBindEmail = null; S.shadowMerge = { identifier: "", busy: false, msg: null }; render(); focusEl($("#shadow-merge-id")); break;
+    case "shadow-merge-cancel": S.shadowMerge = null; render(); break;
+    case "shadow-merge-submit": {
+      const identifier = ($("#shadow-merge-id")?.value || "").trim();
+      const password = $("#shadow-merge-pw")?.value || "";
+      if (!identifier || !password) {
+        S.shadowMerge = { identifier, busy: false, msg: t("shadow.mergeErrMissing") };
+        render(); break;
+      }
+      S.shadowMerge = { identifier, busy: true, msg: null }; render();
+      try {
+        await window.ritual.mergeShadow({ identifier, password });
+        location.replace("/?merged=1" + (location.hash || "#progress"));
+        return;
+      } catch (e) {
+        S.shadowMerge = { identifier, busy: false, msg: apiErrMsg(e, t("shadow.mergeErrFail")) };
+        render();
+      }
+      break;
     }
     case "link-google": {
       if (S.busy.linkGoogle) break;
@@ -18079,7 +18170,26 @@ async function finishBootAfterConsent(){
     return;
   }
   storageUser = me.id;
-  S.tab = lsGet("bj-tab", "today");
+  const hashTabFromLoc = () => {
+    const h = String(location.hash || "").replace(/^#/, "").trim().toLowerCase();
+    if (h === "progress" || h === "log") return "log";
+    if (h === "meals" || h === "food") return "food";
+    if (h === "today") return "today";
+    if (h === "review" || h === "fb") return "fb";
+    if (h === "me") return "me";
+    return null;
+  };
+  S.tab = hashTabFromLoc() || lsGet("bj-tab", "today");
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("hashchange", () => {
+      const nextTab = hashTabFromLoc();
+      if (nextTab && S.ready && !S.consentRequired && S.profile && !S.editing && S.tab !== nextTab) {
+        S.tab = nextTab;
+        lsSet("bj-tab", nextTab);
+        render();
+      }
+    });
+  }
   S.drafts = lsGet("bj-drafts", {});
   S.lastSyncedDrafts = loadDraftBaselines();
   S.localRecoverySessions = loadLocalRecoverySessions();
@@ -18144,6 +18254,7 @@ async function finishBootAfterConsent(){
     if (qp.get("google_linked") === "1") { toast(t("toast.googleLinkedCredits"), 6000); qp.delete("google_linked"); dirty = true; }
     if (qp.get("google_error") === "1") { toast(t("toast.googleLinkErr"), 6000); qp.delete("google_error"); dirty = true; }
     if (qp.get("signup") === "email") { toast(t("toast.signupEmailHint"), 7000); qp.delete("signup"); dirty = true; }
+    if (qp.get("merged") === "1") { toast(t("toast.shadowMerged"), 6000); qp.delete("merged"); dirty = true; }
     if (dirty) {
       const qs = qp.toString();
       const nextUrl = (location.pathname || "/") + (qs ? "?" + qs : "") + (location.hash || "");

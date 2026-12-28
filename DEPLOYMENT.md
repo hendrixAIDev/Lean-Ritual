@@ -29,6 +29,11 @@ Lean Ritual (`https://leanritual.app`) is a self-hosted Node 24 + SQLite + Bette
 | `robots_txt` | `/robots.txt` | `public/robots.txt` | `deploy` | `push:main` | `GET https://leanritual.app/robots.txt` -> 200 `text/plain` (forbid `text/html`) |
 | `api_health` | `/api/health` | `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/api/health` -> 200 `application/json` (forbid `text/html`) |
 | `api_billing_config` | `/api/billing/config` | `server.js`, `lib/stripe-billing.js` | `deploy` | `push:main` | `GET https://leanritual.app/api/billing/config` -> 200 `application/json` (forbid `text/html`) |
+| `remote_mcp` | `/mcp` | `lib/mcp.js`, `lib/connector-tools.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/mcp` -> 401/405 `application/json` (forbid `text/html`) |
+| `openapi_spec` | `/openapi.json` | `lib/mcp.js`, `lib/connector-tools.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/openapi.json` -> 200 `application/json` (forbid `text/html`) |
+| `oauth_protected_resource` | `/.well-known/oauth-protected-resource` | `lib/oauth.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/.well-known/oauth-protected-resource` -> 200 `application/json` (forbid `text/html`) |
+| `oauth_authorization_server` | `/.well-known/oauth-authorization-server` | `lib/oauth.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/.well-known/oauth-authorization-server` -> 200 `application/json` (forbid `text/html`) |
+| `cli_leanritual` | `cli:leanritual` | `bin/leanritual.js`, `package.json` | `test` | `push:main` | node bin/leanritual.js --version && node bin/leanritual.js --help |
 <!-- EXPOSURE-DEPLOY-MATRIX:END -->
 
 ## Local Verification Commands

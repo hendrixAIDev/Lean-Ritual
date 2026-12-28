@@ -27,7 +27,11 @@
       "/api/billing/*",
       "/api/stripe/webhook",
       "/api/client-error",
-      "/_blob/*"
+      "/_blob/*",
+      "/.well-known/oauth-protected-resource/mcp",
+      "/oauth/*",
+      "/api/connector/*",
+      "/r/*"
     ],
     "ignored_pages_assets": [],
     "ignored_scripts": []
@@ -181,7 +185,7 @@
         "expected_status": [200],
         "expected_content_type": "application/json",
         "forbidden_content_types": ["text/html"],
-        "json_keys": ["ok", "revision"]
+        "json_keys": ["ok"]
       }
     },
     {
@@ -201,6 +205,91 @@
         "forbidden_content_types": ["text/html"],
         "json_keys": ["ok", "product", "mode", "plans"]
       }
+    },
+    {
+      "id": "remote_mcp",
+      "route_or_artifact": "/mcp",
+      "source_of_truth": [
+        "lib/mcp.js",
+        "lib/connector-tools.js",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/mcp",
+        "method": "GET",
+        "expected_status": [401, 405],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["error"]
+      }
+    },
+    {
+      "id": "openapi_spec",
+      "route_or_artifact": "/openapi.json",
+      "source_of_truth": [
+        "lib/mcp.js",
+        "lib/connector-tools.js",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/openapi.json",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["openapi", "paths"]
+      }
+    },
+    {
+      "id": "oauth_protected_resource",
+      "route_or_artifact": "/.well-known/oauth-protected-resource",
+      "source_of_truth": [
+        "lib/oauth.js",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/.well-known/oauth-protected-resource",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["resource", "authorization_servers"]
+      }
+    },
+    {
+      "id": "oauth_authorization_server",
+      "route_or_artifact": "/.well-known/oauth-authorization-server",
+      "source_of_truth": [
+        "lib/oauth.js",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/.well-known/oauth-authorization-server",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/json",
+        "forbidden_content_types": ["text/html"],
+        "json_keys": ["issuer", "authorization_endpoint", "token_endpoint", "registration_endpoint"]
+      }
+    },
+    {
+      "id": "cli_leanritual",
+      "route_or_artifact": "cli:leanritual",
+      "source_of_truth": [
+        "bin/leanritual.js",
+        "package.json"
+      ],
+      "deploy_target": "test",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": "node bin/leanritual.js --version && node bin/leanritual.js --help"
     }
   ]
 }

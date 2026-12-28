@@ -164,6 +164,32 @@ const stripeBilling = require("./lib/stripe-billing").createStripeBilling(db, {
 });
 const getCreditsStatus = user => ({ ...aiCredits.getStatus(user), hasBillingPortal: stripeBilling.hasCustomerForUser(user.id) });
 const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang, aiCredits });
+const { createOAuth } = require("./lib/oauth");
+const { createConnectorTools } = require("./lib/connector-tools");
+const { createMcpAndOpenApi } = require("./lib/mcp");
+const oauth = createOAuth({
+  db,
+  baseURL: CFG.authBaseURL,
+  cookieSecure: CFG.cookieSecure,
+  getAuth: () => authentication,
+  accountData,
+  clientIP,
+  readBody,
+});
+const connectorTools = createConnectorTools({
+  db,
+  docQuota,
+  accountData,
+  aiCredits,
+  feedback,
+  oauth,
+});
+const mcpApi = createMcpAndOpenApi({
+  baseURL: CFG.authBaseURL,
+  oauth,
+  tools: connectorTools,
+  readBody,
+});
 const { importRoutinesWithAI } = require("./lib/routine-import");
 const clientErrors = require("./lib/client-errors").createClientErrors({
   expectedOrigin: new URL(CFG.authBaseURL).origin,
@@ -261,7 +287,7 @@ async function handle(req, res){
   securityHeaders(req, res);
   const url = new URL(req.url, "http://x"), p = url.pathname, m = req.method;
   if (p === "/api/auth/verify-bind-email" && m === "GET") {
-    const result = await authentication.verifyBindEmail(url.searchParams.get("token"));
+    const result = await authentication.verifyBindEmail(url.searchParams.get("token"), req);
     if (result.ok) {
       res.writeHead(302, { Location: "/?verified=1" });
       return res.end();
@@ -280,6 +306,10 @@ async function handle(req, res){
   if (p === "/api/client-error") {
     return clientErrors.handle(req, res, { getUser: () => authentication.telemetryUser(req), ip: clientIP(req), readBody });
   }
+  const oauthResult = await oauth.handle(req, res, url);
+  if (oauthResult !== false) return;
+  const mcpResult = await mcpApi.handle(req, res, url);
+  if (mcpResult !== false) return;
   // Public, cookie-independent media: answer before the session lookup so video range requests stay cheap.
   if (p.startsWith("/media/")) return media.handle(req, res);
   const user = await authentication.sessionUser(req);
@@ -327,6 +357,7 @@ async function handle(req, res){
     const { CONSENT_VERSION, isConsentSatisfied } = require("./lib/auth");
     const consentRequired = !isConsentSatisfied(user);
     if (p === "/api/account/export" && m === "GET") {
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "请先正式登录后再导出账号数据");
       if (exportingUsers.has(user.id)) throw httpErr(429, "export_busy", "已有导出正在进行");
       exportingUsers.add(user.id);
       try {
@@ -353,6 +384,7 @@ async function handle(req, res){
         googleAuthEnabled: Boolean(authentication?.googleEnabled),
         hasPassword: Boolean(user.hasPassword),
         isShadow: Boolean(user.isShadow),
+        isHandoff: Boolean(user.isHandoff),
         created: user.created,
         mustChange: !!user.mustChange,
         ai: aiProxy.enabled,
@@ -390,6 +422,38 @@ async function handle(req, res){
       const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
       const resBind = await authentication.requestBindEmail(user.id, b?.email, { lang });
       return send(res, 200, resBind);
+    }
+    if (user.isHandoff && (p.startsWith("/api/account/import") || p.startsWith("/api/account/delete") || p.startsWith("/api/billing/") || p === "/api/ai" || p.startsWith("/api/ai/"))) {
+      throw httpErr(403, "handoff_session_restricted", "临时直达会话不能执行该敏感操作，请先正式登录");
+    }
+    if (p === "/api/account/merge-shadow" && m === "POST") {
+      if (!user.isShadow) throw httpErr(400, "not_shadow_account", "当前账号已是正式账号，无需合并");
+      const cookieHeader = req.headers.cookie || "";
+      const ownerProof = oauth.hasValidShadowOwnerProof(cookieHeader, user.id);
+      if (user.isHandoff && !ownerProof.valid) {
+        throw httpErr(403, "shadow_owner_proof_required", "临时直达会话无法直接合并到已有账号，请直接登录已有账号并重新授权连接器");
+      }
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const rawIdentifier = typeof b?.identifier === "string" ? b.identifier.trim() : "";
+      const email = typeof b?.email === "string" && b.email.trim()
+        ? b.email.trim()
+        : (rawIdentifier.includes("@") ? rawIdentifier : "");
+      const phoneNumber = typeof b?.phoneNumber === "string" && b.phoneNumber.trim()
+        ? b.phoneNumber.trim()
+        : (!rawIdentifier.includes("@") ? rawIdentifier : "");
+      const targetUser = await authentication.verifyExistingCredentials({
+        email,
+        phoneNumber,
+        password: b?.password,
+        ip: clientIP(req),
+      });
+      const mergeRes = oauth.mergeShadowIntoUser(user.id, targetUser.id, {
+        cookieHeader,
+        allowTokenRepoint: true,
+      });
+      const { setCookie } = await authentication.createSessionCookieForUser(targetUser.id);
+      return send(res, 200, mergeRes, { "Set-Cookie": setCookie });
     }
     if (p === "/api/account/resend-verification" && m === "POST") {
       const b = await readJSON(req, 4096);
@@ -487,6 +551,7 @@ async function handle(req, res){
       return send(res, 200, { docs: rows.map(r => ({ id: r.path.split("/").pop(), data: JSON.parse(r.data) })) });
     }
     if (p === "/api/assets" && m === "POST") {
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "临时直达会话不能上传照片，请先正式登录");
       const type = String(req.headers["content-type"] || "").split(";")[0].trim();
       if (!/^image\/(jpeg|png|webp|gif|heic|heif)$/.test(type)) throw httpErr(415, "bad_type", "只能传图片");
       const key = uploads.parseKey(req.headers["idempotency-key"]);
@@ -502,6 +567,7 @@ async function handle(req, res){
     }
     const am = p.match(/^\/api\/assets\/([0-9a-f]{32})$/);
     if (am && m === "DELETE") {
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "临时直达会话不能删除照片，请先正式登录");
       const b = db.prepare("SELECT uid FROM blobs WHERE id = ?").get(am[1]);
       if (!b || b.uid !== user.id) throw httpErr(404, "not_found");
       db.prepare("DELETE FROM upload_keys WHERE uid = ? AND blob_id = ?").run(user.id, am[1]);
@@ -557,6 +623,7 @@ async function handle(req, res){
   if (bm) {
     if (user) {
       accountData.ensureActive(user.id);
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "临时直达会话不能读取历史照片");
       const { isConsentSatisfied } = require("./lib/auth");
       if (!isConsentSatisfied(user)) throw httpErr(403, "consent_required", "请先同意使用条款、隐私说明及数据处理授权");
     }
@@ -636,6 +703,8 @@ async function cli(args){
     googleClientId: CFG.googleClientId,
     googleClientSecret: CFG.googleClientSecret,
     googleMockBase: CFG.googleMockBase,
+    getHandoffState: token => oauth.getHandoffState(token),
+    onShadowClaimed: (uid, meta) => oauth.reconcileShadowGrantsOnClaim(uid, meta?.cookieHeader || ""),
     onUserVerified: user => aiCredits.ensureWelcomeCredits(user),
     onDeleteRequested: user => accountData.requestDeletion(user),
     onDeleteCompleted: user => { authentication.purgeDeletedArtifacts(user.id); accountData.completeDeletion(user.id); },
@@ -656,7 +725,7 @@ async function cli(args){
     try { inviteRequests.pruneExpired(); } catch { console.error("Invite request retention prune failed; will retry"); }
   };
   pruneInviteRequests();
-  setInterval(() => { retryDeletes(); flushAiAlerts(); pruneInviteRequests(); }, 60000).unref();
+  setInterval(() => { retryDeletes(); flushAiAlerts(); pruneInviteRequests(); try { oauth.pruneExpired(); } catch {} }, 60000).unref();
   const server = http.createServer((req, res) => {
     handle(req, res).catch(e => {
       const status = e.status || 500; if (status >= 500) console.error("request failed", e.code || "server_error");

@@ -387,6 +387,13 @@
 
   let method = (params.has("phone") || params.get("method") === "phone") ? "phone" : "email";
   const hasInviteParam = params.has("invite") && Boolean(String(params.get("invite") || "").trim());
+  function safeNextPath(raw){
+    if (typeof raw !== "string") return null;
+    const s = raw.trim();
+    if (!s || !s.startsWith("/") || s.startsWith("//") || s.includes("\\") || /[\x00-\x1f\x7f]/.test(s)) return null;
+    return s;
+  }
+  const nextPath = safeNextPath(params.get("next"));
   let mode = params.has("token") ? "reset" : (params.has("invite") || params.get("mode") === "register") ? "register" : "login";
   if(params.has("invite") && $("#i")) $("#i").value=params.get("invite");
   let googleAuthAvailable = null;
@@ -561,7 +568,7 @@
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json", "X-Ritual-Lang": curLang },
-            body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/login.html" })
+            body: JSON.stringify({ provider: "google", callbackURL: nextPath || "/", errorCallbackURL: nextPath ? `/login.html?next=${encodeURIComponent(nextPath)}` : "/login.html" })
           });
         } catch { setErr("msg.network"); return; }
         const j = await r.json().catch(() => ({}));
@@ -627,7 +634,7 @@
       catch{setErr("msg.network");return}
       const j=await r.json().catch(()=>({}));
       if(!r.ok){setErr(authErrorKey(j,r.status));return}
-      if(mode==="login" || (mode==="register" && (isPhoneAuth || (j && j.token)))){location.replace(mode==="register" && !isPhoneAuth ? "/?signup=email" : "/");return}
+      if(mode==="login" || (mode==="register" && (isPhoneAuth || (j && j.token)))){location.replace(nextPath || (mode==="register" && !isPhoneAuth ? "/?signup=email" : "/"));return}
       if(mode==="reset"){history.replaceState(null,"","/login.html"+(method==="phone"?"?method=phone":""));setMode("login");setErr("msg.pwUpdated")}
       else setErr(mode==="register"?"msg.verifySent":"msg.mailIfEligible");
     }catch{setErr("err.fallback")}finally{$("#go").disabled=false}
