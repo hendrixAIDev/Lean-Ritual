@@ -551,6 +551,7 @@ async function handle(req, res){
       return send(res, 200, { docs: rows.map(r => ({ id: r.path.split("/").pop(), data: JSON.parse(r.data) })) });
     }
     if (p === "/api/assets" && m === "POST") {
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "临时直达会话不能上传照片，请先正式登录");
       const type = String(req.headers["content-type"] || "").split(";")[0].trim();
       if (!/^image\/(jpeg|png|webp|gif|heic|heif)$/.test(type)) throw httpErr(415, "bad_type", "只能传图片");
       const key = uploads.parseKey(req.headers["idempotency-key"]);
@@ -566,6 +567,7 @@ async function handle(req, res){
     }
     const am = p.match(/^\/api\/assets\/([0-9a-f]{32})$/);
     if (am && m === "DELETE") {
+      if (user.isHandoff) throw httpErr(403, "handoff_session_restricted", "临时直达会话不能删除照片，请先正式登录");
       const b = db.prepare("SELECT uid FROM blobs WHERE id = ?").get(am[1]);
       if (!b || b.uid !== user.id) throw httpErr(404, "not_found");
       db.prepare("DELETE FROM upload_keys WHERE uid = ? AND blob_id = ?").run(user.id, am[1]);
@@ -701,7 +703,7 @@ async function cli(args){
     googleClientId: CFG.googleClientId,
     googleClientSecret: CFG.googleClientSecret,
     googleMockBase: CFG.googleMockBase,
-    isHandoffToken: token => oauth.isHandoffToken(token),
+    getHandoffState: token => oauth.getHandoffState(token),
     onShadowClaimed: (uid, meta) => oauth.reconcileShadowGrantsOnClaim(uid, meta?.cookieHeader || ""),
     onUserVerified: user => aiCredits.ensureWelcomeCredits(user),
     onDeleteRequested: user => accountData.requestDeletion(user),

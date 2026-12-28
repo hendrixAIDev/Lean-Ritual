@@ -626,6 +626,112 @@ test("Security regressions: P0-1 cross-user /r/<token> phishing blocked, P0-2 ve
   assert.equal(unconsentedMcp.body.error, "consent_required");
 });
 
+test("Round 2 security regressions: handoff session resists updateAge extension, hard-expires at 24h (401, never self-promotes), blocks assets, and is revoked across browsers on shadow claim", { timeout: 30000 }, async t => {
+  const srv = await startServer(t);
+
+  // 1. Create shadow account in Browser A (owner) and mint a /r/<token> receipt link
+  const owner = await doOAuthFlow(srv.base);
+  const ci1 = await mcpCall(srv.base, owner.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 71.5, date: "2026-12-25" },
+  });
+  const receipt1 = ci1.body.result.structuredContent.receiptUrl;
+  assert.ok(receipt1.startsWith(`${srv.base}/r/`));
+
+  // Browser B opens /r/<token> -> receives 24h handoff session
+  const hJar = new CookieJar();
+  const r1 = await fetch(receipt1, { redirect: "manual" });
+  assert.equal(r1.status, 303);
+  hJar.ingest(r1);
+
+  const inspectSessionExpiry = () => {
+    const adb = new DatabaseSync(path.join(srv.dataDir, "auth.sqlite"), { readOnly: true });
+    const rows = adb.prepare("SELECT token, expiresAt FROM session ORDER BY createdAt DESC").all();
+    adb.close();
+    return rows;
+  };
+
+  const beforeRows = inspectSessionExpiry();
+  const handoffSessionRow = beforeRows[0];
+  assert.ok(handoffSessionRow);
+  const initialExpMs = Date.parse(handoffSessionRow.expiresAt);
+  assert.ok(initialExpMs <= Date.now() + 25 * 3600 * 1000, "handoff session starts at <=24h TTL");
+
+  // Call GET /api/me AND GET /api/auth/get-session (would normally trigger Better Auth updateAge to 7d!)
+  const me1 = await fetch(`${srv.base}/api/me`, { headers: { Cookie: hJar.header() } });
+  assert.equal(me1.status, 200);
+  const me1Json = await me1.json();
+  assert.equal(me1Json.isHandoff, true);
+
+  const gs1 = await fetch(`${srv.base}/api/auth/get-session`, { headers: { Cookie: hJar.header() } });
+  assert.equal(gs1.status, 200);
+
+  // Verify session.expiresAt in auth.sqlite was NOT extended to 7 days by updateAge!
+  const afterRows = inspectSessionExpiry();
+  const afterRow = afterRows.find(r => r.token === handoffSessionRow.token);
+  assert.ok(afterRow, "handoff session still exists while active");
+  assert.ok(Date.parse(afterRow.expiresAt) <= Date.now() + 25 * 3600 * 1000, "Better Auth updateAge must NOT extend 24h handoff session to 7d");
+
+  // Verify POST /api/assets is also blocked on handoff sessions (403)
+  const assetRes = await fetch(`${srv.base}/api/assets`, {
+    method: "POST",
+    headers: { Cookie: hJar.header(), "X-Bojin": "1", "Content-Type": "image/png" },
+    body: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+  });
+  assert.equal(assetRes.status, 403);
+  assert.equal((await assetRes.json()).error, "handoff_session_restricted");
+
+  // Simulate >24h elapsed (even with auth.sqlite session artificially extended to +6 days!)
+  const adbW = new DatabaseSync(path.join(srv.dataDir, "auth.sqlite"));
+  adbW.prepare("UPDATE session SET expiresAt = ? WHERE token = ?").run(new Date(Date.now() + 6 * 86400 * 1000).toISOString(), handoffSessionRow.token);
+  adbW.close();
+  const bdbW = new DatabaseSync(path.join(srv.dataDir, "bojin.db"));
+  bdbW.prepare("UPDATE handoff_sessions SET expires_at = ? WHERE token_hash = ?")
+    .run(Date.now() - 1000, crypto.createHash("sha256").update(handoffSessionRow.token).digest("hex"));
+  bdbW.close();
+
+  // At 24h+1s: MUST fail closed 401 (NEVER self-promoting to isHandoff: false or 200 /api/account/export!)
+  assert.equal((await fetch(`${srv.base}/api/me`, { headers: { Cookie: hJar.header() } })).status, 401);
+  assert.equal((await fetch(`${srv.base}/api/account/export`, { headers: { Cookie: hJar.header() } })).status, 401);
+  const postExpireRows = inspectSessionExpiry();
+  assert.equal(postExpireRows.some(r => r.token === handoffSessionRow.token), false, "expired handoff session must be deleted from auth.sqlite");
+
+  // 2. Claiming shadow account immediately revokes any separate browser's pre-claim /r/<token> handoff session!
+  const ci2 = await mcpCall(srv.base, owner.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 71.2, date: "2026-12-26" },
+  });
+  const leakedJar = new CookieJar();
+  const r2 = await fetch(ci2.body.result.structuredContent.receiptUrl, { redirect: "manual" });
+  assert.equal(r2.status, 303);
+  leakedJar.ingest(r2);
+  assert.equal((await fetch(`${srv.base}/api/me`, { headers: { Cookie: leakedJar.header() } })).status, 200);
+
+  // Legitimate owner in Browser A claims the shadow account via bind-email + verify
+  const bindRes = await fetch(`${srv.base}/api/account/bind-email`, {
+    method: "POST",
+    headers: { Cookie: owner.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "owner-claimed-r2@example.com", lang: "en" }),
+  });
+  assert.equal(bindRes.status, 200);
+  const mailDir = path.join(srv.dataDir, "mail");
+  const mailFile = fs.readdirSync(mailDir).sort().at(-1);
+  const verifyMatch = fs.readFileSync(path.join(mailDir, mailFile), "utf8").match(/\/api\/auth\/verify-bind-email\?token=([A-Za-z0-9_-]+)/);
+  assert.ok(verifyMatch);
+  const vRes = await fetch(`${srv.base}${verifyMatch[0]}`, { redirect: "manual", headers: { Cookie: owner.jar.header() } });
+  assert.equal(vRes.status, 302);
+
+  // Browser A (legitimate owner) remains signed in as verified user with 100 credits
+  const ownerMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: owner.jar.header() } })).json();
+  assert.equal(ownerMe.isShadow, false);
+  assert.equal(ownerMe.email, "owner-claimed-r2@example.com");
+  assert.equal(ownerMe.aiCredits.totalCredits, 100);
+
+  // Separate Browser B's pre-claim /r/<token> handoff session is IMMEDIATELY revoked (401)!
+  assert.equal((await fetch(`${srv.base}/api/me`, { headers: { Cookie: leakedJar.header() } })).status, 401);
+  assert.equal((await fetch(`${srv.base}/api/account/export`, { headers: { Cookie: leakedJar.header() } })).status, 401);
+});
+
 test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, milestone-only PWA hints, and same-browser shadow merge/claim", { timeout: 30000 }, async t => {
   const srv = await startServer(t);
 
