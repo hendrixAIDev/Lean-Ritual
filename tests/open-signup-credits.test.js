@@ -406,15 +406,26 @@ test("unit: ai-credits concurrency race safety, 12/day unpaid cap vs paid/Pro ex
   assert.equal(burst.filter(x => x === "insufficient_credits").length, 5);
   assert.equal(credits.getStatus(raceUser).freeCredits, 0);
 
-  // 7. Anti-farming dedupe across deleted/recreated user with same email
+  // 7. Anti-farming dedupe across deleted/recreated user with same email AND Gmail +tag/dot aliases
   const farmer2 = { id: "u_unpaid_reborn", email: "UNPAID@example.com", emailVerified: true, isShadow: false };
   const secondGrant = credits.ensureWelcomeCredits(farmer2);
   assert.equal(secondGrant.granted, false);
   assert.equal(secondGrant.reason, "already_claimed");
   assert.equal(credits.getStatus(farmer2).freeCredits, 0);
+
+  const gmail1 = { id: "u_gmail_1", email: "farmer+1@gmail.com", emailVerified: true, isShadow: false };
+  assert.equal(credits.ensureWelcomeCredits(gmail1).granted, true);
+  assert.equal(credits.getStatus(gmail1).freeCredits, 100);
+  const gmail2 = { id: "u_gmail_2", email: "f.a.r.m.e.r+2@googlemail.com", emailVerified: true, isShadow: false };
+  const gmail2Grant = credits.ensureWelcomeCredits(gmail2);
+  assert.equal(gmail2Grant.granted, false);
+  assert.equal(gmail2Grant.reason, "already_claimed");
+  assert.equal(credits.getStatus(gmail2).freeCredits, 0);
+
   // credit_grant_claims stores only SHA-256 hashes, zero plaintext emails
   const claimDump = JSON.stringify(db.prepare("SELECT * FROM credit_grant_claims").all());
   assert.ok(!claimDump.includes("unpaid@example.com"));
+  assert.ok(!claimDump.includes("farmer"));
 
   db.close();
 });
@@ -711,7 +722,11 @@ test("HTTP E2E: Google OAuth PKCE/state CSRF, email_verified=false rejection, pr
   assert.match(unverifiedGoogle.cbRes.headers.get("location") || "", /error=/);
   assert.equal((await req("/api/me", undefined, unverifiedGoogle.jar)).status, 401);
 
-  // 3. Pre-hijack account takeover protection: unverified local email account CANNOT be implicitly taken over by Google
+  // 3. Pre-hijack account takeover protection:
+  // (a) Implicit Google sign-in onto an unverified local email account is blocked (account_not_linked).
+  // (b) Explicit POST /api/auth/link-social from an unverified email account is ALSO blocked (403 EMAIL_NOT_VERIFIED)
+  //     so an attacker cannot attach their foreign Google account as a persistent backdoor.
+  // (c) Unverified email accounts CANNOT abuse POST /api/account/bind-email to spam third-party addresses.
   const victimEmail = "victim-prehijack@gmail.com";
   const attackerSignup = await req("/api/auth/sign-up/email", {
     email: victimEmail,
@@ -722,6 +737,26 @@ test("HTTP E2E: Google OAuth PKCE/state CSRF, email_verified=false rejection, pr
     agreedConsentVersion: CONSENT_VERSION,
   });
   assert.equal(attackerSignup.status, 200);
+  const attackerCookie = extractCookieJar("", attackerSignup);
+
+  // P0 regression: explicit /link-social from unverified email account MUST be rejected (403)
+  const linkBackdoorRes = await req("/api/auth/link-social", {
+    provider: "google",
+    callbackURL: "/?google_linked=1",
+    errorCallbackURL: "/login.html",
+  }, attackerCookie, "192.0.2.91");
+  assert.equal(linkBackdoorRes.status, 403, "unverified email account must not link Google");
+  assert.equal((await linkBackdoorRes.json()).code, "EMAIL_NOT_VERIFIED");
+  const victimMeAfterLinkAttempt = await (await req("/api/me", undefined, attackerCookie)).json();
+  assert.equal(victimMeAfterLinkAttempt.googleLinked, false);
+
+  // P2 regression: unverified email account MUST NOT be able to trigger bind-email to third-party address
+  const thirdPartyEmail = "innocent-third-party@example.com";
+  const spamBindRes = await req("/api/account/bind-email", { email: thirdPartyEmail, lang: "en" }, attackerCookie, "192.0.2.92");
+  assert.equal(spamBindRes.status, 400, "unverified email account cannot call bind-email");
+  assert.equal((await spamBindRes.json()).error, "EMAIL_ALREADY_SET");
+  assert.equal(readMailFiles(srv.dir).some(m => m.to === thirdPartyEmail), false, "zero emails sent to third party");
+
   const hijackAttempt = await runGoogleFlow({
     sub: "sub-victim-real",
     email: victimEmail,
@@ -778,6 +813,10 @@ test("HTTP E2E: Google OAuth PKCE/state CSRF, email_verified=false rejection, pr
   assert.equal(gMe.hasPassword, false);
   assert.equal(gMe.consentRequired, true, "new Google user goes through in-app consent gate");
   assert.equal(gMe.aiCredits.freeCredits, 100);
+
+  // P2 regression: unconsented user cannot trigger outbound verification emails before accepting consent
+  assert.equal((await req("/api/account/bind-email", { email: "before-consent@example.com" }, freshGoogle.jar)).status, 403);
+  assert.equal((await req("/api/account/resend-verification", {}, freshGoogle.jar)).status, 403);
 
   // Accept consent -> can use AI
   const consentRes = await req("/api/account/consent", {
@@ -917,14 +956,84 @@ test("Playwright 390x844 mobile E2E + axe-core: landing, login (Google/Email/Pho
   await assertNoHorizontalOverflow(page, "app-food-zh-dark");
   await assertAxeClean(ctx, page, axeSource, "app-food-zh-dark");
 
-  // Switch to English + light theme -> verify clean UI & axe
+  // Switch to English + light theme -> verify clean UI, visible googleEmail, & axe
   await page.emulateMedia({ colorScheme: "light" });
   await page.locator('nav#tabs [data-act="tab"][data-v="me"]').click();
   await page.locator('[data-act="lang"][data-v="en"]').click();
   await page.waitForFunction(() => (document.getElementById("account-ai-credits")?.textContent || "").includes("100 left"));
+  assert.match(await page.locator("#account-card").textContent(), /pw-google@gmail\.com/);
   await assertNoHorizontalOverflow(page, "app-me-en-light");
   await assertAxeClean(ctx, page, axeSource, "app-me-en-light");
 
+  // P2 regression: login.js sends clean errorCallbackURL="/login.html" and renders specific Google errors even if duplicate ?error= params arrive
+  await page.goto(`${srv.base}/login.html?lang=en&error=GOOGLE_AUTH_FAILED&error=account_not_linked`, { waitUntil: "networkidle" });
+  assert.match(await page.locator("#err").textContent(), /Forgot password/i);
+  await page.goto(`${srv.base}/login.html?lang=en&error=GOOGLE_AUTH_FAILED&error=GOOGLE_EMAIL_NOT_VERIFIED`, { waitUntil: "networkidle" });
+  assert.match(await page.locator("#err").textContent(), /verified with Google/i);
+
+  // P0 UI check: unverified email account in Me tab does NOT show Link Google button
+  const uvCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", locale: "en-US" });
+  const uvPage = await uvCtx.newPage();
+  await uvPage.goto(`${srv.base}/login.html?mode=register&lang=en`, { waitUntil: "networkidle" });
+  await uvPage.locator("#n").fill("Unverified UI");
+  await uvPage.locator("#e").fill("unverified-ui@example.com");
+  await uvPage.locator("#p").fill("strong-ui-password-123");
+  await uvPage.locator("#c-terms").check();
+  await uvPage.locator("#c-sensitive").check();
+  await uvPage.locator("#go").click();
+  await uvPage.locator("#setup").waitFor({ state: "visible" });
+  await uvPage.locator("#f-age").fill("29");
+  await uvPage.locator("#f-height").fill("175");
+  await uvPage.locator("#f-weight").fill("70");
+  await uvPage.locator('button[type="submit"]').click();
+  await uvPage.locator("nav#tabs").waitFor({ state: "visible" });
+  await uvPage.locator('nav#tabs [data-act="tab"][data-v="me"]').click();
+  await uvPage.locator("#account-card").waitFor({ state: "visible" });
+  assert.equal(await uvPage.locator('[data-act="resend-verify"]').isVisible(), true);
+  assert.equal(await uvPage.locator('[data-act="link-google"]').count(), 0, "unverified email user must not see Link Google button");
+  await uvCtx.close();
+
   assert.deepEqual(errs, [], "zero console/page/CSP errors during browser E2E");
   await ctx.close();
+});
+
+test("deployment probe: scripts/check-public-deployment.py login and public endpoint checks pass against a live local server", { timeout: 30000 }, async t => {
+  const srv = await startTestServer(t);
+  const py = `
+import importlib.util, json, subprocess, sys
+from unittest import mock
+spec = importlib.util.spec_from_file_location("check_public", "scripts/check-public-deployment.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+live_http = sys.argv[1]
+https_alias = live_http.replace("http://", "https://", 1)
+orig_run = subprocess.run
+def rewritten_run(args, **kw):
+    mapped = [a.replace(https_alias, live_http) if isinstance(a, str) else a for a in args]
+    return orig_run(mapped, **kw)
+with mock.patch.object(mod.subprocess, "run", rewritten_run):
+    results = mod.check(https_alias)
+print(json.dumps({r["check"]: r["pass"] for r in results}))
+`;
+  const run = spawnSync("python3", ["-c", py, srv.base], { cwd: ROOT, encoding: "utf8", timeout: 15000 });
+  assert.equal(run.status, 0, run.stderr);
+  const lastLine = run.stdout.trim().split("\n").at(-1);
+  const checks = JSON.parse(lastLine);
+  for (const name of [
+    "Anonymous root serves the landing page, not the app",
+    "Anonymous app pages redirect to login",
+    "Open signup, Google OAuth, and password login UI",
+    "Health and optional expected revision",
+    "Public config exposes open signup flags and no credentials",
+    "Public operator/privacy contact",
+    "Hosting/email disclosure reflects current deployment",
+    "Basic response security headers",
+    "Anonymous record guards",
+    "Anonymous account export denied",
+    "Anonymous auth session is null",
+    "Legacy registration endpoint retired",
+    "Standalone browser adapter available",
+  ]) {
+    assert.equal(checks[name], true, `check-public-deployment.py failed: ${name}`);
+  }
 });

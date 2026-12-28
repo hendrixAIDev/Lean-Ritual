@@ -137,7 +137,7 @@
       "err.CONFIRM_DELETE_PW": "请输入密码以确认删除账号。",
       "err.GOOGLE_NOT_CONFIGURED": "当前服务器暂未启用 Google 登录，请使用邮箱或手机号注册或登录。",
       "err.GOOGLE_EMAIL_NOT_VERIFIED": "该 Google 账号的邮箱尚未在 Google 完成验证，无法用于登录。",
-      "err.ACCOUNT_NOT_LINKED": "该邮箱已存在未验证的本地账号。请先使用原密码登录并完成邮箱验证，再绑定 Google。",
+      "err.ACCOUNT_NOT_LINKED": "该邮箱已存在未验证的本地账号。请使用原密码登录（或点「忘记密码」重置）并完成邮箱验证，再绑定 Google。",
       "err.GOOGLE_AUTH_FAILED": "Google 登录未完成或校验失败，请重试。"
     },
     en: {
@@ -240,7 +240,7 @@
       "err.CONFIRM_DELETE_PW": "Please enter your password to confirm account deletion.",
       "err.GOOGLE_NOT_CONFIGURED": "Google sign-in is not configured on this server yet. Please use email or phone.",
       "err.GOOGLE_EMAIL_NOT_VERIFIED": "Your Google account email must be verified with Google before signing in.",
-      "err.ACCOUNT_NOT_LINKED": "An unverified local account already exists for this email. Sign in with your password and verify your email first, then link Google.",
+      "err.ACCOUNT_NOT_LINKED": "An unverified local account already exists for this email. Sign in with your password (or use Forgot password to recover) and verify your email first, then link Google.",
       "err.GOOGLE_AUTH_FAILED": "Google sign-in did not complete. Please try again."
     }
   };
@@ -561,7 +561,7 @@
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json", "X-Ritual-Lang": curLang },
-            body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/login.html?error=GOOGLE_AUTH_FAILED" })
+            body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/login.html" })
           });
         } catch { setErr("msg.network"); return; }
         const j = await r.json().catch(() => ({}));
@@ -578,7 +578,8 @@
   applyLangUI();
   setMode(mode);
   if(params.has("error")) {
-    const rawErr = String(params.get("error") || "").trim();
+    const allErrs = params.getAll("error").map(v => String(v || "").trim()).filter(Boolean);
+    const rawErr = allErrs.length ? allErrs[allErrs.length - 1] : "";
     const normErr = rawErr.toLowerCase();
     if (rawErr === "GOOGLE_EMAIL_NOT_VERIFIED" || normErr === "google_email_not_verified") setErr("err.GOOGLE_EMAIL_NOT_VERIFIED");
     else if (normErr === "account_not_linked") setErr("err.ACCOUNT_NOT_LINKED");

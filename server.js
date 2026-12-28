@@ -327,6 +327,7 @@ async function handle(req, res){
         phoneNumber: user.phoneNumber || null,
         phoneNumberVerified: Boolean(user.phoneNumberVerified),
         googleLinked: Boolean(user.googleLinked),
+        googleEmail: user.googleEmail || null,
         googleAuthEnabled: Boolean(authentication?.googleEnabled),
         hasPassword: Boolean(user.hasPassword),
         isShadow: Boolean(user.isShadow),
@@ -341,20 +342,6 @@ async function handle(req, res){
         requiredConsentVersion: CONSENT_VERSION,
         consentRequired
       });
-    }
-    if (p === "/api/account/bind-email" && m === "POST") {
-      const b = await readJSON(req, 4096);
-      accountData.ensureActive(user.id);
-      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
-      const resBind = await authentication.requestBindEmail(user.id, b?.email, { lang });
-      return send(res, 200, resBind);
-    }
-    if (p === "/api/account/resend-verification" && m === "POST") {
-      const b = await readJSON(req, 4096);
-      accountData.ensureActive(user.id);
-      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
-      const resVerify = await authentication.resendVerificationForUser(user, { lang });
-      return send(res, 200, resVerify);
     }
     if (p === "/api/account/consent" && m === "POST") {
       const b = await readJSON(req, 16384);
@@ -374,6 +361,20 @@ async function handle(req, res){
       return send(res, 200, { ok: true, ...recorded });
     }
     if (consentRequired) throw httpErr(403, "consent_required", "请先同意使用条款、隐私说明及数据处理授权");
+    if (p === "/api/account/bind-email" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const resBind = await authentication.requestBindEmail(user.id, b?.email, { lang });
+      return send(res, 200, resBind);
+    }
+    if (p === "/api/account/resend-verification" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const resVerify = await authentication.resendVerificationForUser(user, { lang });
+      return send(res, 200, resVerify);
+    }
     if (p === "/api/doc-commit" && m === "POST") {
       docQuota.throttle(user.id, res);
       const body = await readJSON(req, 12e6);

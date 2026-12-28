@@ -1,6 +1,6 @@
 # Lean Ritual (薄肌日课)
 
-> Bilingual (Chinese / English) formula-first PWA combining Bigger, Leaner, Stronger (double-progression) strength logging, remaining-macro photo/text meal tracking, and 7-day moving-average body-weight trend coaching in one daily workflow. Currently in invitation-only beta at https://leanritual.app/.
+> Bilingual (Chinese / English) formula-first PWA combining Bigger, Leaner, Stronger (double-progression) strength logging, remaining-macro photo/text meal tracking, and 7-day moving-average body-weight trend coaching in one daily workflow. Open free registration (Google, email, or phone) at https://leanritual.app/ — core tracking is free forever, with 100 non-expiring free AI credits on verified accounts.
 
 ## Overview (English)
 
@@ -32,9 +32,10 @@
 - **vs. Strong / Hevy**: Strong and Hevy are dedicated workout-only trackers (with social feeds and native Apple Watch apps) that do not include nutrition tracking or TDEE/weight-trend coaching; Lean Ritual connects lift progression directly to daily protein/calorie intake and 7-day body-weight trends.
 - **vs. MacroFactor**: MacroFactor is a paid native nutrition and expenditure-algorithm app built around deep food-database logging; Lean Ritual is a lightweight, formula-first bilingual (`zh`/`en`) PWA that combines *Bigger, Leaner, Stronger* strength progression, photo/text meal tracking, and 7-day weight trend coaching in one place.
 
-### Access & Key Public URLs
-- **Beta Access**: Lean Ritual is currently in **invitation-only beta**. Users with an invite code can register directly; others can request an invite at [Request Beta Access](https://leanritual.app/#apply).
-- [Home / Overview](https://leanritual.app/): Product overview, bilingual demo, and beta invite application.
+### Access, Pricing & Key Public URLs
+- **Open Registration & Free-Forever Core**: Sign up immediately at [Start Free](https://leanritual.app/login.html?mode=register) using **Continue with Google**, **Email**, or **Phone**. All deterministic core features (1-minute setup, workout & cardio logging, manual/frequent meal macros, 7-day moving-average weight check-ins, progress charts, weekly auto-checks, per-exercise notes, share cards, and full data/photo export) cost **0 credits forever**.
+- **100 Non-Expiring Free AI Credits**: Verified accounts automatically receive **100 non-expiring free AI credits** (1 credit per successful AI meal estimate, exercise swap, routine import, or 14-day coach review; unpaid free accounts pace at up to 12 AI calls/day, while paying accounts have no daily pacing cap).
+- [Home / Overview](https://leanritual.app/): Product overview, bilingual demo, and instant free sign-up.
 - [Training & Nutrition Guide](https://leanritual.app/guide.html): Complete BLS-based methodology, formulas (BMR, TDEE, macros, double progression, deloads), and bilingual user guide.
 - [Privacy Policy](https://leanritual.app/privacy.html): Data handling, storage, export, and account deletion disclosures.
 - [Terms of Use](https://leanritual.app/terms.html): Service terms and non-medical disclaimer.
@@ -64,9 +65,10 @@
 - **对比 Strong / Hevy**：Strong 和 Hevy 是专注训练记录的工具（带社交动态与 Apple Watch 原生端），不含饮食宏量或 TDEE 体重趋势管理；薄肌日课把三大项力量进步与每日蛋白质/热量及 7 日体重趋势直接关联在一起。
 - **对比 MacroFactor**：MacroFactor 是付费原生营养与动态消耗算法应用，侧重精细食物库记录；薄肌日课是轻量、公式优先的中英双语 PWA，把 BLS 力量渐进、拍照/文字估餐与 7 日体重趋势复盘整合在同一页面中。
 
-### 访问方式与公开页面
-- **内测状态**：薄肌日课目前为**邀请制内测**，有邀请码可直接注册；暂无邀请码可在 [申请内测](https://leanritual.app/#apply) 提交申请。
-- [产品首页](https://leanritual.app/)：核心功能展示与内测申请入口。
+### 访问方式、免费额度与公开页面
+- **开放免费注册与核心永久免费**：支持 **Google 账号**、**邮箱**或**手机号**前往 [免费注册](https://leanritual.app/login.html?mode=register) 即刻使用。全部确定性核心功能（1 分钟建档、力量与有氧记录、手动/常吃饮食宏量、7 日均线体重打卡、进度图表、每周自动检查、动作卡个人笔记、本地分享卡与完整数据/照片导出）**永久免费（0 额度）**。
+- **100 次永久有效免费 AI 额度**：完成身份验证的账号自动获赠 **100 次永久有效免费 AI 额度**（覆盖拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘；未付费免费用户按每天最多 12 次防刷量限速，付费用户不受每日 12 次限速）。
+- [产品首页](https://leanritual.app/)：核心功能展示与免费注册入口。
 - [薄肌训练与饮食纲领](https://leanritual.app/guide.html)：完整 BLS 训练课表、热量与宏量公式、双重渐进与减载说明（中英双语）。
 - [隐私说明](https://leanritual.app/privacy.html)：数据处理、导出与账号删除说明。
 - [使用条款](https://leanritual.app/terms.html)：服务条款与非医疗免责声明。

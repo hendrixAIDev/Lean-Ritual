@@ -55,8 +55,13 @@ def check(origin, revision=None):
         record("Anonymous app pages redirect to login", protected_page)
         def login():
             status, _, body = get("/login.html")
-            return status == 200 and all(text in body for text in ("sign-in/email", "sign-up/email", "request-password-reset", "invitation"))
-        record("Standard invitation/password login UI", login)
+            if not (status == 200 and "/site/login.js" in body and 'id="google-auth-btn"' in body):
+                return False
+            js_status, _, js_body = get("/site/login.js")
+            return js_status == 200 and all(
+                text in js_body for text in ("sign-in/email", "sign-up/email", "sign-in/social", "request-password-reset")
+            )
+        record("Open signup, Google OAuth, and password login UI", login)
         def health():
             status, _, body = get("/api/health")
             data = json.loads(body)

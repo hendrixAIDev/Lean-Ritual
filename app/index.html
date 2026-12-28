@@ -13179,7 +13179,8 @@ function viewHostedAccount(){
     : t("account.aiCreditsVal", {n: cr.totalCredits});
   const canVerifyEmail = isUnverified && Boolean(u.email) && !u.emailVerified;
   const canBindEmail = isUnverified && !u.email;
-  const canLinkGoogle = Boolean(u.googleAuthEnabled) && !u.googleLinked && !cr?.isShadow;
+  // Unverified email-password accounts must verify their email before linking Google (prevents pre-hijack takeover).
+  const canLinkGoogle = Boolean(u.googleAuthEnabled) && !u.googleLinked && !cr?.isShadow && (!u.email || Boolean(u.emailVerified));
   return `<section class="card" id="account-card"><div class="row between"><h2>${esc(t("account.title"))}</h2>${pw ? "" : `<div class="row">${hasPw ? `<button class="btn" data-act="pw-edit">${esc(t("account.changePw"))}</button>` : ""}<button class="btn" data-act="logout">${esc(t("account.logout"))}</button></div>`}</div>
     ${u.mustChange && !pw && hasPw ? `<div class="banner">${esc(t("account.mustChange"))}</div>` : ""}
     ${pw ? `<div class="stack" style="gap:6px">
@@ -13188,7 +13189,7 @@ function viewHostedAccount(){
       <label>${esc(t("account.newPw2"))}<input id="pw-new2" type="password" autocomplete="new-password"></label>
       ${pw.msg ? `<p class="small" role="alert" style="color:var(--bad)">${esc(pw.msg)}</p>` : ""}
       <div class="row"><button class="btn primary" data-act="pw-save" ${pw.busy?"disabled":""}>${esc(pw.busy ? t("food.saving") : t("common.save"))}</button><button class="btn" data-act="pw-cancel">${esc(t("common.cancel"))}</button></div></div>`
-    : `<div class="grid2 small"><span class="muted">${esc(t("account.username"))}</span><span>${esc(u.username || "")}</span>${u.email ? `<span class="muted">${esc(t("account.email"))}</span><span>${esc(u.email)} · ${esc(t(u.emailVerified ? "account.emailVerifiedTag" : "account.emailUnverifiedTag"))}</span>` : ""}${u.phoneNumber ? `<span class="muted">${esc(t("account.phone"))}</span><span>${esc(u.phoneNumber)}</span>` : ""}${u.googleLinked ? `<span class="muted">${esc(t("account.google"))}</span><span>${esc(t("account.googleLinked"))}</span>` : ""}${creditText ? `<span class="muted">${esc(t("account.aiCredits"))}</span><span id="account-ai-credits">${esc(creditText)}</span>` : ""}<span class="muted">${esc(t("account.joined"))}</span><span>${esc((u.created || "").slice(0, 10))}</span></div>`}
+    : `<div class="grid2 small"><span class="muted">${esc(t("account.username"))}</span><span>${esc(u.username || "")}</span>${u.email ? `<span class="muted">${esc(t("account.email"))}</span><span>${esc(u.email)} · ${esc(t(u.emailVerified ? "account.emailVerifiedTag" : "account.emailUnverifiedTag"))}</span>` : ""}${u.phoneNumber ? `<span class="muted">${esc(t("account.phone"))}</span><span>${esc(u.phoneNumber)}</span>` : ""}${u.googleLinked ? `<span class="muted">${esc(t("account.google"))}</span><span>${esc(u.googleEmail ? `${t("account.googleLinked")} (${u.googleEmail})` : t("account.googleLinked"))}</span>` : ""}${creditText ? `<span class="muted">${esc(t("account.aiCredits"))}</span><span id="account-ai-credits">${esc(creditText)}</span>` : ""}<span class="muted">${esc(t("account.joined"))}</span><span>${esc((u.created || "").slice(0, 10))}</span></div>`}
     ${!pw && (canVerifyEmail || canBindEmail || canLinkGoogle) ? `<div class="stack" style="gap:8px;margin-top:8px">
       ${be ? `<div class="stack" style="gap:6px">
         <label>${esc(t("account.bindEmailLabel"))}<input id="bind-email-input" type="email" inputmode="email" autocomplete="email" value="${esc(be.email || "")}" placeholder="name@example.com"></label>
