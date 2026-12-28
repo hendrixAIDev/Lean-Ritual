@@ -695,6 +695,7 @@ test('5. HTTP API validation/export + 390x844 Chromium Playwright & axe-core E2E
   await page.check('#c-terms');
   await page.check('#c-sensitive');
   await page.click('#go');
+  await page.locator('#setup').waitFor({ state: 'visible', timeout: 8000 });
   const mailDir = path.join(tmpDir, 'mail');
   let verifyMail = null;
   for (let i = 0; i < 60 && !verifyMail; i++) {
@@ -708,10 +709,6 @@ test('5. HTTP API validation/export + 390x844 Chromium Playwright & axe-core E2E
   assert.ok(verifyMail?.url, 'expected verification email');
   const verifyUrl = new URL(verifyMail.url);
   await page.goto(`${baseUrl}${verifyUrl.pathname}${verifyUrl.search}`);
-  await page.getByText('Email verified. Please sign in.', { exact: true }).waitFor({ timeout: 8000 });
-  await page.fill('#e', email);
-  await page.fill('#p', password);
-  await page.click('#go');
   await page.waitForURL(u => u.pathname === '/' || u.pathname === '/index.html', { timeout: 10000 });
   await page.locator('#setup').waitFor({ state: 'visible', timeout: 8000 });
 

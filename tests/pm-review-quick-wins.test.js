@@ -474,8 +474,8 @@ test('390x844 headless Chromium + axe-core E2E: all 8 PM quick wins in zh & en, 
       page.locator('#go').boundingBox()
     ]);
     assert.ok(hintBox.y >= pBox.y + pBox.height - 2 && hintBox.y - (pBox.y + pBox.height) < 30, 'pw-hint directly below password input');
-    assert.equal((await page.locator('#email-verify-hint').textContent()).trim(), '注册后请先点击邮件里的验证链接再登录');
-    assert.ok(evhBox.y < goBox.y && goBox.y - evhBox.y < 100, 'email-verify-hint directly above submit');
+    assert.equal((await page.locator('#email-verify-hint').textContent()).trim(), '注册后即可立即使用核心记录功能；点击邮件里的验证链接即赠 100 次永久有效 AI 额度');
+    assert.ok(evhBox.y < goBox.y && goBox.y - evhBox.y < 120, 'email-verify-hint directly above submit');
     await runAxe(page, 'login register zh 390x844');
 
     // Phone signup hides email verification hint; switching to en translates both hints
@@ -484,7 +484,7 @@ test('390x844 headless Chromium + axe-core E2E: all 8 PM quick wins in zh & en, 
     await page.click('#method-tabs button[data-method="email"]');
     await page.click('#lang-switch button[data-lang="en"]');
     assert.equal((await page.locator('#pw-hint').textContent()).trim(), 'At least 8 characters');
-    assert.equal((await page.locator('#email-verify-hint').textContent()).trim(), 'After signing up, click the verification link sent to your email before signing in');
+    assert.equal((await page.locator('#email-verify-hint').textContent()).trim(), 'Start logging right away after sign-up; click the verification link in your email to unlock 100 non-expiring AI credits');
     await runAxe(page, 'login register en 390x844');
 
     // #6 guide.html in zh and en: zero LaTeX, working top TOC jump links, axe clean
@@ -532,7 +532,7 @@ test('390x844 headless Chromium + axe-core E2E: all 8 PM quick wins in zh & en, 
     await page.check('#c-terms');
     await page.check('#c-sensitive');
     await page.click('#go');
-    await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor();
+    await page.locator('#setup').waitFor({ state: 'visible' });
 
     // Read verification link from mail file
     const mailDir = path.join(srv.dir, 'mail');
@@ -542,7 +542,7 @@ test('390x844 headless Chromium + axe-core E2E: all 8 PM quick wins in zh & en, 
     assert.ok(mail?.url, 'expected verification link in MAIL_MODE=file');
     const u = new URL(mail.url);
     await page.goto(`${srv.base}${u.pathname}${u.search}`);
-    await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor();
+    await page.locator('#setup').waitFor({ state: 'visible' });
     await ctx.close();
   }
 

@@ -248,13 +248,7 @@ test("phone invite lifecycle, signup/login, wrong password, anti-enumeration, ro
   assert.equal(inspector.prepare("SELECT consumed FROM launch_invites WHERE phone=?").get(inv.phone).consumed, null);
   inspector.exec("DROP TRIGGER fail_phone_acct");
 
-  // Direct SQLite INSERT bypass without consumed invite is blocked by trigger
-  assert.throws(
-    () => inspector.exec(`INSERT INTO user (id,name,email,emailVerified,phoneNumber,phoneNumberVerified,createdAt,updatedAt) VALUES ('u_bypass_ph','Bypass','phone-x@phone.leanritual.invalid',0,'+8613800138099',0,0,0)`),
-    /Invitation required/
-  );
-
-  // Valid phone signup succeeds immediately without email verification and sets session cookie
+  // Valid legacy phone invite signup succeeds immediately with pre-verified status and sets session cookie
   const okSignup = await req("sign-up/phone-number", {
     phoneNumber: "138-0013-8001", name: "Grandma Lin", password: pw, invitation: inv.token,
     consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: CONSENT_VERSION,
@@ -263,7 +257,7 @@ test("phone invite lifecycle, signup/login, wrong password, anti-enumeration, ro
   const signupBody = await okSignup.json();
   assert.equal(signupBody.user.id, inv.userId);
   assert.equal(signupBody.user.phoneNumber, "+8613800138001");
-  assert.equal(signupBody.user.phoneNumberVerified, false);
+  assert.equal(signupBody.user.phoneNumberVerified, true);
   assert.equal(mails.length, 0, "phone signup must never send email");
 
   const signupCookie = okSignup.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
@@ -1009,7 +1003,7 @@ test("headless Chromium browser smoke: phone path in zh and en at phone width (3
     await snap(page, "phone-login-zh");
 
     await page.locator("#forgot").click();
-    await page.getByText("请联系邀请你的人重置密码", { exact: true }).waitFor({ state: "visible" });
+    await page.getByText("手机号账号如需重置密码，请发邮件联系支持，或先在应用内绑定验证邮箱", { exact: true }).waitFor({ state: "visible" });
     assert.equal(await page.locator("#go").isVisible(), false);
     await assertAxeClean(context, page, "phone-forgot-zh");
     await snap(page, "phone-forgot-zh");
@@ -1102,7 +1096,7 @@ test("headless Chromium browser smoke: phone path in zh and en at phone width (3
     await snap(page, "phone-login-en");
 
     await page.locator("#forgot").click();
-    await page.getByText("Ask the person who invited you to reset your password", { exact: true }).waitFor({ state: "visible" });
+    await page.getByText("Email support to reset a phone-only password, or verify an email in Me first", { exact: true }).waitFor({ state: "visible" });
     assert.doesNotMatch(await textExcludingLangToggle(), CJK_RE);
     await assertAxeClean(context, page, "phone-forgot-en");
     await snap(page, "phone-forgot-en");

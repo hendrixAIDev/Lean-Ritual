@@ -40,10 +40,12 @@
     zh: {
       "page.title": "登录 · 薄肌日课",
       "hero.title": "Lean Ritual · 薄肌日课",
-      "hero.sub": "每天的训练、饮食和体重，一个地方记下来。",
+      "hero.sub": "核心训练·饮食·7日均线体重永久免费，验证账号即赠 100 次永久有效 AI 额度。",
       "lang.aria": "语言",
       "tab.login": "登录",
-      "tab.register": "凭邀请注册",
+      "tab.register": "免费注册",
+      "google.btn": "使用 Google 账号继续",
+      "google.or": "或使用邮箱 / 手机号",
       "method.aria": "登录方式",
       "method.email": "邮箱",
       "method.phone": "手机号",
@@ -57,19 +59,19 @@
       "cc.all": "全部国家和地区",
       "field.password": "密码",
       "field.passwordHint": "至少 8 位",
-      "field.invite": "邀请码",
-      "register.emailVerifyHint": "注册后请先点击邮件里的验证链接再登录",
+      "field.invite": "邀请码（选填）",
+      "register.emailVerifyHint": "注册后即可立即使用核心记录功能；点击邮件里的验证链接即赠 100 次永久有效 AI 额度",
       "go.login": "登录",
-      "go.register": "注册并发送验证邮件",
-      "go.registerPhone": "注册并登录",
+      "go.register": "免费注册并开始",
+      "go.registerPhone": "免费注册并登录",
       "go.reset": "设置新密码",
       "go.forgot": "发送密码重置邮件",
       "go.resend": "发送验证邮件",
       "btn.forgot": "忘记密码",
       "btn.resend": "重新发送验证邮件",
-      "forgot.phoneMsg": "请联系邀请你的人重置密码",
-      "hint.body": "仅受邀邮箱可以注册。密码至少 8 位；完成邮箱验证后才能登录。",
-      "hint.bodyPhone": "仅受邀手机号可以注册。先选国家或地区代码，再填手机号。密码至少 8 位，无需邮箱验证。",
+      "forgot.phoneMsg": "手机号账号如需重置密码，请发邮件联系支持，或先在应用内绑定验证邮箱",
+      "hint.body": "开放免费注册，密码至少 8 位；完成邮箱验证即赠 100 次永久有效 AI 额度。",
+      "hint.bodyPhone": "开放免费注册：先选国家或地区代码再填手机号，密码至少 8 位。核心记录永久免费；在「我的」验证邮箱或绑定 Google 即可领取 100 次免费 AI 额度。",
       "hint.terms": "使用条款",
       "hint.privacy": "隐私说明",
       "hint.help": "无法登录？发邮件联系我们",
@@ -132,15 +134,21 @@
       "err.TOKEN_EXPIRED_PHONE": "链接已过期，请联系邀请你的人重新获取。",
       "err.CONSENT_REQUIRED": "请先勾选同意使用条款、隐私说明，以及敏感个人信息处理与跨境传输的单独同意。",
       "err.CONSENT_OUTDATED": "使用条款或隐私说明已更新，请刷新页面重新阅读最新版本后再勾选同意。",
-      "err.CONFIRM_DELETE_PW": "请输入密码以确认删除账号。"
+      "err.CONFIRM_DELETE_PW": "请输入密码以确认删除账号。",
+      "err.GOOGLE_NOT_CONFIGURED": "当前服务器暂未启用 Google 登录，请使用邮箱或手机号注册或登录。",
+      "err.GOOGLE_EMAIL_NOT_VERIFIED": "该 Google 账号的邮箱尚未在 Google 完成验证，无法用于登录。",
+      "err.ACCOUNT_NOT_LINKED": "该邮箱已存在未验证的本地账号。请先使用原密码登录并完成邮箱验证，再绑定 Google。",
+      "err.GOOGLE_AUTH_FAILED": "Google 登录未完成或校验失败，请重试。"
     },
     en: {
       "page.title": "Sign in · Lean Ritual",
       "hero.title": "Lean Ritual",
-      "hero.sub": "Log your daily workouts, meals, and weight in one place.",
+      "hero.sub": "Core workout, macro & 7-day weight tracking free forever — 100 non-expiring AI credits included on verified accounts.",
       "lang.aria": "Language",
       "tab.login": "Sign in",
-      "tab.register": "Sign up with invite",
+      "tab.register": "Start Free",
+      "google.btn": "Continue with Google",
+      "google.or": "or continue with email / phone",
       "method.aria": "Sign-in method",
       "method.email": "Email",
       "method.phone": "Phone",
@@ -154,19 +162,19 @@
       "cc.all": "All countries and regions",
       "field.password": "Password",
       "field.passwordHint": "At least 8 characters",
-      "field.invite": "Invite code",
-      "register.emailVerifyHint": "After signing up, click the verification link sent to your email before signing in",
+      "field.invite": "Invite code (optional)",
+      "register.emailVerifyHint": "Start logging right away after sign-up; click the verification link in your email to unlock 100 non-expiring AI credits",
       "go.login": "Sign in",
-      "go.register": "Sign up & send verification email",
-      "go.registerPhone": "Sign up & sign in",
+      "go.register": "Start Free",
+      "go.registerPhone": "Start Free & sign in",
       "go.reset": "Set new password",
       "go.forgot": "Send password reset email",
       "go.resend": "Send verification email",
       "btn.forgot": "Forgot password?",
       "btn.resend": "Resend verification email",
-      "forgot.phoneMsg": "Ask the person who invited you to reset your password",
-      "hint.body": "Invite-only registration. Passwords must be at least 8 characters; verify your email before signing in. ",
-      "hint.bodyPhone": "Invite-only registration. Choose your country or region code, then enter your number. Passwords must be at least 8 characters; no email verification needed. ",
+      "forgot.phoneMsg": "Email support to reset a phone-only password, or verify an email in Me first",
+      "hint.body": "Open free sign-up. Passwords must be at least 8 characters; verify your email to unlock 100 non-expiring AI credits. ",
+      "hint.bodyPhone": "Open free sign-up. Choose your country or region code, then enter your number (8+ char password). Core tracking is free forever; verify an email or link Google in Me for 100 free AI credits. ",
       "hint.terms": "Terms of Use",
       "hint.privacy": "Privacy Notice",
       "hint.help": "Can't sign in? Email support",
@@ -229,7 +237,11 @@
       "err.TOKEN_EXPIRED_PHONE": "This link has expired. Ask the person who invited you for a new one.",
       "err.CONSENT_REQUIRED": "Please check both boxes to agree to the Terms & Privacy Notice and separately consent to sensitive data processing and cross-border transfer.",
       "err.CONSENT_OUTDATED": "The Terms of Use or Privacy Notice have been updated. Please reload the page to review the latest version before signing up.",
-      "err.CONFIRM_DELETE_PW": "Please enter your password to confirm account deletion."
+      "err.CONFIRM_DELETE_PW": "Please enter your password to confirm account deletion.",
+      "err.GOOGLE_NOT_CONFIGURED": "Google sign-in is not configured on this server yet. Please use email or phone.",
+      "err.GOOGLE_EMAIL_NOT_VERIFIED": "Your Google account email must be verified with Google before signing in.",
+      "err.ACCOUNT_NOT_LINKED": "An unverified local account already exists for this email. Sign in with your password and verify your email first, then link Google.",
+      "err.GOOGLE_AUTH_FAILED": "Google sign-in did not complete. Please try again."
     }
   };
   const warned = new Set();
@@ -294,7 +306,10 @@
     CALLBACK_URL_REQUIRED: "err.CALLBACK_URL_REQUIRED",
     MISSING_FIELD: "err.MISSING_FIELD",
     FIELD_NOT_ALLOWED: "err.FIELD_NOT_ALLOWED",
-    BODY_MUST_BE_AN_OBJECT: "err.FIELD_NOT_ALLOWED"
+    BODY_MUST_BE_AN_OBJECT: "err.FIELD_NOT_ALLOWED",
+    GOOGLE_EMAIL_NOT_VERIFIED: "err.GOOGLE_EMAIL_NOT_VERIFIED",
+    PROVIDER_NOT_FOUND: "err.GOOGLE_NOT_CONFIGURED",
+    ACCOUNT_NOT_LINKED: "err.ACCOUNT_NOT_LINKED"
   };
   const MSG_TO_KEY = {
     "invitation required": "err.INVITE_REQUIRED",
@@ -326,7 +341,10 @@
     "credential account not found": "err.USER_NOT_FOUND",
     "user email not found": "err.USER_NOT_FOUND",
     "failed to create user": "err.FAILED_TO_CREATE_USER",
-    "failed to create session": "err.FAILED_TO_CREATE_SESSION"
+    "failed to create session": "err.FAILED_TO_CREATE_SESSION",
+    "phone number already registered": "err.USER_ALREADY_EXISTS",
+    "google account email must be verified": "err.GOOGLE_EMAIL_NOT_VERIFIED",
+    "provider not found": "err.GOOGLE_NOT_CONFIGURED"
   };
   function authErrorKey(j, status){
     const code = j && typeof j.code === "string" ? j.code.trim() : "";
@@ -368,8 +386,16 @@
   const setTxt = (sel, key) => { const el = $(sel); if (el) el.textContent = t(key); };
 
   let method = (params.has("phone") || params.get("method") === "phone") ? "phone" : "email";
-  let mode = params.has("token") ? "reset" : params.has("invite") ? "register" : "login";
-  if(params.has("invite")) $("#i").value=params.get("invite");
+  const hasInviteParam = params.has("invite") && Boolean(String(params.get("invite") || "").trim());
+  let mode = params.has("token") ? "reset" : (params.has("invite") || params.get("mode") === "register") ? "register" : "login";
+  if(params.has("invite") && $("#i")) $("#i").value=params.get("invite");
+  let googleAuthAvailable = null;
+  if (typeof fetch === "function") {
+    fetch("/api/config", { credentials: "same-origin" })
+      .then(r => r.ok ? r.json() : null)
+      .then(cfg => { if (cfg && typeof cfg.googleAuth === "boolean") googleAuthAvailable = cfg.googleAuth; })
+      .catch(() => {});
+  }
   if(params.has("email")) $("#e").value=params.get("email");
   // Country code dropdown, with the server's own phone rules (site/phone-rules.js). Without that file the
   // phone field takes a full number, as before.
@@ -450,6 +476,8 @@
     setTxt("#lbl-p", "field.password");
     setTxt("#pw-hint", "field.passwordHint");
     setTxt("#lbl-i", "field.invite");
+    setTxt("#google-btn-text", "google.btn");
+    setTxt("#or-divider-text", "google.or");
     setTxt("#email-verify-hint", "register.emailVerifyHint");
     setTxt("#forgot", "btn.forgot");
     setTxt("#resend", "btn.resend");
@@ -478,10 +506,12 @@
   function syncFormVisibility(){
     const isPhone = method === "phone";
     const isPhoneForgot = isPhone && mode === "forgot";
+    const gWrap = $("#google-auth-wrap");
+    if (gWrap) gWrap.hidden = mode !== "login" && mode !== "register";
     const mTabs = $("#method-tabs");
     if (mTabs) mTabs.hidden = mode === "reset" || mode === "resend";
     $("#nw").hidden = mode !== "register";
-    $("#iw").hidden = mode !== "register";
+    $("#iw").hidden = !(mode === "register" && hasInviteParam);
     const cw = $("#cw"); if (cw) cw.hidden = mode !== "register";
     if (mode !== "register") { if ($("#c-terms")) $("#c-terms").checked = false; if ($("#c-sensitive")) $("#c-sensitive").checked = false; }
     $("#pw").hidden = ["forgot", "resend"].includes(mode); $("#p").required = !$("#pw").hidden;
@@ -518,9 +548,43 @@
   $("#forgot").onclick=()=>setMode("forgot"); $("#resend").onclick=()=>setMode("resend");
   const reloadPolicyBtn = $("#reload-policy");
   if (reloadPolicyBtn) reloadPolicyBtn.onclick = () => location.reload();
+  const googleBtn = $("#google-auth-btn");
+  if (googleBtn) {
+    googleBtn.onclick = async () => {
+      setErr(null); clearBanner();
+      if (googleAuthAvailable === false) { setErr("err.GOOGLE_NOT_CONFIGURED"); return; }
+      googleBtn.disabled = true;
+      try {
+        let r;
+        try {
+          r = await fetch("/api/auth/sign-in/social", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-Ritual-Lang": curLang },
+            body: JSON.stringify({ provider: "google", callbackURL: "/", errorCallbackURL: "/login.html?error=GOOGLE_AUTH_FAILED" })
+          });
+        } catch { setErr("msg.network"); return; }
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          setErr(r.status === 404 ? "err.GOOGLE_NOT_CONFIGURED" : authErrorKey(j, r.status));
+          return;
+        }
+        if (j && typeof j.url === "string" && j.url) { location.assign(j.url); return; }
+        setErr("err.GOOGLE_AUTH_FAILED");
+      } catch { setErr("err.GOOGLE_AUTH_FAILED"); }
+      finally { googleBtn.disabled = false; }
+    };
+  }
   applyLangUI();
   setMode(mode);
-  if(params.has("error")) setErr(params.get("error")==="TOKEN_EXPIRED" ? (method === "phone" ? "err.TOKEN_EXPIRED_PHONE" : "err.TOKEN_EXPIRED") : (method === "phone" ? "err.INVALID_TOKEN_PHONE" : "err.INVALID_TOKEN"));
+  if(params.has("error")) {
+    const rawErr = String(params.get("error") || "").trim();
+    const normErr = rawErr.toLowerCase();
+    if (rawErr === "GOOGLE_EMAIL_NOT_VERIFIED" || normErr === "google_email_not_verified") setErr("err.GOOGLE_EMAIL_NOT_VERIFIED");
+    else if (normErr === "account_not_linked") setErr("err.ACCOUNT_NOT_LINKED");
+    else if (rawErr === "GOOGLE_AUTH_FAILED" || normErr === "state_mismatch" || normErr === "state_not_found" || normErr === "unable_to_link_account" || normErr === "access_denied" || normErr === "no_code") setErr("err.GOOGLE_AUTH_FAILED");
+    else setErr(rawErr === "TOKEN_EXPIRED" ? (method === "phone" ? "err.TOKEN_EXPIRED_PHONE" : "err.TOKEN_EXPIRED") : (method === "phone" ? "err.INVALID_TOKEN_PHONE" : "err.INVALID_TOKEN"));
+  }
   let cleanURL=false;
   if(params.has("verified")){
     if(params.get("verified")==="1"&&!params.has("error")) setBanner("banner.verified");
@@ -546,22 +610,23 @@
     if(mode==="register"){
       const cTerms=$("#c-terms"), cSens=$("#c-sensitive");
       if((cTerms && !cTerms.checked) || (cSens && !cSens.checked)){ setErr("err.CONSENT_REQUIRED"); $("#go").disabled=false; return; }
+      const inviteVal = $("#i") ? $("#i").value.trim() : "";
       if(isPhoneAuth){
-        body={phoneNumber,password,name:$("#n").value.trim()||phoneNumber.slice(-4),invitation:$("#i").value.trim(),consentTerms:true,consentSensitiveCrossBorder:true,agreedConsentVersion:DISPLAYED_CONSENT_VERSION};
+        body={phoneNumber,password,name:$("#n").value.trim()||phoneNumber.slice(-4),...(inviteVal ? {invitation:inviteVal} : {}),consentTerms:true,consentSensitiveCrossBorder:true,agreedConsentVersion:DISPLAYED_CONSENT_VERSION};
       } else {
-        body={...body,name:$("#n").value.trim()||email.split("@")[0],invitation:$("#i").value.trim(),callbackURL:"/login.html?verified=1",consentTerms:true,consentSensitiveCrossBorder:true,agreedConsentVersion:DISPLAYED_CONSENT_VERSION};
+        body={...body,name:$("#n").value.trim()||email.split("@")[0],...(inviteVal ? {invitation:inviteVal} : {}),callbackURL:"/?verified=1",consentTerms:true,consentSensitiveCrossBorder:true,agreedConsentVersion:DISPLAYED_CONSENT_VERSION};
       }
     }
     if(mode==="forgot")body={email,redirectTo:"/login.html"};
     if(mode==="reset")body={token:params.get("token"),newPassword:password};
-    if(mode==="resend")body={email,callbackURL:"/login.html?verified=1"};
+    if(mode==="resend")body={email,callbackURL:"/?verified=1"};
     try{
       let r;
       try{r=await fetch("/api/auth/"+routes[mode],{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Ritual-Lang":curLang},body:JSON.stringify(body)});}
       catch{setErr("msg.network");return}
       const j=await r.json().catch(()=>({}));
       if(!r.ok){setErr(authErrorKey(j,r.status));return}
-      if(mode==="login" || (mode==="register" && isPhoneAuth)){location.replace("/");return}
+      if(mode==="login" || (mode==="register" && (isPhoneAuth || (j && j.token)))){location.replace(mode==="register" && !isPhoneAuth ? "/?signup=email" : "/");return}
       if(mode==="reset"){history.replaceState(null,"","/login.html"+(method==="phone"?"?method=phone":""));setMode("login");setErr("msg.pwUpdated")}
       else setErr(mode==="register"?"msg.verifySent":"msg.mailIfEligible");
     }catch{setErr("err.fallback")}finally{$("#go").disabled=false}

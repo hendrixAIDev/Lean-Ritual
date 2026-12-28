@@ -510,20 +510,19 @@ test("headless Chromium: sign-up checkboxes, setup health disclaimer, AI disclai
   assert.match(await page.locator("#err").textContent(), /updated.*reload/i);
 
   // Submitting again with current displayed revision succeeds (proving invite was not burned by 409)
+  // Open registration auto-signs in to the free core app and sends a verification email in the background.
   await page.locator("#go").click();
-  await page.getByText("Check your email and verify your address before signing in.", { exact: true }).waitFor();
+  await page.locator("#setup").waitFor({ state: "visible" });
   assert.equal(signupCalls, 2);
   await page.unroute("**/api/auth/sign-up/email");
 
-  // Verify email & sign in -> lands on setup flow with health disclaimer visible before targets
+  // Verify email via the emailed link -> lands straight back on setup with health disclaimer visible
   const mail1 = fs.readdirSync(path.join(srv.dir, "mail"))
     .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, "mail", f), "utf8")))
     .find(m => m.to === inv1.email && m.kind === "verify");
+  assert.ok(mail1, "verification email should be sent on sign-up");
   const u1 = new URL(mail1.url);
   await page.goto(`${srv.base}${u1.pathname}${u1.search}`);
-  await page.locator("#e").fill(inv1.email);
-  await page.locator("#p").fill(pass);
-  await page.locator("#go").click();
   await page.locator("#setup").waitFor({ state: "visible" });
   assert.equal(await page.locator("#setup-disclaimer").isVisible(), true);
   assert.match(await page.locator("#setup-disclaimer").textContent(), /not medical advice/i);
@@ -661,21 +660,20 @@ test("headless Chromium: sign-up checkboxes, setup health disclaimer, AI disclai
   await page.locator("#c-terms").check();
   await page.locator("#c-sensitive").check();
   await page.locator("#go").click();
-  await page.getByText("Check your email and verify your address before signing in.", { exact: true }).waitFor();
+  await page.locator("#setup").waitFor({ state: "visible" });
   const mail2 = fs.readdirSync(path.join(srv.dir, "mail"))
     .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, "mail", f), "utf8")))
     .find(m => m.to === inv2.email && m.kind === "verify");
   const u2 = new URL(mail2.url);
   await page.goto(`${srv.base}${u2.pathname}${u2.search}`);
+  await page.locator("#setup").waitFor({ state: "visible" });
 
   // Reset user 2 consent to null to simulate existing unconsented user
   const authDb2 = new DatabaseSync(path.join(srv.dir, "auth.sqlite"));
   authDb2.prepare("UPDATE user SET consentVersion = NULL, consentedAt = NULL WHERE id = ?").run(inv2.userId);
   authDb2.close();
 
-  await page.locator("#e").fill(inv2.email);
-  await page.locator("#p").fill(pass);
-  await page.locator("#go").click();
+  await page.reload();
   await page.locator("#consent-gate").waitFor({ state: "visible" });
   // Confirming gated sign-out with a preloaded local draft warns, then clears local draft and signs out
   await page.evaluate(uid => {

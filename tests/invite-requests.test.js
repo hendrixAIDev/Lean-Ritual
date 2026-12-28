@@ -693,17 +693,13 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     }
   }
 
-  // 1. Mobile 375x667 zh flow
+  // 1. Mobile 375x667 zh flow (legacy ?apply=1 deep link still opens the modal cleanly while visible CTAs are Open Registration)
   {
     const { context, page, log } = await openWatched({ viewport: { width: 375, height: 667 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await page.goto(base + "/?lang=zh");
-    const triggers = page.locator('[data-open-apply][data-i="cta.ask"]');
-    assert.equal(await triggers.count(), 2);
-    assert.equal(await triggers.nth(0).textContent(), "申请内测");
-    assert.equal(await triggers.nth(1).textContent(), "申请内测");
+    await page.goto(base + "/?lang=zh&apply=1");
+    assert.equal(await page.locator('[data-open-apply][data-i="cta.ask"]').count(), 0, "open registration removes visible invite-waitlist triggers");
     assert.match(await page.locator('footer a[data-i="foot.contact"]').getAttribute("href"), /^mailto:hendrix\.ai\.dev@gmail\.com/);
 
-    await triggers.nth(0).click();
     await page.locator("#apply-modal").waitFor({ state: "visible" });
     assert.equal(await page.locator("#apply-cc").inputValue(), "CN");
     assert.equal(await page.locator('#apply-method button[data-kind="phone"]').getAttribute("aria-pressed"), "true");
@@ -736,9 +732,9 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
 
     await page.keyboard.press("Escape");
     await page.locator("#apply-modal").waitFor({ state: "hidden" });
-    assert.equal(await page.evaluate(() => document.activeElement?.matches('.hero [data-open-apply]')), true, "focus restored to hero trigger");
 
-    await triggers.nth(0).click();
+    await page.evaluate(() => { location.hash = "#apply"; });
+    await page.locator("#apply-modal").waitFor({ state: "visible" });
     await page.fill("#apply-name", "林小满");
     await page.fill("#apply-phone", "138 0013 8888");
     await page.click("#apply-submit");
@@ -746,9 +742,8 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
 
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "EN" }).click();
-    assert.equal(await triggers.nth(0).textContent(), "Request an invite");
-    assert.equal(await triggers.nth(1).textContent(), "Request an invite");
-    await triggers.nth(0).click();
+    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
+    await page.locator("#apply-modal").waitFor({ state: "visible" });
     assert.equal(await page.locator("#apply-name").inputValue(), "林小满");
     assert.equal(await page.locator("#apply-phone").inputValue(), "138 0013 8888");
     assert.equal(await page.locator("#apply-err").textContent(), "Please tell us your goal.");
@@ -756,7 +751,8 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
 
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "中" }).click();
-    await triggers.nth(0).click();
+    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
+    await page.locator("#apply-modal").waitFor({ state: "visible" });
     await page.fill("#apply-goal", "3 个月减脂 4 公斤并规律力量训练");
     await page.fill("#apply-note", "微信号 lin_test");
     await page.click("#apply-submit");
@@ -814,7 +810,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     await page.click("#apply-done-close");
     await page.locator("#apply-modal").waitFor({ state: "hidden" });
     await assertContactMode(page, "email", "post-submit resets hidden modal back to en email default", { modalOpen: false });
-    await page.locator('.hero [data-open-apply]').click();
+    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await page.locator("#apply-modal").waitFor({ state: "visible" });
     await assertContactMode(page, "email", "reopen in en after phone submit defaults to email");
 
@@ -856,19 +852,19 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     assert.deepEqual([savedEn.log.errors, savedEn.log.csp, savedEn.log.external], [[], [], []]);
     await savedEn.context.close();
 
-    // 3c. Clicking "Request an invite" in en (without #apply) -> initial hidden state and opened modal both default to Email
+    // 3c. Opening the legacy #apply modal in en -> initial hidden state and opened modal both default to Email
     const enCta = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "en-US", reducedMotion: "reduce" });
     await enCta.page.goto(base + "/");
     await assertContactMode(enCta.page, "email", "initial hidden modal in en defaults to email", { modalOpen: false });
-    await enCta.page.locator('.hero [data-open-apply][data-i="cta.ask"]').click();
+    await enCta.page.evaluate(() => { location.hash = "#apply"; });
     await enCta.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(enCta.page, "email", "clicking Request an invite in en opens in email mode");
+    await assertContactMode(enCta.page, "email", "opening #apply in en opens in email mode");
 
     // Typing a value in email preserves Email across en -> zh switch
     await enCta.page.fill("#apply-email", "keep-me@example.com");
     await enCta.page.keyboard.press("Escape");
     await enCta.page.getByRole("button", { name: "中" }).click();
-    await enCta.page.locator('.hero [data-open-apply]').click();
+    await enCta.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(enCta.page, "email", "typed email value preserved across en -> zh switch");
     assert.equal(await enCta.page.locator("#apply-email").inputValue(), "keep-me@example.com");
 
@@ -895,28 +891,28 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     assert.match(await zhToggle.page.locator("#apply-err").textContent(), /有效的手机号/);
     await zhToggle.page.keyboard.press("Escape");
     await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.locator('.hero [data-open-apply]').click();
+    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(zhToggle.page, "email", "untouched zh -> en toggle switches active contact mode to email");
     assert.equal(await zhToggle.page.locator("#apply-err").textContent(), "", "stale invalid_phone error cleared on auto-switch to email");
 
     // Untouched en -> zh toggle switches back to Phone (+86/CN)
     await zhToggle.page.keyboard.press("Escape");
     await zhToggle.page.getByRole("button", { name: "中" }).click();
-    await zhToggle.page.locator('.hero [data-open-apply]').click();
+    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(zhToggle.page, "phone", "untouched en -> zh toggle switches back to phone");
     assert.equal(await zhToggle.page.locator("#apply-cc").inputValue(), "CN");
 
     // Manual click on Phone in en (even with empty inputs) preserves Phone across en -> zh -> en
     await zhToggle.page.keyboard.press("Escape");
     await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.locator('.hero [data-open-apply]').click();
+    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(zhToggle.page, "email", "back in en untouched is email");
     await zhToggle.page.click('#apply-method button[data-kind="phone"]');
     await assertContactMode(zhToggle.page, "phone", "manual phone click in en");
     await zhToggle.page.keyboard.press("Escape");
     await zhToggle.page.getByRole("button", { name: "中" }).click();
     await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.locator('.hero [data-open-apply]').click();
+    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(zhToggle.page, "phone", "manual phone choice in en preserved across en -> zh -> en");
 
     assert.deepEqual([zhToggle.log.errors, zhToggle.log.csp, zhToggle.log.external], [[], [], []]);
@@ -935,7 +931,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     await draftCountry.page.keyboard.press("Escape");
     await draftCountry.page.locator("#apply-modal").waitFor({ state: "hidden" });
     await draftCountry.page.getByRole("button", { name: "EN" }).click();
-    await draftCountry.page.locator('.hero [data-open-apply]').click();
+    await draftCountry.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await draftCountry.page.locator("#apply-modal").waitFor({ state: "visible" });
     await assertContactMode(draftCountry.page, "phone", "scenario A: phone mode kept after zh -> en with draft");
     assert.equal(await draftCountry.page.locator("#apply-cc").inputValue(), "CN", "scenario A: country stays CN (+86) after zh -> en");
@@ -956,7 +952,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     await clearInferred.page.keyboard.press("Escape");
     await clearInferred.page.getByRole("button", { name: "EN" }).click();
     await clearInferred.page.getByRole("button", { name: "中" }).click();
-    await clearInferred.page.locator('.hero [data-open-apply]').click();
+    await clearInferred.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await clearInferred.page.locator("#apply-modal").waitFor({ state: "visible" });
     await assertContactMode(clearInferred.page, "phone", "scenario B: zh -> en -> zh after clearing +1 returns to phone");
     assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario B: country stays CN (+86) after zh -> en -> zh");
@@ -969,7 +965,7 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     await clearInferred.page.keyboard.press("Escape");
     await clearInferred.page.getByRole("button", { name: "EN" }).click();
     await clearInferred.page.getByRole("button", { name: "中" }).click();
-    await clearInferred.page.locator('.hero [data-open-apply]').click();
+    await clearInferred.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
     await assertContactMode(clearInferred.page, "phone", "scenario C: manual country select locks phone mode across zh -> en -> zh");
     assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario C: manual US choice preserved across zh -> en -> zh");
     await clearInferred.page.evaluate(() => document.getElementById("apply-form").reset());

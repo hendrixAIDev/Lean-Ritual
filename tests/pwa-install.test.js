@@ -332,16 +332,12 @@ test('headless Chromium detects web app manifest and loads icons across all page
   await page.locator('#c-terms').check();
   await page.locator('#c-sensitive').check();
   await page.locator('#go').click();
-  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor();
+  await page.locator('#setup').waitFor({ state: 'visible' });
   const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
     .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
     .find(m => m.kind === 'verify');
   const verifyUrl = new URL(mail.url);
   await page.goto(`${srv.base}${verifyUrl.pathname}${verifyUrl.search}`);
-  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor();
-  await page.locator('#e').fill(invite.email);
-  await page.locator('#p').fill(pwStr);
-  await page.locator('#go').click();
   await page.locator('#setup').waitFor();
   await assertManifestAndHeadOnPage('/');
 

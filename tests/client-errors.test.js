@@ -482,9 +482,10 @@ test("HTTP integration: /api/client-error auth, CSRF, size cap, rate limits, san
 
   assert.equal(authDb.prepare('SELECT updatedAt FROM session').get().updatedAt, agedUpdate,
     "telemetry must not refresh an aging authenticated session");
+  const sessionCountBefore = authDb.prepare('SELECT COUNT(*) n FROM session').get().n;
   authDb.prepare('UPDATE session SET expiresAt = ?').run(Date.now() - 1000);
   assert.equal((await postErr({ name: "Error", message: "expired", page: "today" }, { cookie })).status, 401);
-  assert.equal(authDb.prepare('SELECT COUNT(*) n FROM session').get().n, 1,
+  assert.equal(authDb.prepare('SELECT COUNT(*) n FROM session').get().n, sessionCountBefore,
     "telemetry must not delete an expired session");
 
   // Confirm no error reports are stored in bojin.db

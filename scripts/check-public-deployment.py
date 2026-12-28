@@ -48,7 +48,7 @@ def check(origin, revision=None):
         def landing_page():
             status, headers, body = get("/")
             return (status == 200 and headers.get("vary", "").lower() == "cookie" and 'id="hero-h"' in body
-                    and 'href="/login.html?invite="' in body and "/shim.js" not in body)
+                    and 'href="/login.html?mode=register"' in body and "/shim.js" not in body)
         record("Anonymous root serves the landing page, not the app", landing_page)
         def protected_page():
             return all((lambda r: r[0] == 302 and r[1].get("location") == "/login.html")(get(path)) for path in ("/index.html", "/x/..%2findex.html"))
@@ -65,8 +65,8 @@ def check(origin, revision=None):
         def config():
             status, _, body = get("/api/config")
             data = json.loads(body)
-            return status == 200 and data.get("invite") is True and isinstance(data.get("ai"), bool) and set(data) == {"allowSignup", "invite", "ai"}
-        record("Public config requires invitations and exposes no credentials", config)
+            return status == 200 and data.get("allowSignup") is True and data.get("invite") is False and isinstance(data.get("ai"), bool) and isinstance(data.get("googleAuth"), bool) and set(data) == {"allowSignup", "invite", "ai", "googleAuth"}
+        record("Public config exposes open signup flags and no credentials", config)
         def privacy():
             status, _, body = get("/privacy.html")
             return status == 200 and "杰瑞智能技术服务部" in body and "hendrix.ai.dev@gmail.com" in body

@@ -28,6 +28,15 @@ main{max-width:440px;margin:0 auto;padding:calc(48px + env(safe-area-inset-top,0
 .tabs button{flex:1;min-height:46px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-pill);background:transparent;color:var(--muted);font:500 var(--fs-base)/1.3 var(--f-body);cursor:pointer;transition:color .2s,background-color .2s,border-color .2s}
 .tabs button:hover{color:var(--ivory);border-color:var(--field-line)}
 .tabs button.on{border-color:var(--selected-line);background:var(--selected-soft);color:var(--ivory);font-weight:600}
+/* Continue with Google */
+.social-wrap{display:flex;flex-direction:column;gap:var(--sp-3)}
+.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:var(--sp-2) var(--sp-4);border:1px solid var(--field-line);border-radius:var(--r-pill);background:var(--field);color:var(--ivory);font:500 var(--fs-base)/1.3 var(--f-body);cursor:pointer;transition:background-color .2s,border-color .2s,transform .2s}
+.google-btn:hover{background:var(--solid-hi);border-color:var(--emerald-hi)}
+.google-btn:active{transform:scale(.98)}
+.google-btn:disabled{opacity:.6;cursor:progress;transform:none}
+.google-ico{flex:none;display:block}
+.or-divider{display:flex;align-items:center;gap:var(--sp-3);color:var(--muted);font-size:var(--fs-xs)}
+.or-divider::before,.or-divider::after{content:"";flex:1;height:1px;background:var(--line)}
 /* email / phone: the same track as the language switch */
 .method-sw{display:flex;padding:3px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--field)}
 .method-sw button{flex:1;min-height:var(--tap);padding:var(--sp-2);border:0;border-radius:var(--r-pill);background:none;color:var(--muted);font:500 var(--fs-sm)/1.2 var(--f-body);cursor:pointer;transition:color .2s,background-color .2s}
@@ -106,7 +115,7 @@ button.primary:disabled{background:var(--solid-hi);color:var(--muted);box-shadow
   body::before,body::after{display:none!important}
   main{max-width:none;padding:0}
   .card{background:none;border-color:var(--print-line);box-shadow:none}
-  .lang-sw,.tabs,.method-sw,button{display:none!important}
+  .lang-sw,.tabs,.method-sw,.social-wrap,button{display:none!important}
   .top-row h1::before{box-shadow:none}
   label,.hint,.checkline,#subtitle,.err,.info-box,.banner,.field-hint,.signup-hint{color:var(--print-ink)}
   .checkline a,.hint a{color:var(--print-ink)}

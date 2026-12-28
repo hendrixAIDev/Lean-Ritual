@@ -65,20 +65,19 @@ test('landing markup is CSP-safe: no inline script, handlers, style attributes o
   assert.equal(fs.existsSync(path.join(ROOT, 'public/media')), false, 'outdated v10 posters are not bundled');
 });
 
-test('calls to action: invite sign-up, sign-in, on-page invite request form, and privacy-page footer contact', () => {
-  assert.match(HTML, /<a class="btn primary" href="\/login\.html\?invite="><span data-i="cta\.invite">用邀请码注册<\/span>/);
+test('calls to action: open free sign-up, sign-in, and privacy-page footer contact', () => {
+  assert.match(HTML, /<a class="btn primary" href="\/login\.html\?mode=register"><span data-i="cta\.register">免费注册<\/span>/);
   assert.match(HTML, /<a class="btn ghost" href="\/login\.html" data-i="cta\.signin">登录<\/a>/);
-  assert.equal((HTML.match(/data-open-apply[^>]*data-i="cta\.ask"/g) || []).length, 2, 'hero and finale both trigger the on-page invite request modal');
   const { zh, en } = loadI18N();
-  assert.equal(zh['cta.ask'], '申请内测');
-  assert.equal(en['cta.ask'], 'Request an invite');
+  assert.equal(zh['cta.register'], '免费注册');
+  assert.equal(en['cta.register'], 'Start Free');
   const privacyContact = read('public/privacy.html').match(/mailto:([^"?]+)/)[1];
   assert.match(JS, new RegExp('const CONTACT = "' + privacyContact.replace(/\./g, '\\.') + '"'));
   const mailtoAsks = [...HTML.matchAll(/data-ask href="mailto:([^"]+)"/g)];
   assert.equal(mailtoAsks.length, 1, 'only footer contact remains a mailto link');
   assert.equal(mailtoAsks[0][1], privacyContact);
-  // login.html opens its invite sign-up view whenever the invite parameter is present.
-  assert.match(read('public/site/login.js'), /params\.has\("invite"\) \? "register"/);
+  // login.html opens its register view for both ?mode=register and legacy ?invite= links.
+  assert.match(read('public/site/login.js'), /\(params\.has\("invite"\) \|\| params\.get\("mode"\) === "register"\) \? "register"/);
 });
 
 test('zh and en copy have the same keys and cover every data-i hook', () => {
@@ -118,7 +117,7 @@ test('every number on the page is backed by the app or is sample data', () => {
   assert.equal(MAX_NAME_LEN, 80);
   assert.equal(MAX_GOAL_LEN, 500);
   assert.equal(MAX_NOTE_LEN, 500);
-  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ](天平均|day average|day avg)/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
+  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|day average|day avg|day weight)/g, /100 (次|non-expiring|AI credits)/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
     /60 kg/g, /72\.7 kg/g, /540 kcal/g, /46\.5 g/g,
     /最多 80 字/g, /80 characters/g, /最多 500 字/g, /500 characters/g, /中国大陆 11 位/g];
   for (const [lang, copy] of Object.entries({ zh, en })) for (const [key, value] of Object.entries(copy)) {
