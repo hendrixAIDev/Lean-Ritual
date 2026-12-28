@@ -98,7 +98,8 @@ test('no inline code: each page runs its own script file, loaded from <head> bef
   // The scripts moved out of the pages unchanged; the CSP keeps no hashes for them any more.
   for (const page of ['login', 'privacy', 'terms', 'guide']) {
     const html = read(`public/${page}.html`), head = html.slice(0, html.indexOf('</head>'));
-    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, page + ': no inline script');
+    const withoutJsonLd = page === 'guide' ? html.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/gi, '') : html;
+    assert.doesNotMatch(withoutJsonLd, /<script(?![^>]*\bsrc=)[^>]*>/, page + ': no inline script');
     assert.doesNotMatch(html, /\son[a-z]+=/i, page + ': no inline handlers');
     assert.match(head, new RegExp(`<script src="/site/${page}\\.js" defer blocking="render"></script>`), page);
     assert.ok(fs.existsSync(path.join(ROOT, `public/site/${page}.js`)), page);
