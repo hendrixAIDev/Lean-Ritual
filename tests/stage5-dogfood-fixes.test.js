@@ -133,7 +133,10 @@ test("multi-line mobile toast CSS avoids 99px pill clipping and wraps unbroken 8
   }
 
   const pw = loadPlaywright();
-  if (!pw) return; // Local environments without Chromium still assert the compiled CSS above.
+  if (!pw) {
+    assert.notEqual(process.env.REQUIRE_PLAYWRIGHT, "1", "Playwright Chromium is required when REQUIRE_PLAYWRIGHT=1");
+    return; // Local environments without Chromium still assert the compiled CSS above.
+  }
   const cssMatch = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8").match(/<style>([\s\S]*?)<\/style>/);
   assert.ok(cssMatch, "public/index.html must contain compiled <style>");
   const browser = await pw.chromium.launch({ executablePath: pw.executablePath, headless: true });
@@ -189,10 +192,14 @@ test("CLI wrong-input validation rejects missing/blank flags, invalid calendar d
     [["checkin", "351", "--unit", "kg"], /Invalid weight/],
     [["checkin", "19", "--unit", "kg"], /Invalid weight/],
     [["checkin", "772", "--unit", "lb"], /Invalid weight/],
-    [["log", "Press", "20x0"], /reps must be between 1 and 3600/],
-    [["log", "Plank", "0s"], /seconds must be between 1 and 3600/],
+    [["log", "Press", "20x0"], /reps must be an integer between 1 and 3600/],
+    [["log", "Press", "20x5.5"], /reps must be an integer between 1 and 3600/],
+    [["log", "Plank", "0s"], /seconds must be an integer between 1 and 3600/],
+    [["log", "Plank", "0.2s"], /seconds must be an integer between 1 and 3600/],
     [["log", "Press", "2001x5"], /weight must be between 0 and 2000/],
-    [["log", "--json", '{"exercises":[{"name":"Press","sets":[{"weight":20,"reps":0}]}]}'], /reps\/seconds in 1\.\.3600/],
+    [["log", "--json", '{"exercises":[{"name":"Press","sets":[{"weight":20,"reps":0}]}]}'], /integer reps in 1\.\.3600/],
+    [["log", "--json", '{"exercises":[{"name":"Press","sets":[{"weight":20,"reps":0.2}]}]}'], /integer reps in 1\.\.3600/],
+    [["log", "--json", '{"exercises":[{"name":"Plank","sets":[{"weight":0,"seconds":0.2}]}]}'], /integer seconds in 1\.\.3600/],
     [["feedback", "hello", "--kind", "invalid_kind"], /Invalid --kind/],
     [["feedback", "x".repeat(2001)], /maximum 2000 characters/],
     [["progress", "--days", "999"], /Invalid --days/],
@@ -275,6 +282,198 @@ test("release.yml pins mcp-publisher v1.8.45 with SHA-256 verification, uses pub
   const npmStepStart = wf.indexOf("Publish leanritual CLI to npm");
   const tokenIdx = wf.indexOf("NODE_AUTH_TOKEN:");
   assert.ok(mcpStepStart > 0 && npmStepStart > mcpStepStart && tokenIdx > npmStepStart, "NODE_AUTH_TOKEN must be strictly scoped to the npm publish step");
+  assert.match(
+    wf,
+    /REQUIRE_PLAYWRIGHT=1 NODE_PATH="\$RUNNER_TEMP\/playwright\/node_modules" node --test [^\n]*tests\/stage5-dogfood-fixes\.test\.js[^\n]*tests\/stripe-billing\.test\.js/,
+    "CI Chromium browser step must execute stage5-dogfood-fixes.test.js and stripe-billing.test.js with REQUIRE_PLAYWRIGHT=1"
+  );
+});
+
+test("CLI missing-value errors never echo sibling secret flags from source or unpacked tarball", t => {
+  const sentinel = "REDACT_ME_SENTINEL_123";
+  const unpackDir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-cli-redact-"));
+  t.after(() => fs.rmSync(unpackDir, { recursive: true, force: true }));
+  const untar = spawnSync("tar", ["-xzf", path.join(ROOT, "public/downloads/leanritual-cli.tgz"), "-C", unpackDir], { encoding: "utf8" });
+  assert.equal(untar.status, 0, untar.stderr);
+  const bins = [
+    path.join(ROOT, "bin/leanritual.js"),
+    path.join(unpackDir, "package/bin/leanritual.js"),
+  ];
+  const argSets = [
+    ["checkin", "72", "--steps", `--token=${sentinel}`],
+    ["meal", "--name", `--token=${sentinel}`],
+    ["checkin", "72", "--steps", "--token", sentinel],
+  ];
+  for (const bin of bins) {
+    for (const args of argSets) {
+      const res = spawnSync(process.execPath, [bin, ...args], {
+        env: { PATH: process.env.PATH, HOME: unpackDir },
+        encoding: "utf8",
+        timeout: 3000,
+      });
+      assert.equal(res.status, 1, `Expected exit 1 for ${bin} ${args.join(" ")}`);
+      assert.match(res.stderr, /Flag --(?:steps|name) requires a value\./);
+      assert.ok(!res.stderr.includes(sentinel), `stderr leaked secret sentinel for ${bin}: ${res.stderr}`);
+      assert.ok(!res.stdout.includes(sentinel), `stdout leaked secret sentinel for ${bin}: ${res.stdout}`);
+    }
+  }
+});
+
+test("HTTP E2E Round 2 regressions: fractional reps rejected without clobbering prior set, POST /oauth/revoke revokes full client grant (access + refresh), and CLI auth logout warns on offline failure", async t => {
+  const baseUrl = await startLocalServer(t);
+  const cli = path.join(ROOT, "bin/leanritual.js");
+
+  async function issueGuestOAuthGrant(clientName) {
+    const redirectUri = "http://127.0.0.1:43210/callback";
+    const reg = await fetch(baseUrl + "/oauth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: clientName, redirect_uris: [redirectUri], token_endpoint_auth_method: "none" }),
+    });
+    assert.equal(reg.status, 201);
+    const { client_id } = await reg.json();
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const authGet = await fetch(
+      `${baseUrl}/oauth/authorize?client_id=${encodeURIComponent(client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent("fitness:read fitness:write feedback:write")}&state=st1&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`
+    );
+    assert.equal(authGet.status, 200);
+    const html = await authGet.text();
+    const csrfCookie = authGet.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+    const csrfMatch = html.match(/name="csrf_token"\s+value="([^"]+)"/);
+    assert.ok(csrfMatch, "authorize form must contain csrf_token");
+    const form = new URLSearchParams({
+      action: "shadow",
+      csrf_token: csrfMatch[1],
+      client_id,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "fitness:read fitness:write feedback:write",
+      state: "st1",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+    const authPost = await fetch(baseUrl + "/oauth/authorize", {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: csrfCookie },
+      body: form.toString(),
+    });
+    assert.equal(authPost.status, 302);
+    const loc = new URL(authPost.headers.get("location"));
+    const code = loc.searchParams.get("code");
+    assert.ok(code, "authorization code returned");
+    const tokRes = await fetch(baseUrl + "/oauth/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "authorization_code",
+        client_id,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }),
+    });
+    assert.equal(tokRes.status, 200);
+    const tokens = await tokRes.json();
+    assert.ok(tokens.access_token && tokens.refresh_token);
+    return { client_id, ...tokens };
+  }
+
+  // 1. Log Press 20x5, then attempt fractional reps=0.2 via CLI & direct HTTP; verify 20x5 survives intact!
+  const g1 = await issueGuestOAuthGrant("Round2 Workout Client");
+  const env1 = { PATH: process.env.PATH, LEANRITUAL_TOKEN: g1.access_token, LEANRITUAL_BASE_URL: baseUrl };
+  const okLog = spawnSync(process.execPath, [cli, "log", "Press", "20x5", "--date", "2026-12-27"], { env: env1, encoding: "utf8" });
+  assert.equal(okLog.status, 0, okLog.stderr);
+
+  const badCli = spawnSync(process.execPath, [cli, "log", "--json", '{"date":"2026-12-27","exercises":[{"name":"Press","sets":[{"weight":20,"reps":0.2}]}]}'], { env: env1, encoding: "utf8" });
+  assert.equal(badCli.status, 1, "CLI must reject fractional reps=0.2 locally");
+  assert.match(badCli.stderr, /integer reps in 1\.\.3600/);
+
+  const badHttp = await fetch(baseUrl + "/api/connector/v1/workout/sets", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${g1.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ date: "2026-12-27", exercises: [{ name: "Press", sets: [{ weight: 20, reps: 0.2 }] }] }),
+  });
+  assert.equal(badHttp.status, 400, "Server must reject fractional reps=0.2 with 400");
+  const badHttpSec = await fetch(baseUrl + "/api/connector/v1/workout/sets", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${g1.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ date: "2026-12-27", exercises: [{ name: "Plank", sets: [{ weight: 0, seconds: 0.2 }] }] }),
+  });
+  assert.equal(badHttpSec.status, 400, "Server must reject fractional seconds=0.2 with 400");
+
+  const revRes = await fetch(baseUrl + "/api/connector/v1/review-context?endDate=2026-12-27", {
+    headers: { Authorization: `Bearer ${g1.access_token}` },
+  });
+  assert.equal(revRes.status, 200);
+  const revData = await revRes.json();
+  const dayRec = revData.dailyRecords.find(d => d.date === "2026-12-27");
+  assert.ok(dayRec && dayRec.workout, "2026-12-27 workout must still exist");
+  const pressEx = dayRec.workout.exercises.find(e => e.name === "Press");
+  assert.deepEqual(pressEx.sets, ["20kgx5"], `Prior 20x5 set must survive rejected fractional write, got ${JSON.stringify(pressEx)}`);
+
+  // 2. POST /oauth/revoke passing ONLY access_token revokes BOTH access_token (401 on /mcp ping) AND refresh_token (400 invalid_grant), without touching another user's grant!
+  const g2 = await issueGuestOAuthGrant("Round2 Unrelated Client");
+  const revokeRes = await fetch(baseUrl + "/oauth/revoke", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: g1.access_token }).toString(),
+  });
+  assert.equal(revokeRes.status, 200);
+
+  const pingRevoked = await fetch(baseUrl + "/mcp", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${g1.access_token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+  });
+  assert.equal(pingRevoked.status, 401, "Revoked access_token must return 401 on /mcp ping");
+
+  const refreshRevoked = await fetch(baseUrl + "/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "refresh_token", client_id: g1.client_id, refresh_token: g1.refresh_token }),
+  });
+  assert.equal(refreshRevoked.status, 400, "Associated refresh_token must be revoked when access_token is revoked");
+  assert.equal((await refreshRevoked.json()).error, "invalid_grant");
+
+  // Unrelated grant g2 remains completely unaffected
+  const pingOther = await fetch(baseUrl + "/mcp", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${g2.access_token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping" }),
+  });
+  assert.equal(pingOther.status, 200, "Unrelated client grant must remain active");
+
+  // 3. CLI `auth logout` warns and exits 1 when offline (while still deleting local credentials), and succeeds (exit 0) when online!
+  const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-cli-logout-"));
+  t.after(() => fs.rmSync(cfgDir, { recursive: true, force: true }));
+  const offlineCfg = path.join(cfgDir, "offline.json");
+  fs.writeFileSync(offlineCfg, JSON.stringify({ baseUrl: "http://127.0.0.1:1", accessToken: g2.access_token, refreshToken: g2.refresh_token }), { mode: 0o600 });
+  const offlineOut = spawnSync(process.execPath, [cli, "auth", "logout", "--config", offlineCfg], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(offlineOut.status, 1, "Offline auth logout must exit 1 to warn remote revocation failed");
+  assert.match(offlineOut.stderr, /remote OAuth token revocation failed/i);
+  assert.equal(fs.existsSync(offlineCfg), false, "Local credentials must still be removed on offline logout");
+
+  const onlineCfg = path.join(cfgDir, "online.json");
+  fs.writeFileSync(onlineCfg, JSON.stringify({ baseUrl, accessToken: g2.access_token, refreshToken: g2.refresh_token }), { mode: 0o600 });
+  const onlineOut = spawnSync(process.execPath, [cli, "auth", "logout", "--config", onlineCfg], {
+    env: { PATH: process.env.PATH, HOME: cfgDir },
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(onlineOut.status, 0, onlineOut.stderr);
+  assert.equal(fs.existsSync(onlineCfg), false, "Local credentials removed on online logout");
+  const pingAfterLogout = await fetch(baseUrl + "/mcp", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${g2.access_token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" }),
+  });
+  assert.equal(pingAfterLogout.status, 401, "Online auth logout must revoke g2 grant on server");
 });
 
 test("privacy.html separates data export from OAuth revocation and terms.html qualifies Pro vs pack 12/day cap waiver", () => {

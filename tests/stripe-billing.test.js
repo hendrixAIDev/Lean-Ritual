@@ -897,6 +897,7 @@ test("HTTP E2E: unconfigured billing fails gracefully with billing_enabled=false
 test("Playwright E2E + axe-core (HM-1, HM-5, HM-7, HM-8): bilingual light/dark pricing modal at 390x844 & 1440x900, pre-402 draft preservation, cross-tab hot-refresh, and billing portal", { timeout: 120000 }, async t => {
   const pw = loadPlaywright();
   if (!pw) {
+    assert.notEqual(process.env.REQUIRE_PLAYWRIGHT, "1", "Playwright Chromium is required when REQUIRE_PLAYWRIGHT=1");
     t.skip("Chromium Playwright not installed");
     return;
   }

@@ -160,6 +160,41 @@ class ExposureContractTests(unittest.TestCase):
             self.assertIn("CONTENT_ASSERTION", zh_price_drift.stderr)
             self.assertIn("nocturne.js", zh_price_drift.stderr)
 
+            # 5. Mutating ONLY the English pack headline label price.c2.or ("/ $4.90" -> "/ $4.99") in nocturne.js MUST fail closed.
+            mutated_en_pack = orig_nocturne.replace(
+                '"price.c2.k": "Non-Expiring Packs (Recommended)",\n      "price.c2.or": "/ $4.90",',
+                '"price.c2.k": "Non-Expiring Packs (Recommended)",\n      "price.c2.or": "/ $4.99",',
+            )
+            self.assertNotEqual(mutated_en_pack, orig_nocturne)
+            nocturne_path.write_text(mutated_en_pack, encoding="utf-8")
+            en_pack_label_drift = subprocess.run(
+                [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(en_pack_label_drift.returncode, 0)
+            self.assertIn("CONTENT_ASSERTION", en_pack_label_drift.stderr)
+            self.assertIn("nocturne.js", en_pack_label_drift.stderr)
+            nocturne_path.write_text(orig_nocturne, encoding="utf-8")
+
+            # 6. Mutating ONLY the large Pro .price-v headline in public/landing.html ($4.99 -> $4.90) MUST fail closed.
+            landing_path = repo / "public" / "landing.html"
+            orig_landing = landing_path.read_text(encoding="utf-8")
+            mutated_landing = orig_landing.replace(
+                '<div class="price-v">$4.99<small data-i="price.c3.mo">/月</small></div>',
+                '<div class="price-v">$4.90<small data-i="price.c3.mo">/月</small></div>',
+            )
+            self.assertNotEqual(mutated_landing, orig_landing)
+            landing_path.write_text(mutated_landing, encoding="utf-8")
+            headline_drift = subprocess.run(
+                [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(headline_drift.returncode, 0)
+            self.assertIn("CONTENT_ASSERTION", headline_drift.stderr)
+            self.assertIn("landing.html", headline_drift.stderr)
+
     def test_malformed_content_assertions_fail_closed(self) -> None:
         cases = [
             ("boolean_false", False, "non-empty list"),

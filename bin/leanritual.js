@@ -171,7 +171,7 @@ function parseArgv(argv) {
           throw new Error(`Flag --${key} requires a non-empty value.`);
         }
         if (next.startsWith("--") || next === "-h" || next === "-v") {
-          throw new Error(`Flag --${key} requires a value (got "${next}").`);
+          throw new Error(`Flag --${key} requires a value.`);
         }
         flags[key] = next;
         i++;
@@ -201,29 +201,29 @@ function parseSetSpec(spec) {
   const s = String(spec || "").trim().toLowerCase();
   const timed = s.match(/^(\d+(?:\.\d+)?)s$/);
   if (timed) {
-    const seconds = Math.round(Number(timed[1]));
-    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 3600) {
-      throw new Error(`Invalid set specification "${spec}": seconds must be between 1 and 3600.`);
+    const seconds = Number(timed[1]);
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) {
+      throw new Error(`Invalid set specification "${spec}": seconds must be an integer between 1 and 3600.`);
     }
     return { weight: 0, seconds };
   }
-  const bw = s.match(/^(?:bw|0)\s*[x×]\s*(\d+)$/);
+  const bw = s.match(/^(?:bw|0)\s*[x×]\s*(\d+(?:\.\d+)?)$/);
   if (bw) {
     const reps = Number(bw[1]);
-    if (!Number.isFinite(reps) || reps < 1 || reps > 3600) {
-      throw new Error(`Invalid set specification "${spec}": reps must be between 1 and 3600.`);
+    if (!Number.isInteger(reps) || reps < 1 || reps > 3600) {
+      throw new Error(`Invalid set specification "${spec}": reps must be an integer between 1 and 3600.`);
     }
     return { weight: 0, reps };
   }
-  const m = s.match(/^(\d+(?:\.\d+)?)\s*(?:kg|lb|lbs)?\s*[x×]\s*(\d+)$/);
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*(?:kg|lb|lbs)?\s*[x×]\s*(\d+(?:\.\d+)?)$/);
   if (!m) throw new Error(`Invalid set specification "${spec}". Examples: 80x6, 175x5, bwx10, 60s`);
   const weight = Number(m[1]);
   const reps = Number(m[2]);
   if (!Number.isFinite(weight) || weight < 0 || weight > 2000) {
     throw new Error(`Invalid set specification "${spec}": weight must be between 0 and 2000.`);
   }
-  if (!Number.isFinite(reps) || reps < 1 || reps > 3600) {
-    throw new Error(`Invalid set specification "${spec}": reps must be between 1 and 3600.`);
+  if (!Number.isInteger(reps) || reps < 1 || reps > 3600) {
+    throw new Error(`Invalid set specification "${spec}": reps must be an integer between 1 and 3600.`);
   }
   return { weight, reps };
 }
@@ -516,9 +516,16 @@ function validateLogPayload(body) {
         if (!s || typeof s !== "object" || Array.isArray(s)) {
           throw new Error(`Invalid --json payload: invalid set in "${ex.name}".`);
         }
-        const repsVal = s.reps !== undefined ? s.reps : s.seconds;
-        if (typeof repsVal !== "number" || !Number.isFinite(repsVal) || repsVal <= 0 || repsVal > 3600) {
-          throw new Error(`Invalid --json payload: set in "${ex.name}" must have numeric reps/seconds in 1..3600.`);
+        const hasReps = s.reps !== undefined;
+        const hasSeconds = s.seconds !== undefined;
+        if (!hasReps && !hasSeconds) {
+          throw new Error(`Invalid --json payload: set in "${ex.name}" must include integer reps or seconds in 1..3600.`);
+        }
+        if (hasReps && (typeof s.reps !== "number" || !Number.isInteger(s.reps) || s.reps < 1 || s.reps > 3600)) {
+          throw new Error(`Invalid --json payload: set in "${ex.name}" must have integer reps in 1..3600.`);
+        }
+        if (hasSeconds && (typeof s.seconds !== "number" || !Number.isInteger(s.seconds) || s.seconds < 1 || s.seconds > 3600)) {
+          throw new Error(`Invalid --json payload: set in "${ex.name}" must have integer seconds in 1..3600.`);
         }
         if (s.weight !== undefined && (typeof s.weight !== "number" || !Number.isFinite(s.weight) || s.weight < 0 || s.weight > 2000)) {
           throw new Error(`Invalid --json payload: invalid weight in "${ex.name}" (expected 0..2000).`);
@@ -640,16 +647,39 @@ async function main() {
     }
     if (sub === "logout") {
       const creds = readCredentials(cfgPath);
-      if (creds?.refreshToken || creds?.accessToken) {
-        await fetch(`${baseUrl.replace(/\/$/, "")}/oauth/revoke`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-LeanRitual-Client": "cli" },
-          body: JSON.stringify({ token: creds.refreshToken || creds.accessToken }),
-        }).catch(() => {});
+      const tokenToRevoke = creds?.refreshToken || creds?.accessToken || "";
+      let remoteRevoked = true;
+      let remoteError = "";
+      if (tokenToRevoke) {
+        try {
+          const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/oauth/revoke`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-LeanRitual-Client": "cli",
+            },
+            body: new URLSearchParams({ token: tokenToRevoke }).toString(),
+          });
+          if (!resp.ok) {
+            remoteRevoked = false;
+            remoteError = `HTTP ${resp.status}`;
+          }
+        } catch (err) {
+          remoteRevoked = false;
+          remoteError = err && err.message ? err.message : String(err);
+        }
       }
       assertNoSymlinkPath(cfgPath);
       fs.rmSync(cfgPath, { force: true });
-      printResult({ ok: true }, flags.jsonOut, () => "Logged out and removed local credentials.");
+      if (!remoteRevoked) {
+        console.error(`Warning: local credentials were removed, but remote OAuth token revocation failed (${remoteError}).`);
+        if (flags.jsonOut) {
+          console.log(JSON.stringify({ ok: false, localCleared: true, remoteRevoked: false, error: remoteError }, null, 2));
+        }
+        process.exitCode = 1;
+        return;
+      }
+      printResult({ ok: true, localCleared: true, remoteRevoked: true }, flags.jsonOut, () => "Logged out and removed local credentials.");
       return;
     }
     throw new Error(`Unknown auth subcommand: ${sub}`);

@@ -94,10 +94,14 @@
     {
       "file": "public/landing.html",
       "must_contain": [
-        "$1",
-        "$4.90",
-        "$4.99",
-        "$39",
+        "<p class=\"price-k\" data-i=\"price.c1.k\">核心永久免费</p>",
+        "<div class=\"price-v\">$0</div>",
+        "<p class=\"price-k\" data-i=\"price.c2.k\">永久有效额度包（推荐）</p>",
+        "<div class=\"price-v\">$1 <small data-i=\"price.c2.or\">/ $4.90</small></div>",
+        "<p class=\"price-k\" data-i=\"price.c3.k\">无限 Pro 订阅</p>",
+        "<div class=\"price-v\">$4.99<small data-i=\"price.c3.mo\">/月</small></div>",
+        "$1 买 100 次，或 $4.90 买 600 次",
+        "月付 $4.99 或年付 $39",
         "https://leanritual.app/mcp",
         "https://leanritual.app/openapi.json",
         "https://leanritual.app/downloads/leanritual-cli.tgz"
@@ -112,10 +116,16 @@
     {
       "file": "public/landing/nocturne.js",
       "must_contain": [
+        "\"price.c1.k\": \"核心永久免费\"",
+        "\"price.c2.k\": \"永久有效额度包（推荐）\",\n      \"price.c2.or\": \"/ $4.90\",",
         "$1 买 100 次，或 $4.90 买 600 次",
+        "\"price.c3.k\": \"无限 Pro 订阅\",\n      \"price.c3.mo\": \"/月\",",
         "月付 $4.99 或年付 $39",
         "用 Claude 与 ChatGPT 记训练与饮食 (/mcp)",
+        "\"price.c1.k\": \"Free Forever Core\"",
+        "\"price.c2.k\": \"Non-Expiring Packs (Recommended)\",\n      \"price.c2.or\": \"/ $4.90\",",
         "$1 for 100 credits or $4.90 for 600 never-expiring AI credits",
+        "\"price.c3.k\": \"Unlimited Pro\",\n      \"price.c3.mo\": \"/mo\",",
         "$4.99/mo or $39/yr for unlimited in-app AI",
         "Works with Claude & ChatGPT (/mcp)"
       ],

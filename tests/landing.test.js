@@ -124,8 +124,17 @@ test('every number on the page is backed by the app or is sample data', () => {
   assert.equal(BILLING_PLANS.pack_600.credits, 600);
   assert.equal(BILLING_PLANS.pro_monthly.amountCents, 499);
   assert.equal(BILLING_PLANS.pro_yearly.amountCents, 3900);
-  // Both zh and en rendered pricing copy must match exact BILLING_PLANS figures per card.
+  // Assert exact visible .price-v headline values in landing.html fallback markup AND per-locale labels/descriptions in nocturne.js.
+  const priceVMatches = [...HTML.matchAll(/<div class="price-v">([\s\S]*?)<\/div>/g)].map(m => m[1].trim());
+  assert.deepEqual(priceVMatches, [
+    '$0',
+    '$1 <small data-i="price.c2.or">/ $4.90</small>',
+    '$4.99<small data-i="price.c3.mo">/月</small>',
+  ], 'landing.html .price-v headlines must match BILLING_PLANS exactly');
   for (const [lang, copy] of Object.entries({ zh, en })) {
+    assert.equal(copy['price.c2.or'], '/ $4.90', `${lang}.price.c2.or must match pack_600 ($4.90)`);
+    assert.equal(copy['price.c3.mo'], lang === 'zh' ? '/月' : '/mo', `${lang}.price.c3.mo must match monthly period label`);
+    assert.match(copy['price.c1.d'], /100/, `${lang}.price.c1.d must mention 100 free starter credits`);
     assert.match(copy['price.c2.d'], /\$1\b.*100.*\$4\.90\b.*600/, `${lang}.price.c2.d must match starter_100 and pack_600`);
     assert.match(copy['price.c3.d'], /\$4\.99.*\$39\b/, `${lang}.price.c3.d must match pro_monthly ($4.99) and pro_yearly ($39)`);
   }
