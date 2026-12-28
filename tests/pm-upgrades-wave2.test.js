@@ -743,7 +743,7 @@ test('HTTP API + cookie-only hydration + 390x844 Chromium Playwright + axe-core 
   await page.check('#c-terms');
   await page.check('#c-sensitive');
   await page.click('#go');
-  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor({ timeout: 8000 });
+  await page.locator('#setup').waitFor({ state: 'visible' });
 
   const mailDir = path.join(srv.dir, 'mail');
   const mail = fs.readdirSync(mailDir)
@@ -752,10 +752,6 @@ test('HTTP API + cookie-only hydration + 390x844 Chromium Playwright + axe-core 
   assert.ok(mail?.url);
   const verifyUrl = new URL(mail.url);
   await page.goto(`${srv.base}${verifyUrl.pathname}${verifyUrl.search}`);
-  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor({ timeout: 8000 });
-  await page.fill('#e', email);
-  await page.fill('#p', pwStr);
-  await page.click('#go');
   await page.waitForURL(u => u.pathname === '/' || u.pathname === '/index.html', { timeout: 10000 });
   await page.locator('#setup').waitFor({ state: 'visible', timeout: 8000 });
 

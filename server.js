@@ -41,6 +41,10 @@ const CFG = {
   aiGlobalMonthlyUsd: process.env.AI_GLOBAL_MONTHLY_USD,
   aiPricing: require("./lib/ai-pricing").parsePricing(process.env),
   aiReasoningEffort: process.env.AI_REASONING_EFFORT,
+  aiFreeDailyCap: process.env.AI_FREE_DAILY_CAP ? Number(process.env.AI_FREE_DAILY_CAP) : 12,
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  googleMockBase: process.env.GOOGLE_OAUTH_MOCK_BASE || "",
   alertUrl: typeof process.env.ALERT_URL === "string" ? process.env.ALERT_URL.trim() : "",
   cookieSecure: process.env.COOKIE_SECURE === "1",         // 走 HTTPS 时设为 1
   trustProxy: process.env.TRUST_PROXY === "1",             // 在 Caddy/Nginx 后面时设为 1，按 X-Forwarded-For 限流
@@ -142,7 +146,10 @@ function prepareDocForWrite(docPath, oldDoc, nextDoc, opts) {
 
 /* ---------- AI 代理 ---------- */
 const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.id}/app/app/profile`)?.lang : null; } catch { return null; } };
-const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang });
+const aiCredits = require("./lib/ai-credits").createAiCredits(db, {
+  freeDailyCap: Number.isSafeInteger(CFG.aiFreeDailyCap) && CFG.aiFreeDailyCap >= 1 ? CFG.aiFreeDailyCap : 12
+});
+const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang, aiCredits });
 const { importRoutinesWithAI } = require("./lib/routine-import");
 const clientErrors = require("./lib/client-errors").createClientErrors({
   expectedOrigin: new URL(CFG.authBaseURL).origin,
@@ -170,7 +177,14 @@ function serveStatic(req, res, user){
   let p;
   try { p = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { throw httpErr(400, "bad_path"); }
   // "/" is the landing page for visitors and the app for signed-in users, so it varies by cookie.
-  if (p === "/") { res.setHeader("Vary", "Cookie"); p = user ? "/index.html" : "/landing.html"; }
+  if (p === "/") {
+    res.setHeader("Vary", "Cookie");
+    if (!user && new URL(req.url, "http://x").searchParams.get("verified") === "1") {
+      res.writeHead(302, { Location: "/login.html?verified=1" });
+      return res.end();
+    }
+    p = user ? "/index.html" : "/landing.html";
+  }
   const f = path.join(CFG.publicDir, path.normalize(p).replace(/^([/\\])+/, ""));
   if (!f.startsWith(CFG.publicDir + path.sep)) { res.writeHead(404); return res.end(); }
   // Gate the file that will actually be served, so //index.html or /x/..%2findex.html can't skip it.
@@ -232,6 +246,15 @@ function securityHeaders(req, res) {
 async function handle(req, res){
   securityHeaders(req, res);
   const url = new URL(req.url, "http://x"), p = url.pathname, m = req.method;
+  if (p === "/api/auth/verify-bind-email" && m === "GET") {
+    const result = await authentication.verifyBindEmail(url.searchParams.get("token"));
+    if (result.ok) {
+      res.writeHead(302, { Location: "/?verified=1" });
+      return res.end();
+    }
+    res.writeHead(302, { Location: `/login.html?error=${encodeURIComponent(result.error || "INVALID_TOKEN")}` });
+    return res.end();
+  }
   if (p.startsWith("/api/auth/")) return authentication.handle(req, res);
   if (p === "/api/client-error") {
     return clientErrors.handle(req, res, { getUser: () => authentication.telemetryUser(req), ip: clientIP(req), readBody });
@@ -247,7 +270,7 @@ async function handle(req, res){
     db.prepare("SELECT 1").get();
     return send(res, 200, { ok: true, ...(releaseRevision ? { revision: releaseRevision } : {}) });
   }
-  if (p === "/api/config" && m === "GET") return send(res, 200, { allowSignup: true, invite: true, ai: aiProxy.enabled });
+  if (p === "/api/config" && m === "GET") return send(res, 200, { allowSignup: true, invite: false, ai: aiProxy.enabled, googleAuth: Boolean(authentication?.googleEnabled) });
   if (p === "/api/invite-requests") {
     if (m !== "POST") throw httpErr(405, "method");
     const raw = await readInviteRequestBody(req, res, {
@@ -294,13 +317,32 @@ async function handle(req, res){
       } finally { exportingUsers.delete(user.id); feedback.sweep(); }
       return;
     }
-    if (p === "/api/me" && m === "GET") return send(res, 200, {
-      id: user.id, username: user.username, email: user.email, phoneNumber: user.phoneNumber || null, created: user.created, mustChange: !!user.mustChange,
-      ai: aiProxy.enabled, aiModel: aiProxy.model,
-      aiBudget: aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null,
-      consentVersion: user.consentVersion || null, consentedAt: user.consentedAt || null,
-      requiredConsentVersion: CONSENT_VERSION, consentRequired
-    });
+    if (p === "/api/me" && m === "GET") {
+      const credits = aiCredits.getStatus(user);
+      return send(res, 200, {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        emailVerified: Boolean(user.emailVerified),
+        phoneNumber: user.phoneNumber || null,
+        phoneNumberVerified: Boolean(user.phoneNumberVerified),
+        googleLinked: Boolean(user.googleLinked),
+        googleEmail: user.googleEmail || null,
+        googleAuthEnabled: Boolean(authentication?.googleEnabled),
+        hasPassword: Boolean(user.hasPassword),
+        isShadow: Boolean(user.isShadow),
+        created: user.created,
+        mustChange: !!user.mustChange,
+        ai: aiProxy.enabled,
+        aiModel: aiProxy.model,
+        aiBudget: aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null,
+        aiCredits: credits,
+        consentVersion: user.consentVersion || null,
+        consentedAt: user.consentedAt || null,
+        requiredConsentVersion: CONSENT_VERSION,
+        consentRequired
+      });
+    }
     if (p === "/api/account/consent" && m === "POST") {
       const b = await readJSON(req, 16384);
       accountData.ensureActive(user.id);
@@ -319,6 +361,20 @@ async function handle(req, res){
       return send(res, 200, { ok: true, ...recorded });
     }
     if (consentRequired) throw httpErr(403, "consent_required", "请先同意使用条款、隐私说明及数据处理授权");
+    if (p === "/api/account/bind-email" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const resBind = await authentication.requestBindEmail(user.id, b?.email, { lang });
+      return send(res, 200, resBind);
+    }
+    if (p === "/api/account/resend-verification" && m === "POST") {
+      const b = await readJSON(req, 4096);
+      accountData.ensureActive(user.id);
+      const lang = typeof b?.lang === "string" ? b.lang : (getUserLang(user) || "zh");
+      const resVerify = await authentication.resendVerificationForUser(user, { lang });
+      return send(res, 200, resVerify);
+    }
     if (p === "/api/doc-commit" && m === "POST") {
       docQuota.throttle(user.id, res);
       const body = await readJSON(req, 12e6);
@@ -413,10 +469,14 @@ async function handle(req, res){
       try {
         const result = await aiProxy(user, b);
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
-        return send(res, 200, result, budget ? { "X-Bojin-AI-Budget": JSON.stringify(budget) } : {});
+        const credits = aiCredits.getStatus(user);
+        const headers = { "X-Bojin-AI-Credits": JSON.stringify(credits) };
+        if (budget) headers["X-Bojin-AI-Budget"] = JSON.stringify(budget);
+        return send(res, 200, result, headers);
       } catch (err) {
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
         if (budget) res.setHeader("X-Bojin-AI-Budget", JSON.stringify(budget));
+        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(aiCredits.getStatus(user))); } catch {}
         throw err;
       }
     }
@@ -426,10 +486,14 @@ async function handle(req, res){
       try {
         const result = await importRoutinesWithAI(aiProxy, user, b, { getUserLang });
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
-        return send(res, 200, result, budget ? { "X-Bojin-AI-Budget": JSON.stringify(budget) } : {});
+        const credits = aiCredits.getStatus(user);
+        const headers = { "X-Bojin-AI-Credits": JSON.stringify(credits) };
+        if (budget) headers["X-Bojin-AI-Budget"] = JSON.stringify(budget);
+        return send(res, 200, result, headers);
       } catch (err) {
         const budget = aiProxy.enabled ? aiProxy.getBudgetStatus(user.id) : null;
         if (budget) res.setHeader("X-Bojin-AI-Budget", JSON.stringify(budget));
+        try { res.setHeader("X-Bojin-AI-Credits", JSON.stringify(aiCredits.getStatus(user))); } catch {}
         throw err;
       }
     }
@@ -517,12 +581,21 @@ async function cli(args){
   }
   const { createAuth } = require("./lib/auth");
   const { createMailer } = require("./lib/mail");
-  authentication = await createAuth({dataDir: CFG.dataDir, baseURL: CFG.authBaseURL, secret: CFG.authSecret,
-    cookieSecure: CFG.cookieSecure, clientIP,
+  authentication = await createAuth({
+    dataDir: CFG.dataDir,
+    baseURL: CFG.authBaseURL,
+    secret: CFG.authSecret,
+    cookieSecure: CFG.cookieSecure,
+    clientIP,
     getUserLang,
+    googleClientId: CFG.googleClientId,
+    googleClientSecret: CFG.googleClientSecret,
+    googleMockBase: CFG.googleMockBase,
+    onUserVerified: user => aiCredits.ensureWelcomeCredits(user),
     onDeleteRequested: user => accountData.requestDeletion(user),
     onDeleteCompleted: user => { authentication.purgeDeletedArtifacts(user.id); accountData.completeDeletion(user.id); },
-    sendEmail: createMailer(process.env, {dataDir: CFG.dataDir, baseURL: CFG.authBaseURL})});
+    sendEmail: createMailer(process.env, { dataDir: CFG.dataDir, baseURL: CFG.authBaseURL })
+  });
   // Retry interrupted deletion cleanup only after auth confirms the account is gone.
   const retryDeletes = () => { try { for (const {uid} of accountData.pending()) {
     if (!authentication.isUserPresent(uid)) { try {authentication.purgeDeletedArtifacts(uid);accountData.completeDeletion(uid);} catch {console.error("Account deletion cleanup needs attention");} }

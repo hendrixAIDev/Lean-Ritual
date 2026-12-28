@@ -13,13 +13,30 @@ check_public = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check_public)
 
 LANDING = (ROOT / "public/landing.html").read_text()
+LOGIN_HTML = (ROOT / "public/login.html").read_text()
+LOGIN_JS = (ROOT / "public/site/login.js").read_text()
 NAMES = ("Anonymous root serves the landing page, not the app", "Anonymous app pages redirect to login")
+LOGIN_CHECK = "Open signup, Google OAuth, and password login UI"
 
 
-def run(root=(200, {"Vary": "Cookie"}, LANDING), gated=(302, {"Location": "/login.html"}, "")):
+def run(
+    root=(200, {"Vary": "Cookie"}, LANDING),
+    gated=(302, {"Location": "/login.html"}, ""),
+    login_html=(200, {}, LOGIN_HTML),
+    login_js=(200, {}, LOGIN_JS),
+):
     def curl(args, **_):
         path = args[-1].removeprefix("https://example.test")
-        status, headers, body = root if path == "/" else gated if path.endswith("index.html") else (404, {}, "")
+        if path == "/":
+            status, headers, body = root
+        elif path.endswith("index.html"):
+            status, headers, body = gated
+        elif path == "/login.html":
+            status, headers, body = login_html
+        elif path == "/site/login.js":
+            status, headers, body = login_js
+        else:
+            status, headers, body = (404, {}, "")
         Path(args[args.index("--dump-header") + 1]).write_text("HTTP/2 %d\n" % status + "".join("%s: %s\n" % h for h in headers.items()))
         Path(args[args.index("--output") + 1]).write_text(body)
         return subprocess.CompletedProcess(args, 0, stdout=str(status), stderr="")
@@ -32,6 +49,11 @@ class PublicDeploymentTests(unittest.TestCase):
         result = run()
         for name in NAMES:
             self.assertTrue(result[name], name)
+        self.assertTrue(result[LOGIN_CHECK], LOGIN_CHECK)
+
+    def test_login_check_rejects_missing_google_button_or_auth_routes(self):
+        self.assertFalse(run(login_html=(200, {}, "<html></html>"))[LOGIN_CHECK])
+        self.assertFalse(run(login_js=(200, {}, "console.log('empty')"))[LOGIN_CHECK])
 
     def test_old_redirect_app_shell_or_missing_vary_fail(self):
         for root in [(302, {"Location": "/login.html"}, ""), (200, {"Vary": "Cookie"}, '<script src="/shim.js"></script>'),

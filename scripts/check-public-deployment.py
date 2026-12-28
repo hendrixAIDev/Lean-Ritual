@@ -48,15 +48,20 @@ def check(origin, revision=None):
         def landing_page():
             status, headers, body = get("/")
             return (status == 200 and headers.get("vary", "").lower() == "cookie" and 'id="hero-h"' in body
-                    and 'href="/login.html?invite="' in body and "/shim.js" not in body)
+                    and 'href="/login.html?mode=register"' in body and "/shim.js" not in body)
         record("Anonymous root serves the landing page, not the app", landing_page)
         def protected_page():
             return all((lambda r: r[0] == 302 and r[1].get("location") == "/login.html")(get(path)) for path in ("/index.html", "/x/..%2findex.html"))
         record("Anonymous app pages redirect to login", protected_page)
         def login():
             status, _, body = get("/login.html")
-            return status == 200 and all(text in body for text in ("sign-in/email", "sign-up/email", "request-password-reset", "invitation"))
-        record("Standard invitation/password login UI", login)
+            if not (status == 200 and "/site/login.js" in body and 'id="google-auth-btn"' in body):
+                return False
+            js_status, _, js_body = get("/site/login.js")
+            return js_status == 200 and all(
+                text in js_body for text in ("sign-in/email", "sign-up/email", "sign-in/social", "request-password-reset")
+            )
+        record("Open signup, Google OAuth, and password login UI", login)
         def health():
             status, _, body = get("/api/health")
             data = json.loads(body)
@@ -65,8 +70,8 @@ def check(origin, revision=None):
         def config():
             status, _, body = get("/api/config")
             data = json.loads(body)
-            return status == 200 and data.get("invite") is True and isinstance(data.get("ai"), bool) and set(data) == {"allowSignup", "invite", "ai"}
-        record("Public config requires invitations and exposes no credentials", config)
+            return status == 200 and data.get("allowSignup") is True and data.get("invite") is False and isinstance(data.get("ai"), bool) and isinstance(data.get("googleAuth"), bool) and set(data) == {"allowSignup", "invite", "ai", "googleAuth"}
+        record("Public config exposes open signup flags and no credentials", config)
         def privacy():
             status, _, body = get("/privacy.html")
             return status == 200 and "杰瑞智能技术服务部" in body and "hendrix.ai.dev@gmail.com" in body

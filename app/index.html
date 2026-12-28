@@ -986,6 +986,13 @@ const I18N = {
     "ai.budgetNearCap":"提示：本月 AI 额度已用约 {pct}%，达到上限后仍可手动记录饮食和训练。",
     "ai.budgetReached":"本月 AI 额度已用完，下月（UTC）自动重置。你仍可继续手动记录饮食和训练。",
     "ai.budgetGlobalPaused":"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可继续手动记录饮食和训练。",
+    "ai.creditBalance":"1 次 AI 额度 · 剩余 {n} 次（永久有效）",
+    "ai.creditPro":"Pro 会员 · AI 额度不限次",
+    "ai.creditDailyCap":"今日免费 AI 额度已达 {cap} 次上限，明天（UTC）自动恢复；手动训练、饮食与体重记录不限次。",
+    "ai.creditUnverified":"AI 额度：0 次 · 验证邮箱或绑定 Google 领 100 次永久有效免费额度；手动记录永久免费。",
+    "ai.creditVerifyAction":"去验证领取",
+    "ai.creditExhausted":"免费 AI 额度已用完（剩余 0 次）；手动训练、饮食与 7 日均线体重记录永久免费。",
+    "ai.creditShadow":"当前账号需先完成身份验证才能使用免费 AI 额度；手动记录永久免费。",
     "setup.sec1":"身体指标", "setup.sex":"性别", "setup.male":"男", "setup.female":"女",
     "setup.age":"年龄 岁", "setup.height":"身高 cm", "setup.weight":"体重 {u}",
     "unit.label":"体重与负重单位", "unit.aria":"切换体重与负重单位",
@@ -1349,7 +1356,16 @@ const I18N = {
     "account.title":"账号", "account.changePw":"改密码", "account.logout":"退出登录",
     "account.mustChange":"这个账号还在用初始密码，请先改一个只有你知道的密码。",
     "account.oldPw":"原密码", "account.newPw":"新密码（至少 8 位）", "account.newPw2":"再输一次新密码",
-    "account.username":"用户名", "account.phone":"手机号", "account.joined":"注册时间",
+    "account.username":"用户名", "account.email":"邮箱", "account.emailVerifiedTag":"已验证", "account.emailUnverifiedTag":"未验证", "account.google":"Google 账号", "account.googleLinked":"已绑定", "account.phone":"手机号", "account.joined":"注册时间",
+    "account.aiCredits":"AI 额度", "account.aiCreditsVal":"剩余 {n} 次（永久有效）", "account.aiCreditsPro":"Pro（不限次）", "account.aiCreditsUnverified":"0 次 · 验证邮箱或绑定 Google 领 100 次免费额度",
+    "account.resendVerify":"重新发送验证邮件", "account.verifySent":"验证邮件已发送，点击邮件内链接即可领取 100 次永久有效 AI 额度",
+    "account.bindEmailOpen":"绑定邮箱领 100 次额度", "account.bindEmailLabel":"输入邮箱（验证后即赠 100 次永久有效 AI 额度）", "account.bindEmailSend":"发送验证邮件", "account.bindEmailSent":"验证邮件已发往 {email}，点击邮件内链接即可解锁 100 次免费 AI 额度",
+    "account.linkGoogle":"绑定 Google 账号", "account.linkGoogleUnlock":"绑定 Google 领 100 次额度",
+    "account.deleteConfirmNoPw":"请先勾选确认删除",
+    "toast.verifiedCredits":"邮箱已验证！100 次永久有效 AI 额度已到账",
+    "toast.googleLinkedCredits":"Google 账号已绑定！100 次永久有效 AI 额度已到账",
+    "toast.signupEmailHint":"注册成功！核心记录立即可用，点击验证邮件即可解锁 100 次免费 AI 额度",
+    "toast.googleLinkErr":"Google 绑定未完成，请稍后重试",
     "account.privateHint":"每个人的记录只存在自己账号下，别人看不到。",
     "account.export":"导出我的记录和照片", "account.exportNote":"换手机或换浏览器直接登录账号即可自动同步，无需手动导出。导出文件含个人记录与餐食照片，仅供个人留档备份，请妥善保管、勿随意转发。", "account.terms":"使用条款", "account.privacy":"隐私说明",
     "consent.title":"继续使用前请确认同意",
@@ -1805,6 +1821,13 @@ const I18N = {
     "ai.budgetNearCap":"Heads up: you've used about {pct}% of this month's AI quota. You can always log meals and workouts manually.",
     "ai.budgetReached":"You've reached this month's AI limit (resets next month UTC). You can still log meals and workouts manually.",
     "ai.budgetGlobalPaused":"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log meals and workouts manually.",
+    "ai.creditBalance":"1 AI credit · {n} left (never expire)",
+    "ai.creditPro":"Pro · Unlimited AI credits",
+    "ai.creditDailyCap":"Daily free AI pacing limit ({cap}/day) reached — resets tomorrow (UTC). Manual logging stays unlimited.",
+    "ai.creditUnverified":"AI credits: 0 · Verify email or link Google for 100 non-expiring free credits. Manual logging is always free.",
+    "ai.creditVerifyAction":"Verify & unlock",
+    "ai.creditExhausted":"Free AI credits used (0 left). Manual workout, meal & 7-day weight tracking stay free forever.",
+    "ai.creditShadow":"This account needs a verified sign-in before using free AI credits. Manual logging is always free.",
     "setup.sec1":"Body Metrics", "setup.sex":"Sex", "setup.male":"Male", "setup.female":"Female",
     "setup.age":"Age (yrs)", "setup.height":"Height cm", "setup.weight":"Weight {u}",
     "unit.label":"Weight & load unit", "unit.aria":"Switch weight and load unit",
@@ -2168,7 +2191,16 @@ const I18N = {
     "account.title":"Account", "account.changePw":"Change password", "account.logout":"Sign out",
     "account.mustChange":"This account still uses a temporary password — please set a new password.",
     "account.oldPw":"Current password", "account.newPw":"New password (8+ chars)", "account.newPw2":"Confirm new password",
-    "account.username":"Username", "account.phone":"Phone", "account.joined":"Joined",
+    "account.username":"Username", "account.email":"Email", "account.emailVerifiedTag":"Verified", "account.emailUnverifiedTag":"Unverified", "account.google":"Google", "account.googleLinked":"Connected", "account.phone":"Phone", "account.joined":"Joined",
+    "account.aiCredits":"AI credits", "account.aiCreditsVal":"{n} left (never expire)", "account.aiCreditsPro":"Pro (unlimited)", "account.aiCreditsUnverified":"0 · Verify email or link Google for 100 free credits",
+    "account.resendVerify":"Resend verification email", "account.verifySent":"Verification email sent — click the link in your inbox to unlock 100 non-expiring AI credits",
+    "account.bindEmailOpen":"Verify email for 100 credits", "account.bindEmailLabel":"Email address (verify to unlock 100 non-expiring AI credits)", "account.bindEmailSend":"Send verification email", "account.bindEmailSent":"Verification email sent to {email} — click the link to unlock 100 free AI credits",
+    "account.linkGoogle":"Link Google", "account.linkGoogleUnlock":"Link Google for 100 credits",
+    "account.deleteConfirmNoPw":"Please check the confirmation box first",
+    "toast.verifiedCredits":"Email verified — 100 non-expiring AI credits unlocked",
+    "toast.googleLinkedCredits":"Google linked — 100 non-expiring AI credits unlocked",
+    "toast.signupEmailHint":"Signed up! Core tracking is ready now — verify your email to unlock 100 free AI credits",
+    "toast.googleLinkErr":"Could not link Google account. Please try again.",
     "account.privateHint":"Your logs are private to your account.",
     "account.export":"Export my data & photos", "account.exportNote":"Switching devices? Just sign in — your data syncs automatically. Exports include your personal logs and meal photos for personal backup only; keep the file private.", "account.terms":"Terms of Use", "account.privacy":"Privacy Notice",
     "consent.title":"Please review and accept to continue",
@@ -2600,6 +2632,13 @@ const API_ERR_EN = {
   ai_busy:"AI is busy right now. Please try again in a moment.",
   ai_user_monthly_cap:"You've reached this month's AI limit (resets next month UTC). You can still log meals and workouts manually.",
   ai_global_monthly_cap:"AI features are paused for the rest of this month (UTC) after reaching the app budget. You can still log everything manually.",
+  free_credit_daily_cap:"Free AI credits pace at 12 calls/day and reset tomorrow (UTC). Manual workout, meal, and weight logging stay unlimited.",
+  credits_verification_required:"Verify your email or link Google in Me to unlock 100 non-expiring free AI credits. Manual logging stays free forever.",
+  insufficient_credits:"Your 100 free AI credits are used up. Manual workout, macro, and 7-day weight tracking stay free forever.",
+  shadow_account_no_credits:"This account needs a verified sign-in before using free AI credits. Manual tracking stays free forever.",
+  INVALID_EMAIL:"Please enter a valid email address.",
+  EMAIL_ALREADY_VERIFIED:"This email is already verified.",
+  USER_ALREADY_EXISTS:"This email is already linked to another account.",
   ai_failed:"AI is temporarily unavailable. Try again later or enter manually.",
   truncated:"AI response was cut off. Try again or shorten your note.",
   invalid_json:"Invalid AI response format. Please try again.",
@@ -2670,6 +2709,13 @@ const API_ERR_ZH = {
   ai_busy:"AI 正在处理中，请稍后再试。",
   ai_user_monthly_cap:"本月 AI 额度已用完，下月（UTC）自动重置。你仍可手动填写饮食和训练记录。",
   ai_global_monthly_cap:"本月全站 AI 额度已用完，AI 功能暂时暂停，下月（UTC）自动恢复。你仍可手动填写记录。",
+  free_credit_daily_cap:"免费 AI 额度每天最多使用 12 次，明天（UTC）自动恢复；手动训练、饮食和体重记录不限次。",
+  credits_verification_required:"请先在「我的」验证邮箱或绑定 Google，即可领取 100 次永久有效免费 AI 额度；手动记录永久免费。",
+  insufficient_credits:"你的 100 次免费 AI 额度已用完，手动训练、饮食和 7 日均线体重记录永久免费。",
+  shadow_account_no_credits:"当前账号需先完成身份验证才能使用免费 AI 额度，手动记录永久免费。",
+  INVALID_EMAIL:"请输入有效的邮箱地址。",
+  EMAIL_ALREADY_VERIFIED:"该邮箱已完成验证。",
+  USER_ALREADY_EXISTS:"该邮箱已被其他账号使用。",
   ai_failed:"AI 服务暂时不可用，请稍后再试或手动填写",
   truncated:"AI 的回答太长被截断了",
   invalid_json:"AI 回答格式无效",
@@ -3465,7 +3511,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   explicitLang: urlLangOverride || readPendingLang() || validLang(rawLsGet("bj-lang")),
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
-  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
+  drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, aiCredits:null, bindEmail:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
   addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null, shareCard:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
@@ -3533,7 +3579,7 @@ function formatSaveErr(e){
   const msg = e?.message || (code && hasOwn(API_ERR_ZH, code) ? API_ERR_ZH[code] : "");
   return msg ? "保存失败：" + msg : "保存失败（" + (code || "网络问题") + "），请稍后再试";
 }
-const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "doc_quota", "doc_rate_limited"]);
+const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "free_credit_daily_cap", "credits_verification_required", "insufficient_credits", "shadow_account_no_credits", "doc_quota", "doc_rate_limited"]);
 function reportFlowErr(name, e){
   try {
     const code = typeof e?.code === "string" ? e.code.trim() : "";
@@ -10057,7 +10103,7 @@ async function aiSuggest(){
   ed.aiBusy = true; ed.aiErr = null; render();
   const prompt = buildSuggestPrompt(ed, p, plan, e);
   try {
-    const r = await S.sample.json(prompt, {modelTier:"default"});
+    const r = await S.sample.json(prompt, {modelTier:"default", purpose:"ai_swap"});
     const n = (v, d) => { v = Math.round(+v); return v > 0 && v < 50 ? v : d; };
     ed.ai = (Array.isArray(r) ? r : []).slice(0,3).map(a => ({name:String(a.name||"").slice(0,40), sets:n(a.sets,3), lo:n(a.lo,8), hi:n(a.hi,12), why:String(a.why||"")})).filter(a => a.name);
     if (!ed.ai.length) ed.aiErr = t("ed.aiEmpty");
@@ -11026,12 +11072,30 @@ function macroInputs({ idPrefix, dataAttr, values, format }){
   }).join("")}</div>`;
 }
 function aiBudgetNotice(){
+  if (!S.sample) return "";
   const b = S.aiBudget;
-  if (!S.sample || !b) return "";
-  if (b.globalPaused) return `<p class="tip warn small ai-budget-notice" role="status">${esc(t("ai.budgetGlobalPaused"))}</p>`;
-  if (b.reached) return `<p class="tip warn small ai-budget-notice" role="status">${esc(t("ai.budgetReached"))}</p>`;
-  if (b.nearCap) return `<p class="tip small ai-budget-notice" role="status">${esc(t("ai.budgetNearCap", {pct: Math.min(99, Math.max(80, Math.round(+b.usedPct || 80)))}))}</p>`;
-  return "";
+  if (b?.globalPaused) return `<p class="tip warn small ai-budget-notice" role="status">${esc(t("ai.budgetGlobalPaused"))}</p>`;
+  const c = S.aiCredits;
+  let creditHtml = "";
+  if (c) {
+    if (c.isShadow) {
+      creditHtml = `<p class="tip warn small ai-credit-notice" role="status">${esc(t("ai.creditShadow"))}</p>`;
+    } else if (c.proActive) {
+      creditHtml = `<p class="small muted ai-credit-notice" role="status">${esc(t("ai.creditPro"))}</p>`;
+    } else if (c.blockReason === "credits_verification_required" || (!c.verified && c.totalCredits === 0)) {
+      creditHtml = `<p class="tip small ai-credit-notice" role="status">${esc(t("ai.creditUnverified"))} <button type="button" class="link" data-act="verify-goto">${esc(t("ai.creditVerifyAction"))}</button></p>`;
+    } else if (c.blockReason === "free_credit_daily_cap") {
+      creditHtml = `<p class="tip warn small ai-credit-notice" role="status">${esc(t("ai.creditDailyCap", {cap: c.freeDailyCap || 12}))}</p>`;
+    } else if (c.totalCredits <= 0) {
+      creditHtml = `<p class="tip small ai-credit-notice" role="status">${esc(t("ai.creditExhausted"))}</p>`;
+    } else {
+      creditHtml = `<p class="small muted ai-credit-notice" role="status">${esc(t("ai.creditBalance", {n: c.totalCredits}))}</p>`;
+    }
+  }
+  let budgetHtml = "";
+  if (b?.reached) budgetHtml = `<p class="tip warn small ai-budget-notice" role="status">${esc(t("ai.budgetReached"))}</p>`;
+  else if (b?.nearCap) budgetHtml = `<p class="tip small ai-budget-notice" role="status">${esc(t("ai.budgetNearCap", {pct: Math.min(99, Math.max(80, Math.round(+b.usedPct || 80)))}))}</p>`;
+  return creditHtml + budgetHtml;
 }
 const aiOK = () => !!(S.sample || (S.cloud && S.comments));
 function mealMode(){ const m = S.mealMode || lsGet("bj-mmode", "ai"); return m === "ai" && aiOK() ? "ai" : "manual"; }
@@ -11670,7 +11734,7 @@ async function estimateMeal(date, id, manual, prov){
   };
   const prompt = withImg => buildMealPrompt({ m, tg, withImg, imgs, img, extras, multi, left, ocrText });
   const ask = async withImg => {
-    const opts = {modelTier:"quick", cache:false};
+    const opts = {modelTier:"quick", cache:false, purpose:"ai_meal"};
     if (withImg) opts.images = imgs.slice(0, 4);
     return S.sample.json(prompt(withImg), opts);
   };
@@ -11681,7 +11745,7 @@ async function estimateMeal(date, id, manual, prov){
   // 临时估算只在照片是营养成分表时做：饭菜照片只按文字算会偏差很大，不如等看图的结果
   const skipProv = () => prov && !ocrText;
   if (!tryImg && skipProv()) { delete S.busy["meal-"+id]; render(); return; }
-  const hard = c => ["cancelled","not_granted","sampling_disabled","rate_limited","ai_busy","ai_user_monthly_cap","ai_global_monthly_cap","session_expired","refused"].includes(c);
+  const hard = c => ["cancelled","not_granted","sampling_disabled","rate_limited","ai_busy","ai_user_monthly_cap","ai_global_monthly_cap","free_credit_daily_cap","credits_verification_required","insufficient_credits","shadow_account_no_credits","session_expired","refused"].includes(c);
   try {
     try { r = await ask(tryImg); if (tryImg) S.imgOK = true; }
     catch (e) {
@@ -12514,7 +12578,7 @@ async function runAI(){
   S.ai = {running:true, ctl}; render();
   const prompt = buildFeedbackPrompt(userText);
   try {
-    const r = await S.sample.json(prompt, {signal:ctl.signal, onText:() => { if (!S.ai.stream) { S.ai.stream = true; render(); } }});
+    const r = await S.sample.json(prompt, {signal:ctl.signal, purpose:"ai_coach_review", onText:() => { if (!S.ai.stream) { S.ai.stream = true; render(); } }});
     const isProgEx = n => ORDER.some(k => PROGRAM[k].ex.some(e => e.name === n))
       || getCustomRoutines(S.profile).some(r => r.exercises.some(e => e.name === n));
     const f = {id:uid(), createdAt:new Date().toISOString(), userText, summary:String(r.summary||""), good:(r.good||[]).map(String).slice(0,6), issues:(r.issues||[]).map(String).slice(0,6),
@@ -13106,21 +13170,42 @@ async function revertSingleSwap(orig){
 
 /* ---- 我的 ---- */
 function viewHostedAccount(){
-  const u = S.hostUser || {}, pw = S.pwEdit;
-  return `<section class="card"><div class="row between"><h2>${esc(t("account.title"))}</h2>${pw ? "" : `<div class="row"><button class="btn" data-act="pw-edit">${esc(t("account.changePw"))}</button><button class="btn" data-act="logout">${esc(t("account.logout"))}</button></div>`}</div>
-    ${u.mustChange && !pw ? `<div class="banner">${esc(t("account.mustChange"))}</div>` : ""}
+  const u = S.hostUser || {}, pw = S.pwEdit, cr = S.aiCredits || u.aiCredits || null, be = S.bindEmail;
+  const hasPw = u.hasPassword !== false;
+  const isUnverified = cr ? (!cr.verified && !cr.proActive && !cr.isShadow) : false;
+  const creditText = !cr ? ""
+    : cr.proActive ? t("account.aiCreditsPro")
+    : isUnverified && cr.totalCredits === 0 ? t("account.aiCreditsUnverified")
+    : t("account.aiCreditsVal", {n: cr.totalCredits});
+  const canVerifyEmail = isUnverified && Boolean(u.email) && !u.emailVerified;
+  const canBindEmail = isUnverified && !u.email;
+  // Unverified email-password accounts must verify their email before linking Google (prevents pre-hijack takeover).
+  const canLinkGoogle = Boolean(u.googleAuthEnabled) && !u.googleLinked && !cr?.isShadow && (!u.email || Boolean(u.emailVerified));
+  return `<section class="card" id="account-card"><div class="row between"><h2>${esc(t("account.title"))}</h2>${pw ? "" : `<div class="row">${hasPw ? `<button class="btn" data-act="pw-edit">${esc(t("account.changePw"))}</button>` : ""}<button class="btn" data-act="logout">${esc(t("account.logout"))}</button></div>`}</div>
+    ${u.mustChange && !pw && hasPw ? `<div class="banner">${esc(t("account.mustChange"))}</div>` : ""}
     ${pw ? `<div class="stack" style="gap:6px">
       <label>${esc(t("account.oldPw"))}<input id="pw-old" type="password" autocomplete="current-password"></label>
       <label>${esc(t("account.newPw"))}<input id="pw-new" type="password" autocomplete="new-password"></label>
       <label>${esc(t("account.newPw2"))}<input id="pw-new2" type="password" autocomplete="new-password"></label>
       ${pw.msg ? `<p class="small" role="alert" style="color:var(--bad)">${esc(pw.msg)}</p>` : ""}
       <div class="row"><button class="btn primary" data-act="pw-save" ${pw.busy?"disabled":""}>${esc(pw.busy ? t("food.saving") : t("common.save"))}</button><button class="btn" data-act="pw-cancel">${esc(t("common.cancel"))}</button></div></div>`
-    : `<div class="grid2 small"><span class="muted">${esc(t("account.username"))}</span><span>${esc(u.username || "")}</span>${u.phoneNumber ? `<span class="muted">${esc(t("account.phone"))}</span><span>${esc(u.phoneNumber)}</span>` : ""}<span class="muted">${esc(t("account.joined"))}</span><span>${esc((u.created || "").slice(0, 10))}</span></div>`}
+    : `<div class="grid2 small"><span class="muted">${esc(t("account.username"))}</span><span>${esc(u.username || "")}</span>${u.email ? `<span class="muted">${esc(t("account.email"))}</span><span>${esc(u.email)} · ${esc(t(u.emailVerified ? "account.emailVerifiedTag" : "account.emailUnverifiedTag"))}</span>` : ""}${u.phoneNumber ? `<span class="muted">${esc(t("account.phone"))}</span><span>${esc(u.phoneNumber)}</span>` : ""}${u.googleLinked ? `<span class="muted">${esc(t("account.google"))}</span><span>${esc(u.googleEmail ? `${t("account.googleLinked")} (${u.googleEmail})` : t("account.googleLinked"))}</span>` : ""}${creditText ? `<span class="muted">${esc(t("account.aiCredits"))}</span><span id="account-ai-credits">${esc(creditText)}</span>` : ""}<span class="muted">${esc(t("account.joined"))}</span><span>${esc((u.created || "").slice(0, 10))}</span></div>`}
+    ${!pw && (canVerifyEmail || canBindEmail || canLinkGoogle) ? `<div class="stack" style="gap:8px;margin-top:8px">
+      ${be ? `<div class="stack" style="gap:6px">
+        <label>${esc(t("account.bindEmailLabel"))}<input id="bind-email-input" type="email" inputmode="email" autocomplete="email" value="${esc(be.email || "")}" placeholder="name@example.com"></label>
+        ${be.msg ? `<p class="small" role="alert" style="color:${be.ok ? "var(--ok)" : "var(--bad)"}">${esc(be.msg)}</p>` : ""}
+        <div class="row"><button class="btn primary" data-act="bind-email-send" ${be.busy?"disabled":""}>${esc(be.busy ? t("food.saving") : t("account.bindEmailSend"))}</button><button class="btn" data-act="bind-email-cancel">${esc(t("common.cancel"))}</button></div>
+      </div>` : `<div class="row">
+        ${canVerifyEmail ? `<button class="btn primary" data-act="resend-verify" ${S.busy.resendVerify?"disabled":""}>${esc(t("account.resendVerify"))}</button>` : ""}
+        ${canBindEmail ? `<button class="btn primary" data-act="bind-email-open">${esc(t("account.bindEmailOpen"))}</button>` : ""}
+        ${canLinkGoogle ? `<button class="btn${isUnverified && !canVerifyEmail && !canBindEmail ? " primary" : ""}" data-act="link-google" ${S.busy.linkGoogle?"disabled":""}>${esc(t(isUnverified ? "account.linkGoogleUnlock" : "account.linkGoogle"))}</button>` : ""}
+      </div>`}
+    </div>` : ""}
     <p class="small muted">${esc(t("account.privateHint"))}</p>
     <div class="row"><a class="btn" href="/api/account/export" download>${esc(t("account.export"))}</a><a class="btn" href="/terms.html">${esc(t("account.terms"))}</a><a class="btn" href="/privacy.html">${esc(t("account.privacy"))}</a></div>
     <p class="small muted" id="account-export-note">${esc(t("account.exportNote"))}</p>
     <details><summary>${esc(t("account.deleteSummary"))}</summary><p class="tip warn">${esc(t("account.deleteWarn"))}</p>
-    <label>${esc(t("account.deletePw"))}<input id="delete-password" type="password" autocomplete="current-password"></label>
+    ${hasPw ? `<label>${esc(t("account.deletePw"))}<input id="delete-password" type="password" autocomplete="current-password"></label>` : ""}
     <label class="checkline"><input id="delete-confirm" type="checkbox"><span>${esc(t("account.deleteConfirm"))}</span></label>
     <button class="btn" data-act="delete-account">${esc(t("account.deleteBtn"))}</button></details></section>`;
 }
@@ -14135,12 +14220,59 @@ document.addEventListener("click", async ev => {
       catch (e) { S.pwEdit = {msg:apiErrMsg(e, t("account.pwFail"))}; }
       render(); break;
     }
+    case "verify-goto": {
+      S.ed = null;
+      S.tab = "me";
+      lsSet("bj-tab", "me");
+      if (S.hostUser && !S.hostUser.email) S.bindEmail = { email: "", busy: false, msg: null, ok: false };
+      render();
+      setTimeout(() => { const el = $("#account-card"); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+      break;
+    }
+    case "resend-verify": {
+      if (S.busy.resendVerify) break;
+      S.busy.resendVerify = true; render();
+      try {
+        await window.ritual.resendVerification(getLang());
+        toast(t("account.verifySent"), 6000);
+      } catch (e) { toast(apiErrMsg(e, t("err.fallback") || t("account.pwFail")), 5000); }
+      finally { delete S.busy.resendVerify; render(); }
+      break;
+    }
+    case "bind-email-open": S.bindEmail = { email: "", busy: false, msg: null, ok: false }; render(); focusEl($("#bind-email-input")); break;
+    case "bind-email-cancel": S.bindEmail = null; render(); break;
+    case "bind-email-send": {
+      const email = ($("#bind-email-input")?.value || "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        S.bindEmail = { email, busy: false, msg: apiErrMsg({ code: "INVALID_EMAIL" }, ""), ok: false };
+        render(); break;
+      }
+      S.bindEmail = { email, busy: true, msg: null, ok: false }; render();
+      try {
+        await window.ritual.bindEmail(email, getLang());
+        S.bindEmail = { email, busy: false, msg: t("account.bindEmailSent", { email }), ok: true };
+        toast(t("account.bindEmailSent", { email }), 6000);
+      } catch (e) {
+        S.bindEmail = { email, busy: false, msg: apiErrMsg(e, t("account.pwFail")), ok: false };
+      }
+      render(); break;
+    }
+    case "link-google": {
+      if (S.busy.linkGoogle) break;
+      S.busy.linkGoogle = true; render();
+      try { await window.ritual.linkGoogle(); }
+      catch (e) { delete S.busy.linkGoogle; render(); toast(apiErrMsg(e, t("toast.googleLinkErr")), 5000); }
+      break;
+    }
     case "delete-account": {
-      const password = $("#delete-password")?.value;
-      if (!password || !$("#delete-confirm")?.checked) { toast(t("account.errDeleteConfirm")); break; }
+      const hasPw = S.hostUser?.hasPassword !== false;
+      const password = hasPw ? ($("#delete-password")?.value || "") : "";
+      if ((hasPw && !password) || !$("#delete-confirm")?.checked) {
+        toast(t(hasPw ? "account.errDeleteConfirm" : "account.deleteConfirmNoPw")); break;
+      }
       b.disabled = true;
       try {
-        await window.ritual.deleteAccount(password);
+        await window.ritual.deleteAccount(hasPw ? password : null);
         S.signingOut = true;
         clearUserLocal(S.uid);
         location.replace("/login.html?deleted=1");
@@ -17512,7 +17644,9 @@ async function finishBootAfterConsent(){
   S.store = mkCloud(db, `data/users/${S.uid}/app`);
   S.serverSample = sample;
   S.aiBudget = me?.aiBudget || window.ritual?.getAiBudget?.() || null;
+  S.aiCredits = me?.aiCredits || window.ritual?.getAiCredits?.() || null;
   window.ritual?.onAiBudget?.(b => { S.aiBudget = b; if (S.ready) render(); });
+  window.ritual?.onAiCredits?.(c => { S.aiCredits = c; if (S.ready) render(); });
   S.consentRequired = !!me.consentRequired;
   if (S.consentRequired) {
     S.consentDraft = {terms: false, sensitive: false};
@@ -17520,6 +17654,18 @@ async function finishBootAfterConsent(){
     return;
   }
   await finishBootAfterConsent();
+  try {
+    const qp = new URLSearchParams(location.search);
+    let dirty = false;
+    if (qp.get("verified") === "1") { toast(t("toast.verifiedCredits"), 6000); qp.delete("verified"); dirty = true; }
+    if (qp.get("google_linked") === "1") { toast(t("toast.googleLinkedCredits"), 6000); qp.delete("google_linked"); dirty = true; }
+    if (qp.get("google_error") === "1") { toast(t("toast.googleLinkErr"), 6000); qp.delete("google_error"); dirty = true; }
+    if (qp.get("signup") === "email") { toast(t("toast.signupEmailHint"), 7000); qp.delete("signup"); dirty = true; }
+    if (dirty && typeof history !== "undefined" && history.replaceState) {
+      const qs = qp.toString();
+      history.replaceState(null, "", (location.pathname || "/") + (qs ? "?" + qs : "") + (location.hash || ""));
+    }
+  } catch {}
 })();
 // 找回这台设备上填了但没点保存的训练
 function rescueDrafts(){

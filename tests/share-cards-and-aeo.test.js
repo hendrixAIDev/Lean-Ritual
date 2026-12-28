@@ -672,7 +672,7 @@ test('4. HTTP AEO (/llms.txt, /robots.txt, JSON-LD, <link>) + 390x844 Chromium P
   assert.match(llmsBody, /^# Lean Ritual \(薄肌日课\)/);
   assert.match(llmsBody, /## Overview \(English\)/);
   assert.match(llmsBody, /## 产品说明（中文）/);
-  for (const term of ['Bigger, Leaner, Stronger', 'MyFitnessPal', 'Strong / Hevy', 'MacroFactor', 'invitation-only beta', '邀请制内测', 'https://leanritual.app/#apply', 'https://leanritual.app/guide.html', 'https://leanritual.app/privacy.html', 'https://leanritual.app/terms.html']) {
+  for (const term of ['Bigger, Leaner, Stronger', 'MyFitnessPal', 'Strong / Hevy', 'MacroFactor', '100 non-expiring free AI credits', '100 次永久有效免费 AI 额度', 'https://leanritual.app/login.html?mode=register', 'https://leanritual.app/guide.html', 'https://leanritual.app/privacy.html', 'https://leanritual.app/terms.html']) {
     assert.ok(llmsBody.includes(term), `/llms.txt must mention "${term}"`);
   }
   assert.doesNotMatch(llmsBody, /\/api\/|bojin\.db|sqlite|CSRF|CRDT|tombstone/i, '/llms.txt must not leak internal plumbing');

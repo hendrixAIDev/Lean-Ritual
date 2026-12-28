@@ -850,18 +850,13 @@ test('headless Chromium (390×844): flexible schedule, custom routines, + Add ex
   await page.locator('#c-terms').check();
   await page.locator('#c-sensitive').check();
   await page.locator('#go').click();
-  await page.getByText('请查收验证邮件，验证后再登录。', { exact: true }).waitFor();
+  await page.locator('#setup').waitFor({ state: 'visible' });
 
   const mail = fs.readdirSync(path.join(srv.dir, 'mail'))
     .map(f => JSON.parse(fs.readFileSync(path.join(srv.dir, 'mail', f), 'utf8')))
     .find(m => m.kind === 'verify');
   const vu = new URL(mail.url);
   await page.goto(`${srv.base}${vu.pathname}${vu.search}`);
-  await page.getByText('邮箱已验证，请登录。', { exact: true }).waitFor();
-
-  await page.locator('#e').fill(invite.email);
-  await page.locator('#p').fill(pwStr);
-  await page.locator('#go').click();
   await page.locator('#setup').waitFor({ state: 'visible' });
 
   // Setup: switch to "我有常练计划", run real stubbed AI import, verify preview & zero overflow

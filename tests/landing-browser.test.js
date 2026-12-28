@@ -178,7 +178,7 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
     assert.deepEqual([...new Set(log.media.map(u => new URL(u).pathname))], ['/media/intro-zh-9x16.mp4']);
     assert.equal(await page.locator('#film-note').textContent(), '视频暂时无法播放，请稍后再试。');
     assert.equal(await page.locator('#play').isVisible(), true, 'play button returns after a failed load');
-    assert.equal(await page.getByRole('link', { name: '用邀请码注册' }).first().getAttribute('href'), '/login.html?invite=');
+    assert.equal(await page.getByRole('link', { name: '免费注册' }).first().getAttribute('href'), '/login.html?mode=register');
     assert.equal(await page.getByRole('link', { name: '登录', exact: true }).first().getAttribute('href'), '/login.html');
     assert.match(await page.locator('a[data-ask]').first().getAttribute('href'), /^mailto:hendrix\.ai\.dev@gmail\.com\?subject=/);
     assert.deepEqual(log.errors.filter(e => !/Failed to load resource|MEDIA_ERR|NotSupportedError|no supported source/i.test(e)), []);
@@ -280,8 +280,8 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
       }
       if (mode === 'blocked') assert.equal(await page.evaluate(() => [...document.querySelectorAll('.reveal')].filter(e => getComputedStyle(e).opacity !== '1').length), 0);
       assert.equal(await page.locator('.inline-shot:visible').count(), 5, 'every step still shows its screen');
-      await page.locator('.hero a[href="/login.html?invite="]').click();
-      await page.waitForURL('**/login.html?invite=');
+      await page.locator('.hero a[href="/login.html?mode=register"]').click();
+      await page.waitForURL('**/login.html?mode=register');
       await context.close();
     }
   });
@@ -327,7 +327,7 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
       assert.ok(at.bottom <= at.vh && (at.inHeader || at.top >= 68), `${at.name} is visible: ${at.top}-${at.bottom}`);
       stops.push(at.name.replace(/\s*→$/, ''));
     }
-    assert.deepEqual(stops, ['Lean Ritual', '中', 'EN', 'Sign in', 'Use your invite', 'Sign in', 'Request an invite', 'Use your invite', 'Sign in', 'Request an invite', 'Privacy', 'Terms', 'Training guide', 'Contact']);
+    assert.deepEqual(stops, ['Lean Ritual', '中', 'EN', 'Sign in', 'Start Free', 'Sign in', 'Start Free', 'Sign in', 'Privacy', 'Terms', 'Training guide', 'Contact']);
     // What a screen reader gets: one ordered list of five, each a heading and its text; the pinned phone is silent.
     const tree = await page.locator('#story').ariaSnapshot();
     assert.equal((tree.match(/- listitem/g) || []).length, 5);
@@ -338,8 +338,8 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
     await context.close();
   });
 
-  await t.test('sign-in and invite links are plain navigations: at once, by any input, with a clean way back', async () => {
-    const LINKS = ['header a[href="/login.html"]', '.hero a[href="/login.html?invite="]', '.finale a[href="/login.html"]', '.finale a[href="/login.html?invite="]'];
+  await t.test('sign-in and register links are plain navigations: at once, by any input, with a clean way back', async () => {
+    const LINKS = ['header a[href="/login.html"]', '.hero a[href="/login.html?mode=register"]', '.finale a[href="/login.html"]', '.finale a[href="/login.html?mode=register"]'];
     for (const how of ['click', 'Enter']) for (const selector of LINKS) {
       const { context, page, log } = await watchedPage(browser, { viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
       await page.goto(BASE + '/');

@@ -1065,7 +1065,7 @@ test('HTTP integration with test-injected fetch routing official HTTPS origins: 
   ...(payload?{body:JSON.stringify(payload)}:{})
  });
  const cfg=await (await req('/api/config')).json();
- assert.deepEqual(cfg,{allowSignup:true,invite:true,ai:true});
+ assert.deepEqual(cfg,{allowSignup:true,invite:false,ai:true,googleAuth:false});
 
  const password='temporary strong test password';
  assert.equal((await req('/api/auth/sign-up/email',{email:invitation.email,name:'Tester',password,invitation:invitation.token,callbackURL:'/login.html',consentTerms:true,consentSensitiveCrossBorder:true,agreedConsentVersion:'2026-11-25'})).status,200);

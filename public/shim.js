@@ -14,11 +14,18 @@
     if (signal) signal.addEventListener("abort", () => { clearTimeout(t); reject({ code: "cancelled" }); }, { once: true });
   });
   let aiBudget = null;
+  let aiCredits = null;
   const aiBudgetListeners = new Set();
+  const aiCreditsListeners = new Set();
   function setAiBudget(next) {
     if (!next || typeof next !== "object") return;
     aiBudget = next;
     for (const fn of aiBudgetListeners) { try { fn(aiBudget); } catch {} }
+  }
+  function setAiCredits(next) {
+    if (!next || typeof next !== "object") return;
+    aiCredits = next;
+    for (const fn of aiCreditsListeners) { try { fn(aiCredits); } catch {} }
   }
   async function api(method, url, body, rawType, signal, extraHeaders) {
     let r, rateRetries = 0;
@@ -45,6 +52,8 @@
     }
     const bh = r.headers && typeof r.headers.get === "function" ? r.headers.get("x-bojin-ai-budget") : null;
     if (bh) { try { setAiBudget(JSON.parse(bh)); } catch {} }
+    const ch = r.headers && typeof r.headers.get === "function" ? r.headers.get("x-bojin-ai-credits") : null;
+    if (ch) { try { setAiCredits(JSON.parse(ch)); } catch {} }
     let j = null; try { j = await r.json(); } catch {}
     if (r.status === 401 && !url.startsWith("/api/auth/")) { location.href = "/login.html"; throw { code: "session_expired" }; }
     if (!r.ok) throw { code: (j && j.error) || "http_" + r.status, message: (j && j.message) || "" };
@@ -121,6 +130,7 @@
     const images = [];
     for (const b of opts.images || []) if (b) images.push(await blobToDataURL(await shrink(b)));
     const body = opts.json === true ? { messages, images, json: true } : { messages, images };
+    if (typeof opts.purpose === "string" && opts.purpose) body.purpose = opts.purpose;
     const r = await api("POST", "/api/ai", body, null, opts.signal);
     if (opts.onText) { try { opts.onText({ text: r.text, delta: r.text }); } catch {} }
     return r;
@@ -142,8 +152,15 @@
     async list() { return { assets: [], usage: null }; },
   };
 
-  const meP = api("GET", "/api/me").catch(() => null);
-  meP.then(m => { if (m && m.aiBudget) setAiBudget(m.aiBudget); });
+  let meP = api("GET", "/api/me").catch(() => null);
+  function bindMePromise(p) {
+    p.then(m => {
+      if (m && m.aiBudget) setAiBudget(m.aiBudget);
+      if (m && m.aiCredits) setAiCredits(m.aiCredits);
+    });
+    return p;
+  }
+  bindMePromise(meP);
   const user = {
     async me() { const m = await meP; return m ? { ...m, isOwner: false, canEdit: false } : null; },
     async id() { return (await meP)?.id || null; },
@@ -163,8 +180,25 @@
     },
     getAiBudget: () => aiBudget,
     onAiBudget: fn => { if (typeof fn === "function") aiBudgetListeners.add(fn); return () => aiBudgetListeners.delete(fn); },
+    getAiCredits: () => aiCredits,
+    onAiCredits: fn => { if (typeof fn === "function") aiCreditsListeners.add(fn); return () => aiCreditsListeners.delete(fn); },
+    async refreshMe() {
+      meP = bindMePromise(api("GET", "/api/me").catch(() => null));
+      return meP;
+    },
+    bindEmail: (email, lang) => api("POST", "/api/account/bind-email", { email, lang }),
+    resendVerification: lang => api("POST", "/api/account/resend-verification", { lang }),
+    async linkGoogle() {
+      const r = await api("POST", "/api/auth/link-social", {
+        provider: "google",
+        callbackURL: "/?google_linked=1",
+        errorCallbackURL: "/?google_error=1",
+      });
+      if (r && r.url) location.assign(r.url);
+      return r;
+    },
     changePassword: (oldPw, newPw) => api("POST", "/api/auth/change-password", { currentPassword: oldPw, newPassword: newPw, revokeOtherSessions: true }),
-    deleteAccount: password => api("POST", "/api/auth/delete-user", {password}),
+    deleteAccount: password => api("POST", "/api/auth/delete-user", password ? { password } : {}),
     acceptConsent: payload => api("POST", "/api/account/consent", payload),
     logout: () => api("POST", "/api/auth/sign-out", {}),
     sendFeedback: payload => api("POST", "/api/feedback", payload),

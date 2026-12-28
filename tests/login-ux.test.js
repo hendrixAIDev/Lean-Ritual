@@ -435,25 +435,25 @@ test("login.html phone toggle, non-self-service forgot password message, and pho
   assert.equal(reg.els["#phw"].hidden, false);
   assert.equal(reg.els["#ew"].hidden, true);
   assert.equal(reg.els["#resend"].hidden, true);
-  assert.equal(reg.els["#go"].textContent, "注册并登录");
+  assert.equal(reg.els["#go"].textContent, "免费注册并登录");
 
   // Phone forgot password shows clear non-self-service message in zh and en and hides submit button
   reg.els["#forgot"].onclick();
   assert.equal(reg.els["#phone-forgot-msg"].hidden, false);
-  assert.equal(reg.els["#phone-forgot-msg"].textContent, "请联系邀请你的人重置密码");
+  assert.equal(reg.els["#phone-forgot-msg"].textContent, "手机号账号如需重置密码，请发邮件联系支持，或先在应用内绑定验证邮箱");
   assert.equal(reg.els["#go"].hidden, true);
   await reg.submit();
-  assert.equal(reg.requests.length, 0);
+  assert.equal(reg.requests.filter(r => r.url !== "/api/config").length, 0);
 
   reg.win.ritualLoginI18n.setLang("en");
-  assert.equal(reg.els["#phone-forgot-msg"].textContent, "Ask the person who invited you to reset your password");
+  assert.equal(reg.els["#phone-forgot-msg"].textContent, "Email support to reset a phone-only password, or verify an email in Me first");
 
   // Phone sign-in routes to /api/auth/sign-in/phone-number and maps phone errors cleanly
   let nextResp = { ok: false, status: 401, json: async () => ({ code: "INVALID_PHONE_NUMBER_OR_PASSWORD", message: "Invalid phone number or password" }) };
   const login = mountPhone({ search: "?method=phone", fetchImpl: async (url, opts) => { login.requests.push({ url, opts }); return nextResp; } });
   login.els["#ph"].value = "13800138000";
   await login.submit();
-  assert.equal(login.requests[0].url, "/api/auth/sign-in/phone-number");
+  assert.equal(login.requests.filter(r => r.url !== "/api/config")[0].url, "/api/auth/sign-in/phone-number");
   assert.equal(login.els["#err"].textContent, "手机号或密码错误。");
   login.win.ritualLoginI18n.setLang("en");
   assert.equal(login.els["#err"].textContent, "Incorrect phone number or password.");

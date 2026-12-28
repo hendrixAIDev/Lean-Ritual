@@ -35,10 +35,13 @@ const http=require('node:http');
   page.setDefaultTimeout(15000);
   await page.goto(invite.url);
   await page.locator('#n').fill('Browser tester');await page.locator('#p').fill('browser strong password');await page.locator('#c-terms').check();await page.locator('#c-sensitive').check();await page.locator('#go').click();
-  await page.getByText('请查收验证邮件，验证后再登录。',{exact:true}).waitFor();
+  await page.locator('#setup').waitFor();
   const mail=fs.readdirSync(path.join(dir,'mail')).map(f=>JSON.parse(fs.readFileSync(path.join(dir,'mail',f),'utf8'))).find(m=>m.kind==='verify');
   await page.goto(mail.url);
-  await page.getByText('邮箱已验证，请登录。',{exact:true}).waitFor();assert.equal(new URL(page.url()).search,'');
+  await page.locator('#setup').waitFor();
+  // Verify wrong password & valid re-login on /login.html after signing out
+  await page.evaluate(()=>window.ritual.logout());
+  await page.goto(base+'/login.html');
   await page.locator('#e').fill(invite.email);await page.locator('#p').fill('wrong browser password');await page.locator('#go').click();
   await page.getByText('邮箱或密码错误。',{exact:true}).waitFor();
   await page.locator('#p').fill('browser strong password');await page.locator('#go').click();

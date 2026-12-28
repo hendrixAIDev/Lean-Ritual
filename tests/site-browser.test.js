@@ -253,7 +253,7 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
   });
 
   await t.test('from the landing page to sign-in: every frame stays dark, with no cream or white flash', { skip: webkit ? 'frame capture needs Chromium' : false }, async () => {
-    for (const colorScheme of ['light', 'dark']) for (const link of ['header a[href="/login.html"]', '.hero a[href="/login.html?invite="]']) {
+    for (const colorScheme of ['light', 'dark']) for (const link of ['header a[href="/login.html"]', '.hero a[href="/login.html?mode=register"]']) {
       const { context, page } = await watchedPage(browser, { viewport: { width: 390, height: 844 }, colorScheme, locale: 'zh-CN' });
       await page.goto(BASE + '/');
       await page.route('**/login.html*', async r => { await new Promise(done => setTimeout(done, 300)); await r.continue(); });

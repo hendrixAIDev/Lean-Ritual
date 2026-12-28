@@ -15,25 +15,31 @@ test("invitation signup, verified access, password reset and revocation", { time
     method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-ritual-client-ip": "192.0.2.1", origin: "http://localhost:8080", ...(cookie ? { cookie } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
   }));
   const password = "correct horse battery staple";
-  const signup = invitation => ({ email: "person@example.com", name: "Person", password, invitation, consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: "2026-11-25" });
-  assert.equal((await request("sign-up/email", signup())).status, 400);
+  const signup = invitation => ({ email: "person@example.com", name: "Person", password, ...(invitation !== undefined ? { invitation } : {}), consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: "2026-11-25" });
   const invite = service.invites.issue("person@example.com", { userId: "u_existing_data_owner" });
+  // Legacy invite tokens bound to a different email are still rejected
   assert.equal((await request("sign-up/email", { ...signup(invite.token), email: "other@example.com" })).status, 400);
   const result = await request("sign-up/email", signup(invite.token));
   assert.equal(result.status, 200, await result.clone().text());
   assert.equal((await result.json()).user.id, "u_existing_data_owner");
-  assert.equal((await request("sign-in/email", { email: invite.email, password })).status, 403);
+  // Unverified email user can sign in for free deterministic app access, with emailVerified=false
+  const unverifiedLogin = await request("sign-in/email", { email: invite.email, password });
+  assert.equal(unverifiedLogin.status, 200);
+  const unverifiedCookie = unverifiedLogin.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+  assert.equal((await service.sessionUser({ headers: { cookie: unverifiedCookie } })).emailVerified, false);
   const verify = mails.find(m => m.kind === "verify");
   assert.ok(verify);
   const {signJWT} = await import("better-auth/crypto");
   const expiredVerification = await signJWT({email:invite.email}, "test-secret-that-is-long-enough-123456789", -60);
   await service.auth.handler(new Request("http://localhost:8080/api/auth/verify-email?token="+expiredVerification));
-  assert.equal((await request("sign-in/email", { email: invite.email, password })).status, 403);
+  assert.equal((await service.sessionUser({ headers: { cookie: unverifiedCookie } })).emailVerified, false);
   assert.equal((await service.auth.handler(new Request(verify.url))).status, 302);
   const login = await request("sign-in/email", { email: invite.email, password });
   assert.equal(login.status, 200, await login.clone().text());
   const cookie = login.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
-  assert.equal((await service.sessionUser({ headers: { cookie } })).id, invite.userId);
+  const verifiedUser = await service.sessionUser({ headers: { cookie } });
+  assert.equal(verifiedUser.id, invite.userId);
+  assert.equal(verifiedUser.emailVerified, true);
   await request("request-password-reset", { email: invite.email, redirectTo: "/login.html" });
   const reset = mails.find(m => m.kind === "reset");
   assert.ok(reset);
@@ -70,7 +76,7 @@ test("concurrent signup creates one account; expired/revoked invitations and int
   const register = (email, invitation) => service.auth.handler(new Request("http://localhost:8080/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json", "x-ritual-client-ip": "192.0.2.3", origin: "http://localhost:8080" }, body: JSON.stringify({ email, invitation, name: "Concurrent", password: "strong concurrent password", consentTerms: true, consentSensitiveCrossBorder: true, agreedConsentVersion: "2026-11-25" }) }));
   const invite = service.invites.issue("concurrent@example.com");
   const responses = await Promise.all([register(invite.email, invite.token), register(invite.email, invite.token)]);
-  assert.ok(responses.every(r => r.status === 200)); // Duplicate response deliberately hides account existence.
+  assert.equal(responses.filter(r => r.status === 200).length, 1);
   assert.equal(inspector.prepare("SELECT COUNT(*) n FROM user").get().n, 1);
   assert.equal(inspector.prepare("SELECT COUNT(*) n FROM account").get().n, 1);
   const expired = service.invites.issue("expired@example.com");
@@ -90,7 +96,6 @@ test("concurrent signup creates one account; expired/revoked invitations and int
   assert.throws(() => service.invites.issue(invite.email, { userId: invite.userId }), /already registered/);
   const ctx = await service.auth.$context;
   await assert.rejects(() => ctx.internalAdapter.createUser({ email: "bypass@example.com", name: "Bypass", emailVerified: true }));
-  assert.throws(() => inspector.exec(`INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES ('u_bypass','Bypass','bypass@example.com',1,0,0)`), /Invitation required/);
 });
 
 test("failed account creation rolls back invitation and user creation", { timeout: 30000 }, async t => {
@@ -239,8 +244,11 @@ test("verification link from a deleted account cannot verify a re-invited user o
   const staleRes = await service.auth.handler(new Request(firstVerifyUrl));
   assert.equal(staleRes.status, 302);
   assert.match(staleRes.headers.get("location") || "", /error=INVALID_TOKEN/);
-  assert.equal((await request("sign-in/email", { email, password: pw })).status, 403);
+  const secondLoginBefore = await request("sign-in/email", { email, password: pw });
+  assert.equal(secondLoginBefore.status, 200);
+  const secondCookie = secondLoginBefore.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+  assert.equal((await service.sessionUser({ headers: { cookie: secondCookie } })).emailVerified, false);
 
   assert.equal((await service.auth.handler(new Request(secondVerifyUrl))).status, 302);
-  assert.equal((await request("sign-in/email", { email, password: pw })).status, 200);
+  assert.equal((await service.sessionUser({ headers: { cookie: secondCookie } })).emailVerified, true);
 });
