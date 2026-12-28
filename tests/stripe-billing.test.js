@@ -1120,7 +1120,10 @@ test("Playwright E2E + axe-core (HM-1, HM-5, HM-7, HM-8): bilingual light/dark p
   });
   await page.click("#account-billing-open-btn");
   await page.waitForSelector("#billing-buy-starter_100");
-  await page.click("#billing-buy-starter_100");
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+    page.click("#billing-buy-starter_100"),
+  ]);
   await page.waitForSelector("#me-rt-text");
   assert.equal(await page.inputValue("#me-rt-text"), rtDraft, "HM-1: routine import draft survived checkout redirect");
 

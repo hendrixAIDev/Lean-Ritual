@@ -35,11 +35,11 @@
 
 ### Access, Pricing & Key Public URLs
 - **Open Registration & Free-Forever Core**: Sign up immediately at [Start Free](https://leanritual.app/login.html?mode=register) using **Continue with Google**, **Email**, or **Phone**. All deterministic core features (1-minute setup, workout & cardio logging, manual/frequent meal macros, 7-day moving-average weight check-ins, progress charts, weekly auto-checks, per-exercise notes, share cards, and full data/photo export) cost **0 credits forever**.
-- **100 Non-Expiring Free AI Credits**: Verified accounts automatically receive **100 non-expiring free AI credits** (1 credit per successful AI meal estimate, exercise swap, routine import, or 14-day coach review; unpaid free accounts pace at up to 12 AI calls/day, while paying accounts have no daily pacing cap).
+- **100 Non-Expiring Free AI Credits**: Verified accounts automatically receive **100 non-expiring free AI credits** (1 credit per successful AI meal estimate, exercise swap, routine import, or 14-day coach review; unpaid free accounts pace at up to 12 AI calls/day; purchasing any non-expiring credit pack permanently lifts this cap unless refunded, while Unlimited Pro removes daily limits while active).
 - **Optional Pay-As-You-Go Credits & Unlimited Pro (Stripe Card / Apple Pay / Stripe Link)**:
-  - **$1.00 Starter Top-Up**: 100 never-expiring AI credits (no monthly commitment; immediately lifts the 12/day free pacing cap).
-  - **$4.90 Value Pack (Recommended)**: 600 never-expiring AI credits (+20% bonus vs $1 packs; lifts the 12/day free pacing cap).
-  - **$4.99/month or $39/year Unlimited Pro**: Unlimited native in-app AI meal estimation, exercise swaps, routine imports, and 14-day coach reviews while active (any stacked non-expiring credits remain intact).
+  - **$1.00 Starter Top-Up**: 100 never-expiring AI credits (no monthly commitment; permanently lifts the 12/day free pacing cap unless refunded).
+  - **$4.90 Value Pack (Recommended)**: 600 never-expiring AI credits (+20% bonus vs $1 packs; permanently lifts the 12/day free pacing cap unless refunded).
+  - **$4.99/month or $39/year Unlimited Pro**: Unlimited native in-app AI meal estimation, exercise swaps, routine imports, and 14-day coach reviews with no daily limit while active (any stacked non-expiring credits remain intact; if a Pro-only subscriber without a credit pack lets Pro expire, remaining free starter credits revert to the 12/day cap).
 - [Home / Overview](https://leanritual.app/): Product overview, bilingual demo, and instant free sign-up.
 - [Remote HTTP MCP Endpoint](https://leanritual.app/mcp): Streamable HTTP MCP server with OAuth 2.1 DCR + PKCE (`/.well-known/oauth-protected-resource`) for `claude.ai` and MCP clients ($0 extra AI cost).
 - [OpenAPI 3.1 Spec for ChatGPT Actions](https://leanritual.app/openapi.json): OAuth 2.0/2.1 REST mirror of the same 8 deterministic tools (`log_checkin`, `log_meal_macros`, `get_today_workout`, `log_workout_sets`, `get_progress_summary`, `get_14d_review_context`, `apply_plan_adjustment`, `submit_feedback`) plus the zero-dependency `leanritual` CLI (`npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help` — `checkin`, `meal`, `today`, `log`, `progress`, `feedback`, `mcp`).
@@ -75,11 +75,11 @@
 
 ### 访问方式、免费额度与公开页面
 - **开放免费注册与核心永久免费**：支持 **Google 账号**、**邮箱**或**手机号**前往 [免费注册](https://leanritual.app/login.html?mode=register) 即刻使用。全部确定性核心功能（1 分钟建档、力量与有氧记录、手动/常吃饮食宏量、7 日均线体重打卡、进度图表、每周自动检查、动作卡个人笔记、本地分享卡与完整数据/照片导出）**永久免费（0 额度）**。
-- **100 次永久有效免费 AI 额度**：完成身份验证的账号自动获赠 **100 次永久有效免费 AI 额度**（覆盖拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘；未付费免费用户按每天最多 12 次防刷量限速，付费用户不受每日 12 次限速）。
+- **100 次永久有效免费 AI 额度**：完成身份验证的账号自动获赠 **100 次永久有效免费 AI 额度**（覆盖拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘；未付费免费用户按每天最多 12 次防刷量限速；购买任意永久额度包后永久解除该限速，无限 Pro 订阅期内不设每日限速，仅订阅 Pro 到期后剩余免费额度恢复每日 12 次限速）。
 - **按需买断额度包与无限 Pro（Stripe 安全结账，支持银行卡 / Apple Pay / Stripe Link）**：
-  - **$1.00 尝鲜包**：100 次永久有效 AI 额度（无月费压力，立即解除每日 12 次限速）。
-  - **$4.90 超值包（推荐）**：600 次永久有效 AI 额度（比 $1 档额外赠送 20%，永久有效且立即解除每日 12 次限速）。
-  - **$4.99/月 或 $39/年 无限 Pro**：订阅期内拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘无限使用（原有永久额度完整保留）。
+  - **$1.00 尝鲜包**：100 次永久有效 AI 额度（无月费压力，永久解除每日 12 次限速，退款/争议回收除外）。
+  - **$4.90 超值包（推荐）**：600 次永久有效 AI 额度（比 $1 档额外赠送 20%，永久有效且永久解除每日 12 次限速，退款/争议回收除外）。
+  - **$4.99/月 或 $39/年 无限 Pro**：订阅期内拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘无限使用且不设每日限速（原有永久额度完整保留；仅订阅 Pro 到期后剩余免费额度恢复每日 12 次限速）。
 - [产品首页](https://leanritual.app/)：核心功能展示与免费注册入口。
 - [Claude 远程 HTTP MCP 接口](https://leanritual.app/mcp) & [ChatGPT OpenAPI 3.1 规范](https://leanritual.app/openapi.json)：支持 OAuth 2.1 自动发现、8 个确定性 `$0` 额度工具与零依赖 `leanritual` CLI（`npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help`）。
 - [薄肌训练与饮食纲领](https://leanritual.app/guide.html)：完整 BLS 训练课表、热量与宏量公式、双重渐进与减载说明（中英双语）。

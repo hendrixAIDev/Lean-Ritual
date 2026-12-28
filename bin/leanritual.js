@@ -108,6 +108,8 @@ function writeCredentials(cfgPath, data) {
   try { fs.chmodSync(cfgPath, 0o600); } catch {}
 }
 
+const BOOLEAN_FLAGS = new Set(["help", "version", "no-open", "token-stdin", "force-stdio"]);
+
 function parseArgv(argv) {
   const flags = Object.create(null);
   const positionals = [];
@@ -125,6 +127,8 @@ function parseArgv(argv) {
       flags.noOpen = true;
     } else if (a === "--token-stdin") {
       flags.tokenStdin = true;
+    } else if (a === "--force-stdio") {
+      flags["force-stdio"] = true;
     } else if (a === "--json") {
       const next = argv[i + 1];
       // Distinguish `log --json '{"exercises":...}'` from global output `--json` regardless of flag order.
@@ -136,21 +140,41 @@ function parseArgv(argv) {
       }
     } else if (a.startsWith("--json=")) {
       const val = a.slice("--json=".length);
-      if (positionals[0] === "log" && val.trim().startsWith("{")) flags.logPayloadJson = val;
-      else flags.jsonOut = true;
+      if (!val.trim()) {
+        throw new Error("Flag --json requires a non-empty JSON payload when using '='.");
+      }
+      if (positionals[0] === "log") {
+        flags.logPayloadJson = val;
+      } else {
+        throw new Error("Global --json flag does not accept a value.");
+      }
     } else if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq > 2) {
-        flags[a.slice(2, eq)] = a.slice(eq + 1);
+        const key = a.slice(2, eq);
+        const val = a.slice(eq + 1);
+        if (BOOLEAN_FLAGS.has(key)) {
+          throw new Error(`Flag --${key} does not accept a value.`);
+        }
+        if (!val.trim()) {
+          throw new Error(`Flag --${key} requires a non-empty value.`);
+        }
+        flags[key] = val;
       } else {
         const key = a.slice(2);
+        if (!key) throw new Error("Invalid empty flag.");
         const next = argv[i + 1];
-        if (next === undefined || next.startsWith("--")) {
-          flags[key] = true;
-        } else {
-          flags[key] = next;
-          i++;
+        if (next === undefined) {
+          throw new Error(`Flag --${key} requires a value.`);
         }
+        if (!next.trim()) {
+          throw new Error(`Flag --${key} requires a non-empty value.`);
+        }
+        if (next.startsWith("--") || next === "-h" || next === "-v") {
+          throw new Error(`Flag --${key} requires a value (got "${next}").`);
+        }
+        flags[key] = next;
+        i++;
       }
     } else {
       positionals.push(a);
@@ -176,12 +200,32 @@ function openBrowser(url) {
 function parseSetSpec(spec) {
   const s = String(spec || "").trim().toLowerCase();
   const timed = s.match(/^(\d+(?:\.\d+)?)s$/);
-  if (timed) return { weight: 0, seconds: Math.round(Number(timed[1])) };
+  if (timed) {
+    const seconds = Math.round(Number(timed[1]));
+    if (!Number.isFinite(seconds) || seconds < 1 || seconds > 3600) {
+      throw new Error(`Invalid set specification "${spec}": seconds must be between 1 and 3600.`);
+    }
+    return { weight: 0, seconds };
+  }
   const bw = s.match(/^(?:bw|0)\s*[x×]\s*(\d+)$/);
-  if (bw) return { weight: 0, reps: Number(bw[1]) };
+  if (bw) {
+    const reps = Number(bw[1]);
+    if (!Number.isFinite(reps) || reps < 1 || reps > 3600) {
+      throw new Error(`Invalid set specification "${spec}": reps must be between 1 and 3600.`);
+    }
+    return { weight: 0, reps };
+  }
   const m = s.match(/^(\d+(?:\.\d+)?)\s*(?:kg|lb|lbs)?\s*[x×]\s*(\d+)$/);
   if (!m) throw new Error(`Invalid set specification "${spec}". Examples: 80x6, 175x5, bwx10, 60s`);
-  return { weight: Number(m[1]), reps: Number(m[2]) };
+  const weight = Number(m[1]);
+  const reps = Number(m[2]);
+  if (!Number.isFinite(weight) || weight < 0 || weight > 2000) {
+    throw new Error(`Invalid set specification "${spec}": weight must be between 0 and 2000.`);
+  }
+  if (!Number.isFinite(reps) || reps < 1 || reps > 3600) {
+    throw new Error(`Invalid set specification "${spec}": reps must be between 1 and 3600.`);
+  }
+  return { weight, reps };
 }
 
 async function refreshStoredCredentials(cfgPath, creds, effectiveBase) {
@@ -400,13 +444,32 @@ async function runAuthLogin({ flags, cfgPath, baseUrl }) {
   }
 }
 
+const KG_PER_LB = 0.45359237;
 const VALID_UNITS = new Set(["kg", "lb"]);
 const VALID_SLOTS = new Set(["breakfast", "lunch", "dinner", "snack", "pre-workout", "post-workout"]);
 const VALID_FEEDBACK_KINDS = new Set(["bug", "ux", "feature", "praise", "error_report"]);
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function toKg4(val, unit) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return NaN;
+  if (unit === "lb") return Math.round(n * KG_PER_LB * 10000) / 10000;
+  return Math.round(n * 10000) / 10000;
+}
+
+function parseStrictNum(raw, label) {
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw new Error(`Invalid ${label}: expected a finite number.`);
+  }
+  const n = Number(raw.trim());
+  if (!Number.isFinite(n)) {
+    throw new Error(`Invalid ${label} "${raw}": expected a finite number.`);
+  }
+  return n;
+}
 
 function assertValidUnit(unit) {
-  if (unit === undefined || unit === null || unit === "") return;
+  if (unit === undefined || unit === null) return;
   const u = String(unit).trim().toLowerCase();
   if (!VALID_UNITS.has(u)) {
     throw new Error(`Invalid --unit "${unit}". Use --unit kg or --unit lb.`);
@@ -414,9 +477,60 @@ function assertValidUnit(unit) {
 }
 
 function assertValidDate(date) {
-  if (date === undefined || date === null || date === "") return;
-  if (!DATE_RE.test(String(date).trim())) {
+  if (date === undefined || date === null) return;
+  const s = String(date).trim();
+  const m = s.match(DATE_RE);
+  if (!m) {
     throw new Error(`Invalid --date "${date}". Expected YYYY-MM-DD (e.g. 2026-12-27).`);
+  }
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) {
+    throw new Error(`Invalid calendar --date "${date}".`);
+  }
+}
+
+function validateLogPayload(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("Invalid --json payload: expected a JSON object.");
+  }
+  if (body.date !== undefined) assertValidDate(body.date);
+  if (body.unit !== undefined) assertValidUnit(body.unit);
+  const hasExercises = Array.isArray(body.exercises) && body.exercises.length > 0;
+  const hasCardio = Boolean(body.cardio && typeof body.cardio === "object" && !Array.isArray(body.cardio));
+  if (!hasExercises && !hasCardio) {
+    throw new Error("Invalid --json payload: provide at least one exercise with sets or a cardio session.");
+  }
+  if (hasExercises) {
+    if (body.exercises.length > 30) throw new Error("Invalid --json payload: maximum 30 exercises per session.");
+    for (const ex of body.exercises) {
+      if (!ex || typeof ex !== "object" || Array.isArray(ex) || typeof ex.name !== "string" || !ex.name.trim()) {
+        throw new Error("Invalid --json payload: every exercise must have a non-empty name.");
+      }
+      if (!Array.isArray(ex.sets) || !ex.sets.length || ex.sets.length > 30) {
+        throw new Error(`Invalid --json payload: exercise "${ex.name}" must include 1-30 sets.`);
+      }
+      for (const s of ex.sets) {
+        if (!s || typeof s !== "object" || Array.isArray(s)) {
+          throw new Error(`Invalid --json payload: invalid set in "${ex.name}".`);
+        }
+        const repsVal = s.reps !== undefined ? s.reps : s.seconds;
+        if (typeof repsVal !== "number" || !Number.isFinite(repsVal) || repsVal <= 0 || repsVal > 3600) {
+          throw new Error(`Invalid --json payload: set in "${ex.name}" must have numeric reps/seconds in 1..3600.`);
+        }
+        if (s.weight !== undefined && (typeof s.weight !== "number" || !Number.isFinite(s.weight) || s.weight < 0 || s.weight > 2000)) {
+          throw new Error(`Invalid --json payload: invalid weight in "${ex.name}" (expected 0..2000).`);
+        }
+      }
+    }
+  }
+  if (hasCardio) {
+    const mins = body.cardio.minutes;
+    if (typeof mins !== "number" || !Number.isFinite(mins) || Math.round(mins) < 1 || Math.round(mins) > 600) {
+      throw new Error("Invalid --json payload: cardio.minutes must be between 1 and 600.");
+    }
   }
 }
 
@@ -546,27 +660,43 @@ async function main() {
   }
 
   if (cmd === "checkin") {
-    const weight = Number(positionals[1]);
-    if (!Number.isFinite(weight) || weight <= 0 || weight > 770) {
+    if (positionals[1] === undefined) {
       throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
     }
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
+    const weight = parseStrictNum(positionals[1], "weight");
+    const unit = flags.unit ? String(flags.unit).trim().toLowerCase() : null;
+    if (unit === "kg") {
+      const wKg = toKg4(weight, "kg");
+      if (wKg < 20 || wKg > 350) {
+        throw new Error(`Invalid weight "${positionals[1]}" kg (expected 20..350 kg).`);
+      }
+    } else if (unit === "lb") {
+      const wKg = toKg4(weight, "lb");
+      if (wKg < 20 || wKg > 350) {
+        throw new Error(`Invalid weight "${positionals[1]}" lb (expected 44.1..771.6 lb / 20..350 kg).`);
+      }
+    } else {
+      if (weight < 20 || toKg4(weight, "lb") > 350) {
+        throw new Error(`Invalid weight "${positionals[1]}" (expected 20..350 kg or 44.1..771.6 lb).`);
+      }
+    }
     const body = { weight };
-    if (flags.unit) body.unit = String(flags.unit).trim().toLowerCase();
+    if (unit) body.unit = unit;
     if (flags.steps !== undefined) {
-      const steps = Number(flags.steps);
-      if (!Number.isFinite(steps) || steps < 0 || steps > 200000) throw new Error("Invalid --steps value (expected 0..200000).");
-      body.steps = steps;
+      const steps = parseStrictNum(flags.steps, "--steps");
+      if (steps < 0 || steps > 200000) throw new Error("Invalid --steps value (expected 0..200000).");
+      body.steps = Math.round(steps);
     }
     if (flags.bf !== undefined) {
-      const bf = Number(flags.bf);
-      if (!Number.isFinite(bf) || bf < 3 || bf > 59) throw new Error("Invalid --bf value (expected 3..59).");
+      const bf = parseStrictNum(flags.bf, "--bf");
+      if (bf < 3 || bf > 59) throw new Error("Invalid --bf value (expected 3..59).");
       body.bf = bf;
     }
     if (flags.sleep !== undefined) {
-      const sleep = Number(flags.sleep);
-      if (!Number.isFinite(sleep) || sleep < 0 || sleep > 24) throw new Error("Invalid --sleep value (expected 0..24).");
+      const sleep = parseStrictNum(flags.sleep, "--sleep");
+      if (sleep < 0 || sleep > 24) throw new Error("Invalid --sleep value (expected 0..24).");
       body.sleep = sleep;
     }
     if (flags.date) body.date = String(flags.date).trim();
@@ -584,21 +714,34 @@ async function main() {
       throw new Error(`Invalid --slot "${slot}". Use breakfast, lunch, dinner, snack, pre-workout, or post-workout.`);
     }
     assertValidDate(flags.date);
-    const name = String(flags.name || "").trim();
-    const kcal = Number(flags.kcal);
-    const proteinG = Number(flags.protein ?? flags.proteinG);
-    if (!name || !Number.isFinite(kcal) || kcal < 0 || kcal > 15000 || !Number.isFinite(proteinG) || proteinG < 0 || proteinG > 1000) {
+    const name = typeof flags.name === "string" ? flags.name.trim() : "";
+    if (!name) {
       throw new Error("Usage: leanritual meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n>");
+    }
+    if (flags.kcal === undefined) {
+      throw new Error("Missing required flag --kcal <n> (expected 0..15000).");
+    }
+    const kcal = parseStrictNum(flags.kcal, "--kcal");
+    if (kcal < 0 || kcal > 15000) {
+      throw new Error("Invalid --kcal value (expected 0..15000).");
+    }
+    const proteinRaw = flags.protein !== undefined ? flags.protein : flags.proteinG;
+    if (proteinRaw === undefined) {
+      throw new Error("Missing required flag --protein <n> (expected 0..1000).");
+    }
+    const proteinG = parseStrictNum(proteinRaw, "--protein");
+    if (proteinG < 0 || proteinG > 1000) {
+      throw new Error("Invalid --protein value (expected 0..1000).");
     }
     const body = { slot, name, kcal, proteinG };
     if (flags.carbs !== undefined) {
-      const carbsG = Number(flags.carbs);
-      if (!Number.isFinite(carbsG) || carbsG < 0 || carbsG > 2000) throw new Error("Invalid --carbs value (expected 0..2000).");
+      const carbsG = parseStrictNum(flags.carbs, "--carbs");
+      if (carbsG < 0 || carbsG > 2000) throw new Error("Invalid --carbs value (expected 0..2000).");
       body.carbsG = carbsG;
     }
     if (flags.fat !== undefined) {
-      const fatG = Number(flags.fat);
-      if (!Number.isFinite(fatG) || fatG < 0 || fatG > 1000) throw new Error("Invalid --fat value (expected 0..1000).");
+      const fatG = parseStrictNum(flags.fat, "--fat");
+      if (fatG < 0 || fatG > 1000) throw new Error("Invalid --fat value (expected 0..1000).");
       body.fatG = fatG;
     }
     if (flags.date) body.date = String(flags.date).trim();
@@ -637,12 +780,20 @@ async function main() {
     assertValidDate(flags.date);
     let body;
     if (typeof flags.logPayloadJson === "string") {
-      body = JSON.parse(flags.logPayloadJson);
+      try {
+        body = JSON.parse(flags.logPayloadJson);
+      } catch (err) {
+        throw new Error(`Invalid --json payload: ${err.message}`);
+      }
+      validateLogPayload(body);
     } else {
-      const exercise = positionals[1];
+      const exercise = positionals[1] ? String(positionals[1]).trim() : "";
       const setSpecs = positionals.slice(2);
       if (!exercise || !setSpecs.length) {
         throw new Error("Usage: leanritual log <exercise> <set_spec...> (e.g. leanritual log \"Bench Press\" 80x6 80x6)");
+      }
+      if (setSpecs.length > 30) {
+        throw new Error("Invalid set count: maximum 30 sets per exercise.");
       }
       body = {
         ...(flags.date ? { date: String(flags.date).trim() } : {}),
@@ -665,8 +816,8 @@ async function main() {
   if (cmd === "progress") {
     assertValidUnit(flags.unit);
     if (flags.days !== undefined) {
-      const days = Number(flags.days);
-      if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error("Invalid --days value (expected integer 1..90).");
+      const days = parseStrictNum(flags.days, "--days");
+      if (!Number.isInteger(days) || days < 7 || days > 90) throw new Error("Invalid --days value (expected integer 7..90).");
     }
     const data = await apiRequest({
       flags,
@@ -685,6 +836,9 @@ async function main() {
   if (cmd === "feedback") {
     const message = positionals.slice(1).join(" ").trim();
     if (!message) throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report]");
+    if (Array.from(message).length > 2000) {
+      throw new Error("Invalid feedback message: maximum 2000 characters.");
+    }
     const kind = String(flags.kind || "feature").trim().toLowerCase();
     if (!VALID_FEEDBACK_KINDS.has(kind)) {
       throw new Error(`Invalid --kind "${kind}". Use bug, ux, feature, praise, or error_report.`);

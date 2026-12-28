@@ -36,7 +36,9 @@ def _copy_minimal_repo(repo: Path) -> None:
         shutil.copy2(ROOT / "lib" / lib_file, repo / "lib" / lib_file)
     (repo / "public" / "site").mkdir(parents=True)
     (repo / "public" / "icons").mkdir(parents=True)
+    (repo / "public" / "landing").mkdir(parents=True)
     shutil.copy2(ROOT / "public" / "icons" / "icon-512.png", repo / "public" / "icons" / "icon-512.png")
+    shutil.copy2(ROOT / "public" / "landing" / "nocturne.js", repo / "public" / "landing" / "nocturne.js")
     for name in ("landing.html", "login.html", "guide.html", "privacy.html", "terms.html", "manifest.webmanifest", "llms.txt", "robots.txt"):
         shutil.copy2(ROOT / "public" / name, repo / "public" / name)
     for name in ("login.js", "guide.js", "privacy.js", "terms.js"):
@@ -132,6 +134,59 @@ class ExposureContractTests(unittest.TestCase):
             self.assertNotEqual(missing_tool_res.returncode, 0)
             self.assertIn("CONTENT_ASSERTION", missing_tool_res.stderr)
             self.assertIn("submit_feedback", missing_tool_res.stderr)
+            readme_path.write_text(orig_readme, encoding="utf-8")
+
+            # 3. Mutating rendered English Pro pricing in public/landing/nocturne.js ($4.99/mo -> $4.90/mo) MUST fail closed.
+            nocturne_path = repo / "public" / "landing" / "nocturne.js"
+            orig_nocturne = nocturne_path.read_text(encoding="utf-8")
+            nocturne_path.write_text(orig_nocturne.replace("$4.99/mo", "$4.90/mo"), encoding="utf-8")
+            en_price_drift = subprocess.run(
+                [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(en_price_drift.returncode, 0)
+            self.assertIn("CONTENT_ASSERTION", en_price_drift.stderr)
+            self.assertIn("nocturne.js", en_price_drift.stderr)
+
+            # 4. Mutating rendered Chinese Pro pricing in public/landing/nocturne.js (月付 $4.99 -> 月付 $4.90) MUST fail closed.
+            nocturne_path.write_text(orig_nocturne.replace("月付 $4.99", "月付 $4.90"), encoding="utf-8")
+            zh_price_drift = subprocess.run(
+                [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(zh_price_drift.returncode, 0)
+            self.assertIn("CONTENT_ASSERTION", zh_price_drift.stderr)
+            self.assertIn("nocturne.js", zh_price_drift.stderr)
+
+    def test_malformed_content_assertions_fail_closed(self) -> None:
+        cases = [
+            ("boolean_false", False, "non-empty list"),
+            ("empty_list", [], "non-empty list"),
+            ("null_value", None, "non-empty list"),
+            ("misspelled_key", [{"file": "README.md", "mustContains": ["$1.00"]}], "unknown keys"),
+            ("empty_rule", [{"file": "README.md"}], "at least one non-empty"),
+            ("string_instead_of_list", [{"file": "README.md", "must_contain": "$1.00"}], "must be a list"),
+            ("empty_pattern", [{"file": "README.md", "must_contain": ["   "]}], "non-empty string"),
+        ]
+        for label, bad_value, expected_err in cases:
+            with self.subTest(case=label):
+                with tempfile.TemporaryDirectory(prefix=f"lr-bad-ca-{label}-") as tmp:
+                    repo = Path(tmp)
+                    _copy_minimal_repo(repo)
+                    m_path = repo / "exposure.manifest.json"
+                    manifest = json.loads(m_path.read_text(encoding="utf-8"))
+                    manifest["content_assertions"] = bad_value
+                    m_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+                    res = subprocess.run(
+                        [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertNotEqual(res.returncode, 0, f"Malformed content_assertions ({label}) must fail closed")
+                    self.assertIn("CONTENT_ASSERTION", res.stderr)
+                    self.assertIn(expected_err, res.stderr)
 
 
 if __name__ == "__main__":

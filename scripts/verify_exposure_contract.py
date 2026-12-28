@@ -494,31 +494,75 @@ def validate_repo(
                     f"[WORKFLOW_PATHS] {wf_rel} has a 'paths:' filter that excludes source_of_truth {u!r}"
                 )
 
-    # Validate declarative semantic doc-drift content assertions
-    content_assertions = manifest.get("content_assertions") or []
-    if content_assertions and not isinstance(content_assertions, list):
-        errors.append("[CONTENT_ASSERTION] 'content_assertions' must be a list when provided")
-    elif isinstance(content_assertions, list):
-        for idx, rule in enumerate(content_assertions):
-            if not isinstance(rule, dict) or not rule.get("file"):
-                errors.append(f"[CONTENT_ASSERTION] content_assertions[{idx}] must be an object with 'file'")
-                continue
-            rel_file = str(rule["file"])
-            target_path = repo_root / rel_file
-            if not target_path.is_file():
-                errors.append(f"[CONTENT_ASSERTION] {rel_file} does not exist")
-                continue
-            text = target_path.read_text(encoding="utf-8", errors="replace")
-            for needle in normalize_list(rule.get("must_contain")):
-                if needle not in text:
+    # Validate declarative semantic doc-drift content assertions (fail closed on malformed schemas)
+    if "content_assertions" in manifest:
+        allowed_rule_keys = {"file", "must_contain", "must_not_contain"}
+        raw_assertions = manifest["content_assertions"]
+        if not isinstance(raw_assertions, list) or len(raw_assertions) == 0:
+            errors.append(
+                "[CONTENT_ASSERTION] 'content_assertions' must be a non-empty list of assertion rules when present"
+            )
+        else:
+            for idx, rule in enumerate(raw_assertions):
+                if not isinstance(rule, dict):
+                    errors.append(f"[CONTENT_ASSERTION] content_assertions[{idx}] must be an object")
+                    continue
+                unknown_keys = sorted(set(rule.keys()) - allowed_rule_keys)
+                if unknown_keys:
                     errors.append(
-                        f"[CONTENT_ASSERTION] {rel_file} missing required content {needle!r}"
+                        f"[CONTENT_ASSERTION] content_assertions[{idx}] contains unknown keys: {unknown_keys}"
                     )
-            for forbidden in normalize_list(rule.get("must_not_contain")):
-                if forbidden in text:
+                    continue
+                raw_file = rule.get("file")
+                if not isinstance(raw_file, str) or not raw_file.strip():
                     errors.append(
-                        f"[CONTENT_ASSERTION] {rel_file} contains forbidden stale content {forbidden!r}"
+                        f"[CONTENT_ASSERTION] content_assertions[{idx}].file must be a non-empty string"
                     )
+                    continue
+                rel_file = raw_file.strip()
+                must_contain: List[str] = []
+                must_not_contain: List[str] = []
+                schema_bad = False
+                for field_name, target_list in (("must_contain", must_contain), ("must_not_contain", must_not_contain)):
+                    if field_name not in rule:
+                        continue
+                    raw_val = rule[field_name]
+                    if not isinstance(raw_val, list):
+                        errors.append(
+                            f"[CONTENT_ASSERTION] content_assertions[{idx}].{field_name} must be a list of non-empty strings"
+                        )
+                        schema_bad = True
+                        continue
+                    for p_idx, item in enumerate(raw_val):
+                        if not isinstance(item, str) or not item.strip():
+                            errors.append(
+                                f"[CONTENT_ASSERTION] content_assertions[{idx}].{field_name}[{p_idx}] must be a non-empty string"
+                            )
+                            schema_bad = True
+                        else:
+                            target_list.append(item)
+                if schema_bad:
+                    continue
+                if not must_contain and not must_not_contain:
+                    errors.append(
+                        f"[CONTENT_ASSERTION] content_assertions[{idx}] ({rel_file}) must specify at least one non-empty 'must_contain' or 'must_not_contain' list"
+                    )
+                    continue
+                target_path = repo_root / rel_file
+                if not target_path.is_file():
+                    errors.append(f"[CONTENT_ASSERTION] {rel_file} does not exist")
+                    continue
+                text = target_path.read_text(encoding="utf-8", errors="replace")
+                for needle in must_contain:
+                    if needle not in text:
+                        errors.append(
+                            f"[CONTENT_ASSERTION] {rel_file} missing required content {needle!r}"
+                        )
+                for forbidden in must_not_contain:
+                    if forbidden in text:
+                        errors.append(
+                            f"[CONTENT_ASSERTION] {rel_file} contains forbidden stale content {forbidden!r}"
+                        )
 
     # Validate DEPLOYMENT.md canonical matrix parity
     doc_rel = deployment_doc_override or str(manifest.get("deployment_doc", "DEPLOYMENT.md"))

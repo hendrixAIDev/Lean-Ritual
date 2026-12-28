@@ -110,6 +110,23 @@
       ]
     },
     {
+      "file": "public/landing/nocturne.js",
+      "must_contain": [
+        "$1 买 100 次，或 $4.90 买 600 次",
+        "月付 $4.99 或年付 $39",
+        "用 Claude 与 ChatGPT 记训练与饮食 (/mcp)",
+        "$1 for 100 credits or $4.90 for 600 never-expiring AI credits",
+        "$4.99/mo or $39/yr for unlimited in-app AI",
+        "Works with Claude & ChatGPT (/mcp)"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "Invitation-Only Free Trial",
+        "invitation-only beta"
+      ]
+    },
+    {
       "file": "public/guide.html",
       "must_contain": [
         "/mcp",
@@ -173,6 +190,7 @@
       "route_or_artifact": "/",
       "source_of_truth": [
         "public/landing.html",
+        "public/landing/nocturne.js",
         "app/index.html",
         "server.js"
       ],

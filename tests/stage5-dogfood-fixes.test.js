@@ -3,12 +3,43 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { TOOL_SPECS } = require("../lib/mcp");
 
 const ROOT = path.join(__dirname, "..");
+
+function loadPlaywright() {
+  const candidates = ["playwright"];
+  const home = os.homedir();
+  for (const rel of [
+    ".claude/skills/gstack/node_modules/playwright",
+    ".agents/skills/gstack/node_modules/playwright",
+  ]) {
+    candidates.push(path.join(home, rel));
+  }
+  const npxDir = path.join(home, ".npm", "_npx");
+  if (fs.existsSync(npxDir)) {
+    for (const entry of fs.readdirSync(npxDir)) {
+      candidates.push(path.join(npxDir, entry, "node_modules", "playwright"));
+    }
+  }
+  for (const spec of candidates) {
+    try {
+      const pw = require(spec);
+      const execPath = process.env.CHROMIUM_PATH
+        || (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium"
+          : fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome"
+            : pw.chromium.executablePath());
+      if (execPath && fs.existsSync(execPath)) {
+        return { chromium: pw.chromium, executablePath: execPath };
+      }
+    } catch {}
+  }
+  return null;
+}
 
 function sha256File(p) {
   return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
@@ -91,39 +122,97 @@ test("every exported MCP tool in lib/mcp.js is documented in README.md, public/l
   }
 });
 
-test("multi-line mobile toast CSS avoids 99px pill clipping", () => {
+test("multi-line mobile toast CSS avoids 99px pill clipping and wraps unbroken 80-char tokens cleanly on 390x844", async t => {
   for (const rel of ["app/index.html", "public/index.html"]) {
     const html = fs.readFileSync(path.join(ROOT, rel), "utf8");
     const m = html.match(/\.toast\{([^}]+)\}/);
     assert.ok(m, `${rel} must define .toast rule`);
     assert.ok(!m[1].includes("border-radius:99px"), `${rel} .toast must not use border-radius:99px`);
     assert.ok(m[1].includes("max-width:"), `${rel} .toast must set max-width for mobile wrapping`);
+    assert.ok(m[1].includes("overflow-wrap:anywhere"), `${rel} .toast must set overflow-wrap:anywhere`);
   }
+
+  const pw = loadPlaywright();
+  if (!pw) return; // Local environments without Chromium still assert the compiled CSS above.
+  const cssMatch = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8").match(/<style>([\s\S]*?)<\/style>/);
+  assert.ok(cssMatch, "public/index.html must contain compiled <style>");
+  const browser = await pw.chromium.launch({ executablePath: pw.executablePath, headless: true });
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  t.after(() => ctx.close());
+  const page = await ctx.newPage();
+  const longToken = "W".repeat(80);
+  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssMatch[1]}</style></head><body><main style="min-height:100vh"></main><div id="toast" class="toast" role="status">Added ${longToken}</div></body></html>`);
+  const metrics = await page.evaluate(() => {
+    const el = document.getElementById("toast");
+    const r = el.getBoundingClientRect();
+    return {
+      x: r.x,
+      width: r.width,
+      right: r.x + r.width,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      docScrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+  assert.ok(metrics.x >= 0, `toast left edge must be >= 0, got ${metrics.x}`);
+  assert.ok(metrics.right <= 390, `toast right edge must be <= 390, got ${metrics.right}`);
+  assert.ok(metrics.scrollWidth <= metrics.clientWidth + 1, `toast content must wrap without clipping (${metrics.scrollWidth} > ${metrics.clientWidth})`);
+  assert.ok(metrics.docScrollWidth <= 390, `document must have 0px horizontal overflow, got ${metrics.docScrollWidth}`);
 });
 
-test("CLI wrong-input validation fails fast (<500ms) locally without network and mcp command guards interactive TTY", () => {
+test("CLI wrong-input validation rejects missing/blank flags, invalid calendar dates, out-of-range bounds, and zero-rep sets locally (<500ms, 0 network requests) and guards interactive TTY", async t => {
   const cli = path.join(ROOT, "bin/leanritual.js");
+  let trapRequests = 0;
+  const trap = http.createServer((req, res) => {
+    trapRequests++;
+    res.writeHead(500);
+    res.end("unexpected network call");
+  });
+  await new Promise(resolve => trap.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => trap.close(resolve)));
+  const trapBase = `http://127.0.0.1:${trap.address().port}`;
+
   const badCases = [
     [["meal", "--slot", "badslot", "--name", "Oats", "--kcal", "400", "--protein", "30"], /Invalid --slot/],
+    [["meal", "--name", "Oats", "--kcal", "--protein", "42"], /Flag --kcal requires a value/],
+    [["meal", "--name", "Oats", "--kcal", "-5", "--protein", "42"], /Invalid --kcal/],
+    [["meal", "--name", "Oats", "--kcal", "400", "--protein", ""], /Flag --protein requires a non-empty value/],
+    [["checkin", "72", "--steps"], /Flag --steps requires a value/],
+    [["checkin", "72", "--steps", ""], /Flag --steps requires a non-empty value/],
+    [["checkin", "72", "--steps=   "], /Flag --steps requires a non-empty value/],
     [["checkin", "72", "--unit", "stones"], /Invalid --unit/],
     [["checkin", "72", "--date", "12/27/2026"], /Invalid --date/],
+    [["checkin", "72", "--date", "2026-02-30"], /Invalid calendar --date/],
+    [["checkin", "72", "--date", "2026-04-31"], /Invalid calendar --date/],
+    [["checkin", "351", "--unit", "kg"], /Invalid weight/],
+    [["checkin", "19", "--unit", "kg"], /Invalid weight/],
+    [["checkin", "772", "--unit", "lb"], /Invalid weight/],
+    [["log", "Press", "20x0"], /reps must be between 1 and 3600/],
+    [["log", "Plank", "0s"], /seconds must be between 1 and 3600/],
+    [["log", "Press", "2001x5"], /weight must be between 0 and 2000/],
+    [["log", "--json", '{"exercises":[{"name":"Press","sets":[{"weight":20,"reps":0}]}]}'], /reps\/seconds in 1\.\.3600/],
     [["feedback", "hello", "--kind", "invalid_kind"], /Invalid --kind/],
+    [["feedback", "x".repeat(2001)], /maximum 2000 characters/],
     [["progress", "--days", "999"], /Invalid --days/],
+    [["progress", "--days", "3"], /Invalid --days/],
   ];
   for (const [args, pattern] of badCases) {
     const t0 = Date.now();
     const res = spawnSync(process.execPath, [cli, ...args], {
-      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy_token", LEANRITUAL_BASE_URL: "http://127.0.0.1:1" },
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy_token", LEANRITUAL_BASE_URL: trapBase },
       encoding: "utf8",
       timeout: 3000,
     });
     const elapsed = Date.now() - t0;
-    assert.notEqual(res.status, 0, `Expected non-zero exit for ${args.join(" ")}`);
+    assert.equal(res.status, 1, `Expected exit 1 for ${args.join(" ")}, got ${res.status} (stderr=${res.stderr})`);
     assert.match(res.stderr, pattern, `Unexpected stderr for ${args.join(" ")}: ${res.stderr}`);
     assert.ok(elapsed < 500, `Expected <500ms local fast-fail for ${args.join(" ")}, took ${elapsed}ms`);
   }
+  assert.equal(trapRequests, 0, `CLI must make zero network requests on invalid inputs, got ${trapRequests}`);
 
-  // Interactive PTY TTY guard on `leanritual mcp` (must exit promptly with stderr hint, never hang)
+  // Interactive PTY TTY guard on `leanritual mcp` (must exit promptly with stderr hint, never hang or race exit)
   const ptyCheck = spawnSync("python3", ["-c", `
 import os, pty, select, subprocess, sys, time
 master, slave = pty.openpty()
@@ -142,17 +231,63 @@ while time.time() < deadline:
             break
     if proc.poll() is not None:
         break
-rc = proc.poll()
-if rc is None:
+try:
+    rc = proc.wait(timeout=5)
+except subprocess.TimeoutExpired:
     proc.terminate()
-    proc.wait(timeout=2)
+    try:
+        rc = proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        rc = proc.wait(timeout=2)
 os.close(master)
 print("RC=" + str(rc))
 print(out.decode("utf-8", "replace"))
-`, process.execPath, cli], { encoding: "utf8", timeout: 8000 });
+`, process.execPath, cli], { encoding: "utf8", timeout: 10000 });
   assert.equal(ptyCheck.status, 0, ptyCheck.stderr);
   assert.match(ptyCheck.stdout, /RC=1/, `leanritual mcp must exit non-zero in interactive TTY, got:\n${ptyCheck.stdout}`);
   assert.match(ptyCheck.stdout, /leanritual --help/, `leanritual mcp TTY guard must point humans to --help:\n${ptyCheck.stdout}`);
+});
+
+test("release.yml pins mcp-publisher v1.8.45 with SHA-256 verification, uses publish --skip-existing, gates publish_registry on deployed_and_probed, and wires step-scoped npm auth", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8");
+  assert.doesNotMatch(wf, /releases\/latest\/download\/mcp-publisher/, "must not download mutable latest mcp-publisher");
+  assert.match(wf, /MCP_PUBLISHER_VERSION="v1\.8\.45"/, "must pin mcp-publisher v1.8.45");
+  assert.match(
+    wf,
+    /MCP_PUBLISHER_SHA256="bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83"/,
+    "must pin exact SHA-256 for v1.8.45"
+  );
+  const shaIdx = wf.indexOf("sha256sum -c -");
+  const tarIdx = wf.indexOf("tar -xzf");
+  assert.ok(shaIdx > 0 && tarIdx > shaIdx, "must verify SHA-256 before tar extraction");
+  assert.match(wf, /mcp-publisher"\s+publish\s+--skip-existing/, "must use mcp-publisher publish --skip-existing");
+  assert.doesNotMatch(wf, /already exists\|duplicate version/, "must not swallow publish errors with broad grep");
+  assert.match(wf, /deployed_and_probed:\s*\$\{\{\s*steps\.probe\.outcome == 'success'\s*\}\}/, "deploy must export deployed_and_probed");
+  assert.match(
+    wf,
+    /if:\s*github\.ref == 'refs\/heads\/main' && github\.event_name == 'push' && needs\.deploy\.result == 'success' && needs\.deploy\.outputs\.deployed_and_probed == 'true'/,
+    "publish_registry must gate on actual deploy + passing probes"
+  );
+  assert.match(wf, /\/\/registry\.npmjs\.org\/:_authToken=/, "npm publish step must wire registry authToken mapping");
+  assert.match(wf, /--userconfig "\$tmp_npmrc"/, "npm publish must use step-scoped temporary userconfig");
+  const mcpStepStart = wf.indexOf("Publish server.json to Official MCP Registry");
+  const npmStepStart = wf.indexOf("Publish leanritual CLI to npm");
+  const tokenIdx = wf.indexOf("NODE_AUTH_TOKEN:");
+  assert.ok(mcpStepStart > 0 && npmStepStart > mcpStepStart && tokenIdx > npmStepStart, "NODE_AUTH_TOKEN must be strictly scoped to the npm publish step");
+});
+
+test("privacy.html separates data export from OAuth revocation and terms.html qualifies Pro vs pack 12/day cap waiver", () => {
+  const privacy = fs.readFileSync(path.join(ROOT, "public/privacy.html"), "utf8");
+  const terms = fs.readFileSync(path.join(ROOT, "public/terms.html"), "utf8");
+  assert.doesNotMatch(privacy, /exporting\/deleting your full Lean Ritual account/i);
+  assert.doesNotMatch(privacy, /导出完整数据或删除账号来彻底撤销访问/);
+  assert.match(privacy, /without revoking active Connector tokens/);
+  assert.match(privacy, /不会撤销已激活的连接器授权/);
+  assert.match(privacy, /POST https:\/\/leanritual\.app\/oauth\/revoke/);
+  assert.match(terms, /while the subscription is active/);
+  assert.match(terms, /revert to the 12\/day free-tier pacing cap/);
+  assert.match(terms, /恢复适用每日 12 次限速/);
 });
 
 test("extensionless /privacy, /terms, /icon-512.png, /downloads/leanritual-cli.tgz, cold npx install, and full local exposure probe pass", async t => {

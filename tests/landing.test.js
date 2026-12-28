@@ -124,6 +124,11 @@ test('every number on the page is backed by the app or is sample data', () => {
   assert.equal(BILLING_PLANS.pack_600.credits, 600);
   assert.equal(BILLING_PLANS.pro_monthly.amountCents, 499);
   assert.equal(BILLING_PLANS.pro_yearly.amountCents, 3900);
+  // Both zh and en rendered pricing copy must match exact BILLING_PLANS figures per card.
+  for (const [lang, copy] of Object.entries({ zh, en })) {
+    assert.match(copy['price.c2.d'], /\$1\b.*100.*\$4\.90\b.*600/, `${lang}.price.c2.d must match starter_100 and pack_600`);
+    assert.match(copy['price.c3.d'], /\$4\.99.*\$39\b/, `${lang}.price.c3.d must match pro_monthly ($4.99) and pro_yearly ($39)`);
+  }
   const { TOOL_SPECS } = require('../lib/mcp');
   assert.equal(TOOL_SPECS.length, 8);
   const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|日体重均线|day average|day avg|day weight|day trend|day curve)/g, /100 (次|non-expiring|AI credits|credits)/g, /600 (次|never-expiring)/g, /12(\/day| 次)/g, /\$0\b/g, /\$1\b/g, /\$4\.90\b/g, /\$4\.99\b/g, /\$39\b/g, /\+?20%/g, /OAuth 2\.1/g, /8 个/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,

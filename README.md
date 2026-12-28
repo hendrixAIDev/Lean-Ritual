@@ -21,9 +21,9 @@ Every deterministic core workflow is **free forever (`0` credits)**:
 
 ### 100 Free Non-Expiring AI Credits + Transparent Hybrid Pricing
 - **100 Free Starter AI Credits**: Verified accounts (verified email or Google Sign-In) automatically receive **100 non-expiring free AI credits** for 4 on-demand in-app workflows: photo/text meal macro estimation, exercise-swap recommendations, 1-sentence/pasted routine import, and 14-day AI coach reviews. Unpaid free accounts are paced at up to **12 free AI calls/day** to prevent bot abuse.
-- **$1.00 Starter Pack**: **100 never-expiring AI credits** — immediately lifts the 12/day free pacing cap.
-- **$4.90 Value Pack (Recommended)**: **600 never-expiring AI credits** (+20% bonus vs `$1` packs) — immediately lifts the 12/day cap.
-- **$4.99/mo or $39/yr Unlimited Pro**: Unlimited in-app AI calls via Stripe (cards, Apple Pay, Stripe Link), self-serve 1-click cancellation anytime in **Manage Billing & Receipts**, while preserving all stacked non-expiring credit packs.
+- **$1.00 Starter Pack**: **100 never-expiring AI credits** — permanently lifts the 12/day free pacing cap (unless refunded or disputed).
+- **$4.90 Value Pack (Recommended)**: **600 never-expiring AI credits** (+20% bonus vs `$1` packs) — permanently lifts the 12/day cap (unless refunded or disputed).
+- **$4.99/mo or $39/yr Unlimited Pro**: Unlimited in-app AI calls with no daily limit while Pro is active via Stripe (cards, Apple Pay, Stripe Link), self-serve 1-click cancellation anytime in **Manage Billing & Receipts**, while preserving all stacked non-expiring credit packs (if a Pro-only subscriber who never bought a credit pack lets Pro expire, remaining free starter credits revert to the 12/day pacing cap).
 
 ### AI Assistant Connectors (`/mcp`, `/openapi.json`) & `leanritual` CLI (`$0` Extra Server AI Cost)
 Connect Lean Ritual to **Claude Web**, **ChatGPT**, or your **terminal** using OAuth 2.1 DCR + PKCE (`S256`) with **1-Tap Start Logging (No Email Needed)** guest accounts and single-use Receipt Deep-Links (`https://leanritual.app/r/<token>`) into the PWA. All 8 tools run deterministically on Lean Ritual's SQLite backend at **$0 extra server AI cost**:
@@ -80,7 +80,7 @@ leanritual feedback "Smooth 7-day trend logging" --kind praise
 **薄肌日课（Lean Ritual）** 是一款中英双语、公式优先的轻量训练与饮食 PWA，现已**全面开放免费注册**（支持 **Google 账号**、**邮箱**或**手机号**登录），并原生接入 **Claude 远程 HTTP MCP（`/mcp`）**、**ChatGPT Actions（`/openapi.json`）** 与零依赖 **`leanritual` 命令行工具**。
 
 - **核心永久免费（0 额度）**：1 分钟公式建档、双重渐进力量课表与自选模板、组间 `同上组` 与 `kg/lb` 无损切换、动作卡个人笔记与外部视频链接、手动与常吃饮食宏量、7 日均线体重打卡与三大图表、浏览器端本地生成 `1080×1350` 极简分享卡（默认「只显示变化趋势」不泄露具体体重）及一键导出全部记录与照片。
-- **验证赠 100 次永久有效 AI 额度 + 透明按需定价**：完成邮箱验证或绑定 Google 即可领取 **100 次永久有效免费 AI 额度**（未付费账号每日防刷量限速 12 次）；按需可选 **$1.00（100 次永久额度）**、**$4.90（600 次永久额度，推荐）** 或 **$4.99/月（$39/年）无限 Pro**，任意付费立即永久解除每日 12 次限速，Pro 退订后已购永久额度完整保留。
+- **验证赠 100 次永久有效 AI 额度 + 透明按需定价**：完成邮箱验证或绑定 Google 即可领取 **100 次永久有效免费 AI 额度**（未付费账号每日防刷量限速 12 次）；按需可选 **$1.00（100 次永久额度）**、**$4.90（600 次永久额度，推荐）** 或 **$4.99/月（$39/年）无限 Pro**，购买任意永久额度包即永久解除每日 12 次限速（退款/争议回收除外），无限 Pro 订阅期内不设每日限速（仅订阅 Pro 且未购额度包到期后剩余免费额度恢复每日 12 次限速），Pro 退订后已购永久额度完整保留。
 - **在 Claude / ChatGPT / 终端直接记录（$0 额外服务器 AI 额度）**：通过 OAuth 2.1（PKCE `S256`）与一键访客模式接入 `https://leanritual.app/mcp` 或 `https://leanritual.app/openapi.json`，或在终端直接运行 `npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help`。
 
 ---

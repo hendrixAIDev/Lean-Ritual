@@ -19,7 +19,7 @@ Lean Ritual (`https://leanritual.app`) is a self-hosted Node 24 + SQLite + Bette
 <!-- EXPOSURE-DEPLOY-MATRIX:START -->
 | Surface ID | Route / Artifact | Source of Truth | Deploy Target | Trigger | Post-Deploy Probe |
 | --- | --- | --- | --- | --- | --- |
-| `web_landing` | `/` | `public/landing.html`, `app/index.html`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/` -> 200 `text/html` |
+| `web_landing` | `/` | `public/landing.html`, `public/landing/nocturne.js`, `app/index.html`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/` -> 200 `text/html` |
 | `web_login` | `/login.html` | `public/login.html`, `public/site/login.js` | `deploy` | `push:main` | `GET https://leanritual.app/login.html` -> 200 `text/html` |
 | `training_guide` | `/guide.html` | `public/guide.html`, `public/site/guide.js` | `deploy` | `push:main` | `GET https://leanritual.app/guide.html` -> 200 `text/html` |
 | `privacy_policy` | `/privacy.html` | `public/privacy.html`, `public/site/privacy.js` | `deploy` | `push:main` | `GET https://leanritual.app/privacy.html` -> 200 `text/html` |
