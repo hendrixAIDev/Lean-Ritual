@@ -494,6 +494,32 @@ def validate_repo(
                     f"[WORKFLOW_PATHS] {wf_rel} has a 'paths:' filter that excludes source_of_truth {u!r}"
                 )
 
+    # Validate declarative semantic doc-drift content assertions
+    content_assertions = manifest.get("content_assertions") or []
+    if content_assertions and not isinstance(content_assertions, list):
+        errors.append("[CONTENT_ASSERTION] 'content_assertions' must be a list when provided")
+    elif isinstance(content_assertions, list):
+        for idx, rule in enumerate(content_assertions):
+            if not isinstance(rule, dict) or not rule.get("file"):
+                errors.append(f"[CONTENT_ASSERTION] content_assertions[{idx}] must be an object with 'file'")
+                continue
+            rel_file = str(rule["file"])
+            target_path = repo_root / rel_file
+            if not target_path.is_file():
+                errors.append(f"[CONTENT_ASSERTION] {rel_file} does not exist")
+                continue
+            text = target_path.read_text(encoding="utf-8", errors="replace")
+            for needle in normalize_list(rule.get("must_contain")):
+                if needle not in text:
+                    errors.append(
+                        f"[CONTENT_ASSERTION] {rel_file} missing required content {needle!r}"
+                    )
+            for forbidden in normalize_list(rule.get("must_not_contain")):
+                if forbidden in text:
+                    errors.append(
+                        f"[CONTENT_ASSERTION] {rel_file} contains forbidden stale content {forbidden!r}"
+                    )
+
     # Validate DEPLOYMENT.md canonical matrix parity
     doc_rel = deployment_doc_override or str(manifest.get("deployment_doc", "DEPLOYMENT.md"))
     doc_path = repo_root / doc_rel

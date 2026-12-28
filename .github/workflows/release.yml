@@ -131,3 +131,45 @@ jobs:
       - name: Probe public exposure contract
         if: steps.current.outputs.deploy == 'true'
         run: python3 scripts/verify_exposure_contract.py probe --repo .
+
+  publish_registry:
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Publish server.json to Official MCP Registry via GitHub OIDC
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          set +e
+          out=$(./mcp-publisher publish 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          if [[ $rc -ne 0 ]] && ! echo "$out" | grep -qiE "already exists|duplicate version|already published"; then
+            exit $rc
+          fi
+      - name: Publish leanritual CLI to npm (when NPM_TOKEN is configured)
+        if: ${{ secrets.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd packages/leanritual-cli
+          mkdir -p bin
+          cp ../../bin/leanritual.js ./bin/leanritual.js
+          chmod 755 ./bin/leanritual.js
+          pkg_ver=$(node -p "require('./package.json').version")
+          if npm view "leanritual@${pkg_ver}" version >/dev/null 2>&1; then
+            echo "leanritual@${pkg_ver} already published on npm; skipping."
+          else
+            npm publish --access public --provenance=false
+          fi

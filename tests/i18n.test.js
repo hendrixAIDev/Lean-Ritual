@@ -1066,7 +1066,7 @@ test('privacy.html and guide.html language selection, faithful parity, deploymen
     assert.equal(priv.countTag(priv.en, tag), priv.countTag(priv.zh, tag), `privacy.html <${tag}> parity`);
   }
   const privEnHeadings = [...priv.en.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)].map(m => m[1]);
-  assert.equal(privEnHeadings.length, 9);
+  assert.equal(privEnHeadings.length, 11);
   for (const h of privEnHeadings) assert.doesNotMatch(h, CJK_RE, `privacy heading leaked Chinese: ${h}`);
   assert.doesNotMatch(priv.en, CJK_RE, 'privacy.html #doc-en must have zero CJK characters');
   for (const term of ['hendrix.ai.dev@gmail.com', 'Resend', 'OpenRouter', 'Google Gemini', 'Alibaba Cloud US West', 'NDJSON', 'localStorage', '7 days']) {

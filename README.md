@@ -1,30 +1,111 @@
 # Lean Ritual · 薄肌日课
 
-当前部署与运维的统一入口：[部署与运维总手册](docs/DEPLOYMENT-HANDBOOK.zh-CN.md)，包含另一 Agent 的交接整合、已验证部署证据及需要核对的冲突。此前的未部署/未合并状态属于历史记录，以总手册的证据日期为准。
+**Bilingual (English / 中文) formula-first fitness PWA, Claude Remote HTTP MCP server, ChatGPT Actions API, and zero-dependency CLI** — combining *Bigger, Leaner, Stronger* (BLS) double-progression strength logging, remaining-macro meal tracking, and 7-day moving-average body-weight trend coaching in one calm daily workflow.
 
-GitHub 自动部署（测试通过后部署到现有阿里云主机）：见 [GITHUB-DEPLOYMENT.md](docs/GITHUB-DEPLOYMENT.md)。默认关闭部署，完成服务器一次性设置和 GitHub Secrets 后再启用。当前部署验收证据见 [STAGING-STATUS.md](docs/STAGING-STATUS.md)。
+**Live App:** [https://leanritual.app](https://leanritual.app) · **Guide:** [/guide.html](https://leanritual.app/guide.html) · **Remote MCP:** `https://leanritual.app/mcp` · **OpenAPI 3.1:** [/openapi.json](https://leanritual.app/openapi.json) · **LLM Context:** [/llms.txt](https://leanritual.app/llms.txt)
 
-独立部署的训练、饮食、体重记录应用。受邀用户通过邮箱和密码登录；不需要 Claude 账号、订阅或个人 API 密钥。AI 由服务器上的付费 API 提供，未配置 AI 时仍可手动记录。
+---
 
-当前已部署供受邀测试，尚未开放公测。任务及验证记录见 [上线计划](docs/LAUNCH-PLAN.md)，账号细节见 [authentication](docs/authentication.md)，受邀内测上线门槛与依赖审计报告见 [RELEASE-GATES.md](docs/RELEASE-GATES.md)。
+## English Overview
 
-## 技术与目录
+### Open Registration & Free-Forever Core (`0` Credits)
+Sign up immediately at **[https://leanritual.app/login.html?mode=register](https://leanritual.app/login.html?mode=register)** with **Continue with Google**, **Email**, or **Phone** — no invite code and no credit card required.
 
-- Node.js 24 推荐（最低版本见 package.json）、Better Auth、SQLite。
-- `server.js`：应用 API、私有记录和照片；`lib/auth.js`：标准账号系统。
-- `app/index.html`：应用页面；`build.js` 生成 `public/index.html`。
-- `public/shim.js`：浏览器只调用同源后台，不保存供应商 API 密钥。
-- `DATA_DIR/bojin.db`：原有记录和照片索引；`auth.sqlite`：账号、会话、邀请；`blobs/`：照片。
+Every deterministic core workflow is **free forever (`0` credits)**:
+- **1-Minute Formula Setup**: Mifflin-St Jeor / Katch-McArdle TDEE, phase & macro targets, injury swaps, fixed weekdays or flexible rolling rotation, and lossless `kg` / `lb` toggle.
+- **Double-Progression Strength & Cardio Logging**: Between-set logging with 1-tap previous-set copy (`同上组` / Copy prev), inline `+ Add set` / `− Remove set`, per-exercise personal notes, external posture video links, rest timer, sticky draft bar, custom templates, and Net-MET cardio logging.
+- **Remaining-Macro Meal Tracking**: Manual macros, local in-browser nutrition-label OCR, 1-tap frequent-meal reuse, and automatic complete-day detection (`2+` main meals).
+- **7-Day Moving-Average Weight Trends & Charts**: Daily check-ins (weight, steps, sleep, optional body fat) smoothed into 7-day moving averages alongside calorie balance and Epley Est. 1RM strength curves.
+- **Client-Side `1080×1350` PNG Share Cards**: Post-workout PR cards and 7-day weight trend cards rendered 100% locally in the browser with a privacy-first **Show delta only** default (zero absolute weight numbers leaked).
+- **1-Click Full Data Portability**: Export all records (NDJSON) and uploaded meal photos anytime, or permanently delete your account.
 
-## 本地开发
+### 100 Free Non-Expiring AI Credits + Transparent Hybrid Pricing
+- **100 Free Starter AI Credits**: Verified accounts (verified email or Google Sign-In) automatically receive **100 non-expiring free AI credits** for 4 on-demand in-app workflows: photo/text meal macro estimation, exercise-swap recommendations, 1-sentence/pasted routine import, and 14-day AI coach reviews. Unpaid free accounts are paced at up to **12 free AI calls/day** to prevent bot abuse.
+- **$1.00 Starter Pack**: **100 never-expiring AI credits** — immediately lifts the 12/day free pacing cap.
+- **$4.90 Value Pack (Recommended)**: **600 never-expiring AI credits** (+20% bonus vs `$1` packs) — immediately lifts the 12/day cap.
+- **$4.99/mo or $39/yr Unlimited Pro**: Unlimited in-app AI calls via Stripe (cards, Apple Pay, Stripe Link), self-serve 1-click cancellation anytime in **Manage Billing & Receipts**, while preserving all stacked non-expiring credit packs.
+
+### AI Assistant Connectors (`/mcp`, `/openapi.json`) & `leanritual` CLI (`$0` Extra Server AI Cost)
+Connect Lean Ritual to **Claude Web**, **ChatGPT**, or your **terminal** using OAuth 2.1 DCR + PKCE (`S256`) with **1-Tap Start Logging (No Email Needed)** guest accounts and single-use Receipt Deep-Links (`https://leanritual.app/r/<token>`) into the PWA. All 8 tools run deterministically on Lean Ritual's SQLite backend at **$0 extra server AI cost**:
+
+| Tool Name | ChatGPT REST Endpoint | Purpose |
+| --- | --- | --- |
+| `log_checkin` | `POST /api/connector/v1/checkin` | Log daily weight (`kg`/`lb`), steps, sleep, body fat, and note |
+| `log_meal_macros` | `POST /api/connector/v1/meals` | Log meal calories/macros and compute remaining daily targets |
+| `get_today_workout` | `GET /api/connector/v1/workout/today` | Read today's double-progression targets & warm-up sets |
+| `log_workout_sets` | `POST /api/connector/v1/workout/sets` | Log strength sets and cardio sessions with automatic PR detection |
+| `get_progress_summary` | `GET /api/connector/v1/progress` | Get 7-day moving-average weight trend, adherence, PRs, and credit status |
+| `get_14d_review_context` | `GET /api/connector/v1/review-context` | Load 14-day records + BLS coaching rules for your assistant to review |
+| `apply_plan_adjustment` | `POST /api/connector/v1/plan/adjust` | Update profile/targets/exercise swaps with automatic undo snapshot |
+| `submit_feedback` | `POST /api/connector/v1/feedback` | Submit bug reports, UX notes, or feature requests |
+
+#### Claude Web Remote MCP
+1. In **Claude (`claude.ai`) → Settings → Connectors → Add custom connector**, enter:
+   ```text
+   https://leanritual.app/mcp
+   ```
+2. Complete OAuth 2.1 in 1 tap (**1-Tap Start Logging** or sign in with Google/Email/Phone).
+
+#### ChatGPT Custom GPT / Actions
+Import the OpenAPI 3.1 schema directly from:
+```text
+https://leanritual.app/openapi.json
+```
+OAuth endpoints are auto-discoverable at `https://leanritual.app/.well-known/oauth-authorization-server`.
+
+#### Cold-Installable `leanritual` CLI (Node.js 20+, Zero Dependencies)
+Run immediately without cloning the repo:
+
+```bash
+npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help
+```
+
+Or install globally and log straight from your terminal:
+
+```bash
+npm install -g https://leanritual.app/downloads/leanritual-cli.tgz
+leanritual auth login
+leanritual checkin 73.2 --unit kg --steps 9000
+leanritual meal --slot breakfast --name "Oats & Whey" --kcal 480 --protein 42
+leanritual today
+leanritual log "Incline Barbell Bench Press" 60x6 60x6
+leanritual progress --days 7
+leanritual feedback "Smooth 7-day trend logging" --kind praise
+```
+
+---
+
+## 中文简介
+
+**薄肌日课（Lean Ritual）** 是一款中英双语、公式优先的轻量训练与饮食 PWA，现已**全面开放免费注册**（支持 **Google 账号**、**邮箱**或**手机号**登录），并原生接入 **Claude 远程 HTTP MCP（`/mcp`）**、**ChatGPT Actions（`/openapi.json`）** 与零依赖 **`leanritual` 命令行工具**。
+
+- **核心永久免费（0 额度）**：1 分钟公式建档、双重渐进力量课表与自选模板、组间 `同上组` 与 `kg/lb` 无损切换、动作卡个人笔记与外部视频链接、手动与常吃饮食宏量、7 日均线体重打卡与三大图表、浏览器端本地生成 `1080×1350` 极简分享卡（默认「只显示变化趋势」不泄露具体体重）及一键导出全部记录与照片。
+- **验证赠 100 次永久有效 AI 额度 + 透明按需定价**：完成邮箱验证或绑定 Google 即可领取 **100 次永久有效免费 AI 额度**（未付费账号每日防刷量限速 12 次）；按需可选 **$1.00（100 次永久额度）**、**$4.90（600 次永久额度，推荐）** 或 **$4.99/月（$39/年）无限 Pro**，任意付费立即永久解除每日 12 次限速，Pro 退订后已购永久额度完整保留。
+- **在 Claude / ChatGPT / 终端直接记录（$0 额外服务器 AI 额度）**：通过 OAuth 2.1（PKCE `S256`）与一键访客模式接入 `https://leanritual.app/mcp` 或 `https://leanritual.app/openapi.json`，或在终端直接运行 `npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help`。
+
+---
+
+## Architecture, Local Development & Deployment
+
+- **Runtime**: Node.js 24 (`node:sqlite`), Better Auth (`auth.sqlite`), SQLite WAL (`bojin.db`), zero external CDN runtime dependencies.
+- **Key Files**:
+  - `server.js`: HTTP API, static & extensionless routes (`/privacy`, `/terms`, `/icon-512.png`, `/downloads/leanritual-cli.tgz`), CSP enforcement.
+  - `app/index.html` + `build.js`: Single-source PWA compiled deterministically to `public/index.html`, `public/csp-hashes.json`, and `public/downloads/leanritual-cli.tgz`.
+  - `lib/auth.js`, `lib/ai-credits.js`, `lib/stripe-billing.js`, `lib/oauth.js`, `lib/mcp.js`, `lib/connector-tools.js`: Auth, credits, Stripe webhooks, OAuth 2.1, and MCP/OpenAPI connector stack.
+  - `exposure.manifest.json` + `DEPLOYMENT.md` + `scripts/verify_exposure_contract.py`: Fail-closed surface registry and semantic doc-drift CI gate.
+  - Operations & deploy runbooks: [DEPLOYMENT.md](DEPLOYMENT.md), [部署与运维总手册](docs/DEPLOYMENT-HANDBOOK.zh-CN.md), [GITHUB-DEPLOYMENT.md](docs/GITHUB-DEPLOYMENT.md), [OPERATIONS.md](docs/OPERATIONS.md).
+
+### Local Development
 
 ```bash
 npm ci
 npm run build
 npm test
+python3 scripts/verify_exposure_contract.py check --repo .
+python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-创建本地 `.env`（不要提交）：
+Create a local `.env` (never commit):
 
 ```dotenv
 HOST=127.0.0.1
@@ -37,49 +118,13 @@ TRUST_PROXY=0
 MAIL_MODE=file
 ```
 
-将示例 secret 替换为随机值后启动：
+Start locally:
 
 ```bash
 node --env-file=.env server.js
-node --env-file=.env scripts/auth-admin.js invite you@example.com
 ```
 
-管理员命令输出私密邀请链接。只交给对应受邀者，不要贴到公开日志或工单。打开链接、设置至少 8 位密码，再完成邮箱验证。开发模式的邮件在 `DATA_DIR/mail/`，仅供本机调试，不向外发送。`MAIL_MODE=file` 不允许公共域名；正式环境必须配置 SMTP。
-
-## 原账号迁移
-
-先备份整个数据目录，在副本上演练。管理员确认原账号归属及邮箱后执行：
-
-```bash
-node --env-file=.env scripts/auth-admin.js invite you@example.com --legacy-user old_username
-```
-
-新账号沿用旧用户 ID，因此记录路径和照片归属保持不变。用户重新设置密码并验证邮箱；旧密码和旧会话不再可登录。不能根据相同昵称自动认领旧数据。过期或撤销且未使用的邀请可重新发出；已注册账号使用密码恢复。
-
-原 Claude 导出目录仍可按原用户名导入：
-
-```bash
-node --env-file=.env server.js import old_username /path/to/export
-```
-
-迁移不会自动接管旧浏览器共享草稿（无法确认属于谁）；新的草稿、饮食输入、训练备份按账号隔离。旧版尚未完成的 Claude 看图请求需要重新估算。
-
-## 部署准备
-
-当前已选择阿里云美国西部（硅谷）主机，配合自己的域名与 Caddy HTTPS；大陆可用性仍需实测。域名计划通过 Cloudflare 注册，初期使用 DNS-only。操作步骤见 [阿里云部署交接](docs/ALIYUN-DEPLOYMENT.md)。参考 `.env.example` 配置 AUTH_BASE_URL、随机 AUTH_SECRET、SMTP 发送账号；密钥不要进入镜像或 Git。Dockerfile 安装锁定依赖并生成页面，`.dockerignore` 排除数据与密钥。挂载持久数据卷；Node 端口仅让可信反向代理访问。
-
-构建需要 OCR 和 HEIC 本地文件。仓库中的 OCR 资源已有许可文件；构建会从锁定的 heic2any 0.0.4 npm 依赖复制脚本及许可文件到 public/vendor，无需用户连接外部 CDN。
-
-备份必须包含两个数据库及照片；不能直接复制运行中的 SQLite 主文件而忽略 WAL。现已提供一致备份、校验和恢复工具及本地演练，操作见 [运维手册](docs/OPERATIONS.md)。恢复必须提供最新删除记录，防止旧备份恢复已删除账号。正式主机仍需配置异地副本、保留期限与清理，并完成恢复演练。
-
-## AI 与费用
-
-设置 OPENROUTER_API_KEY、OPENROUTER_MODEL 和可选 OPENROUTER_BASE。管理员需确认供应商条款支持预期用户地区。所有人共用服务器配置，费用由运营者承担。
-
-AI_DAILY_LIMIT 是每用户每日请求上限，AI_GLOBAL_DAILY_LIMIT 是全站上限（UTC 日期）。请求先原子计数，超时/失败也计数，避免已产生费用的请求反复重试。AI_MAX_OUTPUT_TOKENS 限制每次输出长度。这些不是美元金额上限；还需在供应商处配置支出控制。
-
-## 尚未完成的上线门槛
-
-正式主机部署与异地备份恢复、备份保留及清理策略、隐私说明中的实际供应商与地区、真实 SMTP 投递和 AI 验证、实体手机测试，以及中国大陆多运营商无 VPN 测试。迁移回滚、导出与删除账号、上传内容验证及真实 HEIC 文件转换已完成本地验证。详见 Linear 中各任务及 [当前检查点](docs/CHECKPOINT.md)；本地浏览器、OCR 和模拟 AI 测试通过不能替代这些验证。
-
-文档保护：`DOC_USER_BYTES` 默认 52428800（50 MiB，按 UTF-8 字节计算），`DOC_USER_COUNT` 默认 20000；覆盖按新旧大小差计算，删除释放额度。超过额度返回 413 / `doc_quota`。`DOC_WRITE_PER_MIN` 默认 240，每账号固定 60 秒窗口限制写入（含删除与失败尝试），超限返回 429 和 `Retry-After`；读取不限流，重启清空窗口。配置均须为正整数。默认值为日常记录保留充足空间，同时限制单账号滥用。
+### Privacy & Terms
+- Privacy Notice: [https://leanritual.app/privacy](https://leanritual.app/privacy) ([/privacy.html](https://leanritual.app/privacy.html))
+- Terms of Use: [https://leanritual.app/terms](https://leanritual.app/terms) ([/terms.html](https://leanritual.app/terms.html))
+- Contact: `hendrix.ai.dev@gmail.com`

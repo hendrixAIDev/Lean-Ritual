@@ -23,7 +23,11 @@ Lean Ritual (`https://leanritual.app`) is a self-hosted Node 24 + SQLite + Bette
 | `web_login` | `/login.html` | `public/login.html`, `public/site/login.js` | `deploy` | `push:main` | `GET https://leanritual.app/login.html` -> 200 `text/html` |
 | `training_guide` | `/guide.html` | `public/guide.html`, `public/site/guide.js` | `deploy` | `push:main` | `GET https://leanritual.app/guide.html` -> 200 `text/html` |
 | `privacy_policy` | `/privacy.html` | `public/privacy.html`, `public/site/privacy.js` | `deploy` | `push:main` | `GET https://leanritual.app/privacy.html` -> 200 `text/html` |
+| `privacy_policy_clean` | `/privacy` | `public/privacy.html`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/privacy` -> 200 `text/html` |
 | `terms_of_use` | `/terms.html` | `public/terms.html`, `public/site/terms.js` | `deploy` | `push:main` | `GET https://leanritual.app/terms.html` -> 200 `text/html` |
+| `terms_of_use_clean` | `/terms` | `public/terms.html`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/terms` -> 200 `text/html` |
+| `app_icon_512` | `/icon-512.png` | `public/icons/icon-512.png`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/icon-512.png` -> 200 `image/png` (forbid `text/html`) |
+| `cli_tarball` | `/downloads/leanritual-cli.tgz` | `bin/leanritual.js`, `packages/leanritual-cli/package.json`, `packages/leanritual-cli/README.md`, `build.js` | `deploy` | `push:main` | `GET https://leanritual.app/downloads/leanritual-cli.tgz` -> 200 `application/gzip` (forbid `text/html`) |
 | `pwa_manifest` | `/manifest.webmanifest` | `public/manifest.webmanifest` | `deploy` | `push:main` | `GET https://leanritual.app/manifest.webmanifest` -> 200 `application/manifest+json` (forbid `text/html`) |
 | `llms_txt` | `/llms.txt` | `public/llms.txt` | `deploy` | `push:main` | `GET https://leanritual.app/llms.txt` -> 200 `text/plain` (forbid `text/html`) |
 | `robots_txt` | `/robots.txt` | `public/robots.txt` | `deploy` | `push:main` | `GET https://leanritual.app/robots.txt` -> 200 `text/plain` (forbid `text/html`) |
@@ -33,7 +37,8 @@ Lean Ritual (`https://leanritual.app`) is a self-hosted Node 24 + SQLite + Bette
 | `openapi_spec` | `/openapi.json` | `lib/mcp.js`, `lib/connector-tools.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/openapi.json` -> 200 `application/json` (forbid `text/html`) |
 | `oauth_protected_resource` | `/.well-known/oauth-protected-resource` | `lib/oauth.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/.well-known/oauth-protected-resource` -> 200 `application/json` (forbid `text/html`) |
 | `oauth_authorization_server` | `/.well-known/oauth-authorization-server` | `lib/oauth.js`, `server.js` | `deploy` | `push:main` | `GET https://leanritual.app/.well-known/oauth-authorization-server` -> 200 `application/json` (forbid `text/html`) |
-| `cli_leanritual` | `cli:leanritual` | `bin/leanritual.js`, `package.json` | `test` | `push:main` | node bin/leanritual.js --version && node bin/leanritual.js --help |
+| `cli_leanritual` | `cli:leanritual` | `bin/leanritual.js`, `packages/leanritual-cli/package.json`, `package.json` | `test` | `push:main` | node bin/leanritual.js --version && node bin/leanritual.js --help |
+| `mcp_registry_manifest` | `server.json` | `server.json`, `package.json` | `publish_registry` | `push:main` | Official MCP Registry (io.github.hendrixAIDev/lean-ritual) |
 <!-- EXPOSURE-DEPLOY-MATRIX:END -->
 
 ## Local Verification Commands

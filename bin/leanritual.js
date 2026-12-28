@@ -400,7 +400,36 @@ async function runAuthLogin({ flags, cfgPath, baseUrl }) {
   }
 }
 
+const VALID_UNITS = new Set(["kg", "lb"]);
+const VALID_SLOTS = new Set(["breakfast", "lunch", "dinner", "snack", "pre-workout", "post-workout"]);
+const VALID_FEEDBACK_KINDS = new Set(["bug", "ux", "feature", "praise", "error_report"]);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function assertValidUnit(unit) {
+  if (unit === undefined || unit === null || unit === "") return;
+  const u = String(unit).trim().toLowerCase();
+  if (!VALID_UNITS.has(u)) {
+    throw new Error(`Invalid --unit "${unit}". Use --unit kg or --unit lb.`);
+  }
+}
+
+function assertValidDate(date) {
+  if (date === undefined || date === null || date === "") return;
+  if (!DATE_RE.test(String(date).trim())) {
+    throw new Error(`Invalid --date "${date}". Expected YYYY-MM-DD (e.g. 2026-12-27).`);
+  }
+}
+
 async function runStdioMcpProxy({ flags, cfgPath, baseUrl }) {
+  if (process.stdin.isTTY && !flags["force-stdio"]) {
+    console.error(
+      `leanritual mcp runs a stdio JSON-RPC 2.0 MCP server for AI clients (Claude Desktop, Codex, Cursor), not an interactive terminal.\n` +
+      `For Claude Web or ChatGPT, connect directly to: ${baseUrl.replace(/\/$/, "")}/mcp\n` +
+      `For terminal commands, run: leanritual --help`
+    );
+    process.exitCode = 1;
+    return;
+  }
   // Validate credentials upfront; refresh dynamically per message or on 401 so long-lived sessions never expire.
   await resolveAuth({ flags, cfgPath, baseUrl });
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -518,13 +547,29 @@ async function main() {
 
   if (cmd === "checkin") {
     const weight = Number(positionals[1]);
-    if (!Number.isFinite(weight)) throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 770) {
+      throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
+    }
+    assertValidUnit(flags.unit);
+    assertValidDate(flags.date);
     const body = { weight };
-    if (flags.unit) body.unit = String(flags.unit);
-    if (flags.steps !== undefined) body.steps = Number(flags.steps);
-    if (flags.bf !== undefined) body.bf = Number(flags.bf);
-    if (flags.sleep !== undefined) body.sleep = Number(flags.sleep);
-    if (flags.date) body.date = String(flags.date);
+    if (flags.unit) body.unit = String(flags.unit).trim().toLowerCase();
+    if (flags.steps !== undefined) {
+      const steps = Number(flags.steps);
+      if (!Number.isFinite(steps) || steps < 0 || steps > 200000) throw new Error("Invalid --steps value (expected 0..200000).");
+      body.steps = steps;
+    }
+    if (flags.bf !== undefined) {
+      const bf = Number(flags.bf);
+      if (!Number.isFinite(bf) || bf < 3 || bf > 59) throw new Error("Invalid --bf value (expected 3..59).");
+      body.bf = bf;
+    }
+    if (flags.sleep !== undefined) {
+      const sleep = Number(flags.sleep);
+      if (!Number.isFinite(sleep) || sleep < 0 || sleep > 24) throw new Error("Invalid --sleep value (expected 0..24).");
+      body.sleep = sleep;
+    }
+    if (flags.date) body.date = String(flags.date).trim();
     if (flags.note) body.note = String(flags.note);
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/checkin", body });
     printResult(data, flags.jsonOut, d =>
@@ -534,17 +579,29 @@ async function main() {
   }
 
   if (cmd === "meal") {
-    const slot = String(flags.slot || "snack");
+    const slot = String(flags.slot || "snack").trim().toLowerCase();
+    if (!VALID_SLOTS.has(slot)) {
+      throw new Error(`Invalid --slot "${slot}". Use breakfast, lunch, dinner, snack, pre-workout, or post-workout.`);
+    }
+    assertValidDate(flags.date);
     const name = String(flags.name || "").trim();
     const kcal = Number(flags.kcal);
     const proteinG = Number(flags.protein ?? flags.proteinG);
-    if (!name || !Number.isFinite(kcal) || !Number.isFinite(proteinG)) {
+    if (!name || !Number.isFinite(kcal) || kcal < 0 || kcal > 15000 || !Number.isFinite(proteinG) || proteinG < 0 || proteinG > 1000) {
       throw new Error("Usage: leanritual meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n>");
     }
     const body = { slot, name, kcal, proteinG };
-    if (flags.carbs !== undefined) body.carbsG = Number(flags.carbs);
-    if (flags.fat !== undefined) body.fatG = Number(flags.fat);
-    if (flags.date) body.date = String(flags.date);
+    if (flags.carbs !== undefined) {
+      const carbsG = Number(flags.carbs);
+      if (!Number.isFinite(carbsG) || carbsG < 0 || carbsG > 2000) throw new Error("Invalid --carbs value (expected 0..2000).");
+      body.carbsG = carbsG;
+    }
+    if (flags.fat !== undefined) {
+      const fatG = Number(flags.fat);
+      if (!Number.isFinite(fatG) || fatG < 0 || fatG > 1000) throw new Error("Invalid --fat value (expected 0..1000).");
+      body.fatG = fatG;
+    }
+    if (flags.date) body.date = String(flags.date).trim();
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/meals", body });
     printResult(data, flags.jsonOut, d =>
       `Meal logged (${d.date}): ${d.meal.name} — ${d.meal.kcal} kcal, ${d.meal.proteinG}g protein · Day total: ${d.dailyTotals.kcal} kcal, ${d.dailyTotals.proteinG}g P\n${d.receiptUrl}`
@@ -553,13 +610,15 @@ async function main() {
   }
 
   if (cmd === "today") {
+    assertValidUnit(flags.unit);
+    assertValidDate(flags.date);
     const data = await apiRequest({
       flags,
       cfgPath,
       baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/workout/today",
-      query: { date: flags.date, unit: flags.unit, sessionKey: flags.session },
+      query: { date: flags.date, unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined, sessionKey: flags.session },
     });
     printResult(data, flags.jsonOut, d => {
       if (d.isRestDay) return `${d.date}: Rest day. ${d.note || ""}`;
@@ -574,6 +633,8 @@ async function main() {
   }
 
   if (cmd === "log") {
+    assertValidUnit(flags.unit);
+    assertValidDate(flags.date);
     let body;
     if (typeof flags.logPayloadJson === "string") {
       body = JSON.parse(flags.logPayloadJson);
@@ -584,8 +645,8 @@ async function main() {
         throw new Error("Usage: leanritual log <exercise> <set_spec...> (e.g. leanritual log \"Bench Press\" 80x6 80x6)");
       }
       body = {
-        ...(flags.date ? { date: String(flags.date) } : {}),
-        ...(flags.unit ? { unit: String(flags.unit) } : {}),
+        ...(flags.date ? { date: String(flags.date).trim() } : {}),
+        ...(flags.unit ? { unit: String(flags.unit).trim().toLowerCase() } : {}),
         exercises: [{
           name: exercise,
           sets: setSpecs.map(parseSetSpec),
@@ -602,13 +663,18 @@ async function main() {
   }
 
   if (cmd === "progress") {
+    assertValidUnit(flags.unit);
+    if (flags.days !== undefined) {
+      const days = Number(flags.days);
+      if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error("Invalid --days value (expected integer 1..90).");
+    }
     const data = await apiRequest({
       flags,
       cfgPath,
       baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/progress",
-      query: { days: flags.days, unit: flags.unit },
+      query: { days: flags.days, unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined },
     });
     printResult(data, flags.jsonOut, d =>
       `Progress (${d.startDate}..${d.endDate}): 7d avg ${d.weight.avg7dDisplay ?? "n/a"} ${d.unit} · ${d.training.workoutDays} workouts · ${d.nutrition.completeMealDays} complete meal days\n${d.receiptUrl}`
@@ -619,8 +685,12 @@ async function main() {
   if (cmd === "feedback") {
     const message = positionals.slice(1).join(" ").trim();
     if (!message) throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report]");
+    const kind = String(flags.kind || "feature").trim().toLowerCase();
+    if (!VALID_FEEDBACK_KINDS.has(kind)) {
+      throw new Error(`Invalid --kind "${kind}". Use bug, ux, feature, praise, or error_report.`);
+    }
     const body = {
-      kind: String(flags.kind || "feature"),
+      kind,
       message,
       ...(flags.page ? { page: String(flags.page) } : {}),
     };

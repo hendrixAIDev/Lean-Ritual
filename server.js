@@ -212,7 +212,7 @@ function streamFile(file, res, headers){
     pipeline(stream, res, error => { if (error && error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("file stream failed", error.code || "error"); });
   });
 }
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8", ".tgz": "application/gzip" };
 function serveStatic(req, res, user){
   let p;
   try { p = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { throw httpErr(400, "bad_path"); }
@@ -224,6 +224,12 @@ function serveStatic(req, res, user){
       return res.end();
     }
     p = user ? "/index.html" : "/landing.html";
+  } else if (p === "/privacy") {
+    p = "/privacy.html";
+  } else if (p === "/terms") {
+    p = "/terms.html";
+  } else if (p === "/icon-512.png") {
+    p = "/icons/icon-512.png";
   }
   const f = path.join(CFG.publicDir, path.normalize(p).replace(/^([/\\])+/, ""));
   if (!f.startsWith(CFG.publicDir + path.sep)) { res.writeHead(404); return res.end(); }
@@ -233,24 +239,26 @@ function serveStatic(req, res, user){
     res.setHeader("Vary", "Cookie");
     if (!user) { res.writeHead(302, { Location: "/login.html" }); return res.end(); }
   }
-  if (rel === "/landing.html") return sendLanding(res);
+  if (rel === "/landing.html") return sendLanding(res, req.method === "HEAD");
   // Media assets are public only through the media route, however the path is spelled.
   if (rel.toLowerCase().startsWith("/media/")) { res.writeHead(404, { "Cache-Control": "no-cache" }); return res.end(); }
   fs.stat(f, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("没有这个页面"); }
+    if (err || !st.isFile()) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); return res.end(req.method === "HEAD" ? undefined : "没有这个页面"); }
     const ext = path.extname(f);
-    streamFile(f, res, { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": st.size,
-      "Cache-Control": (ext === ".html" || rel === "/client-errors.js" || /^\/(landing|site)\/[a-z]+\.(css|js)$/.test(rel)) ? "no-cache" : "public, max-age=86400" });
+    const headers = { "Content-Type": MIME[ext] || "application/octet-stream", "Content-Length": st.size,
+      "Cache-Control": (ext === ".html" || rel === "/client-errors.js" || /^\/(landing|site)\/[a-z]+\.(css|js)$/.test(rel)) ? "no-cache" : "public, max-age=86400" };
+    if (req.method === "HEAD") { res.writeHead(200, headers); return res.end(); }
+    streamFile(f, res, headers);
   });
 }
 
 const { createMedia, mediaOptions } = require("./lib/media");
 const media = createMedia({ mediaDir: CFG.mediaDir, ...mediaOptions() });
 const { renderLanding } = require("./lib/landing");
-async function sendLanding(res){
+async function sendLanding(res, headOnly = false){
   const body = await renderLanding(CFG.publicDir, await media.enabled());
   res.writeHead(200, { "Content-Type": MIME[".html"], "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-cache" });
-  res.end(body);
+  res.end(headOnly ? undefined : body);
 }
 
 /* ---------- 路由 ---------- */

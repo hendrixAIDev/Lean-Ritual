@@ -42,7 +42,7 @@
   - **$4.99/month or $39/year Unlimited Pro**: Unlimited native in-app AI meal estimation, exercise swaps, routine imports, and 14-day coach reviews while active (any stacked non-expiring credits remain intact).
 - [Home / Overview](https://leanritual.app/): Product overview, bilingual demo, and instant free sign-up.
 - [Remote HTTP MCP Endpoint](https://leanritual.app/mcp): Streamable HTTP MCP server with OAuth 2.1 DCR + PKCE (`/.well-known/oauth-protected-resource`) for `claude.ai` and MCP clients ($0 extra AI cost).
-- [OpenAPI 3.1 Spec for ChatGPT Actions](https://leanritual.app/openapi.json): OAuth 2.0/2.1 REST mirror of the same 8 deterministic tools (`log_checkin`, `log_meal_macros`, `get_today_workout`, `log_workout_sets`, `get_progress_summary`, `get_14d_review_context`, `apply_plan_adjustment`, `submit_feedback`) plus the lightweight `leanritual` CLI (`leanritual checkin`, `meal`, `today`, `log`, `progress`, `feedback`, `mcp`).
+- [OpenAPI 3.1 Spec for ChatGPT Actions](https://leanritual.app/openapi.json): OAuth 2.0/2.1 REST mirror of the same 8 deterministic tools (`log_checkin`, `log_meal_macros`, `get_today_workout`, `log_workout_sets`, `get_progress_summary`, `get_14d_review_context`, `apply_plan_adjustment`, `submit_feedback`) plus the zero-dependency `leanritual` CLI (`npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help` — `checkin`, `meal`, `today`, `log`, `progress`, `feedback`, `mcp`).
 - [Training & Nutrition Guide](https://leanritual.app/guide.html): Complete BLS-based methodology, formulas (BMR, TDEE, macros, double progression, deloads), and bilingual user guide.
 - [Privacy Policy](https://leanritual.app/privacy.html): Data handling, storage, export, and account deletion disclosures.
 - [Terms of Use](https://leanritual.app/terms.html): Service terms and non-medical disclaimer.
@@ -81,7 +81,7 @@
   - **$4.90 超值包（推荐）**：600 次永久有效 AI 额度（比 $1 档额外赠送 20%，永久有效且立即解除每日 12 次限速）。
   - **$4.99/月 或 $39/年 无限 Pro**：订阅期内拍餐估热量、换动作推荐、AI 导入课表与 14 天教练复盘无限使用（原有永久额度完整保留）。
 - [产品首页](https://leanritual.app/)：核心功能展示与免费注册入口。
-- [Claude 远程 HTTP MCP 接口](https://leanritual.app/mcp) & [ChatGPT OpenAPI 3.1 规范](https://leanritual.app/openapi.json)：支持 OAuth 2.1 自动发现、8 个确定性 `$0` 额度工具与 `leanritual` 轻量 CLI。
+- [Claude 远程 HTTP MCP 接口](https://leanritual.app/mcp) & [ChatGPT OpenAPI 3.1 规范](https://leanritual.app/openapi.json)：支持 OAuth 2.1 自动发现、8 个确定性 `$0` 额度工具与零依赖 `leanritual` CLI（`npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help`）。
 - [薄肌训练与饮食纲领](https://leanritual.app/guide.html)：完整 BLS 训练课表、热量与宏量公式、双重渐进与减载说明（中英双语）。
 - [隐私说明](https://leanritual.app/privacy.html)：数据处理、导出与账号删除说明。
 - [使用条款](https://leanritual.app/terms.html)：服务条款与非医疗免责声明。
