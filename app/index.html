@@ -6681,7 +6681,7 @@ function renderShadowBanner(){
     : `<div class="row" style="flex-wrap:wrap;gap:8px">
       ${u.googleAuthEnabled ? `<button type="button" class="btn primary" data-act="link-google" ${S.busy.linkGoogle?"disabled":""}>${esc(t("shadow.linkGoogleBtn"))}</button>` : ""}
       <button type="button" class="btn${u.googleAuthEnabled ? "" : " primary"}" data-act="shadow-bind-email-open">${esc(t("shadow.bindEmailBtn"))}</button>
-      <button type="button" class="btn" data-act="shadow-merge-open">${esc(t("shadow.mergeOpenBtn"))}</button>
+      ${u.isHandoff ? "" : `<button type="button" class="btn" data-act="shadow-merge-open">${esc(t("shadow.mergeOpenBtn"))}</button>`}
     </div>`}
   </section>`;
 }

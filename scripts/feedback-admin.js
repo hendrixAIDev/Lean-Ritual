@@ -90,6 +90,7 @@ function formatListText(items) {
       escapeTerminalText(item.created),
       escapeTerminalText(item.id),
       `[${escapeTerminalText(item.type)}]`,
+      `surface=${escapeTerminalText(item.surface || "pwa")}`,
       `uid=${escapeTerminalText(item.uid)}`
     ];
     if (item.screenshotBlobId) meta.push(`img=${escapeTerminalText(item.screenshotBlobId)}`);
@@ -107,6 +108,7 @@ function formatShowText(item) {
     `ID:         ${escapeTerminalText(item.id)}`,
     `Created:    ${escapeTerminalText(item.created)}`,
     `Type:       ${escapeTerminalText(item.type)}`,
+    `Surface:    ${escapeTerminalText(item.surface || "pwa")}`,
     `User ID:    ${escapeTerminalText(item.uid)}`,
     `Screenshot: ${item.screenshotPath ? escapeTerminalText(item.screenshotPath) : "(none)"}`,
     `Device:     ${item.deviceInfo ? escapeTerminalText(JSON.stringify(item.deviceInfo)) : "(not included)"}`,

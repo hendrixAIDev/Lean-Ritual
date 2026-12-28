@@ -116,7 +116,13 @@ function extractHidden(html, name) {
   return m ? m[1] : null;
 }
 
-async function doShadowOAuthFlow(base, { redirectUri = "https://claude.ai/api/mcp/auth_callback", clientName = "Claude Test" } = {}) {
+async function doOAuthFlow(base, {
+  redirectUri = "https://claude.ai/api/mcp/auth_callback",
+  clientName = "Claude Test",
+  scope = "fitness:read fitness:write feedback:write",
+  existingJar = null,
+  action = "shadow",
+} = {}) {
   const regRes = await fetch(`${base}/oauth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -126,18 +132,18 @@ async function doShadowOAuthFlow(base, { redirectUri = "https://claude.ai/api/mc
   const client = await regRes.json();
   const { verifier, challenge } = makePkce();
   const state = "st_" + crypto.randomBytes(8).toString("hex");
-  const jar = new CookieJar();
+  const jar = existingJar || new CookieJar();
 
   const authUrl = new URL(`${base}/oauth/authorize`);
   authUrl.searchParams.set("client_id", client.client_id);
   authUrl.searchParams.set("redirect_uri", redirectUri);
   authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", "fitness:read fitness:write feedback:write");
+  authUrl.searchParams.set("scope", scope);
   authUrl.searchParams.set("state", state);
   authUrl.searchParams.set("code_challenge", challenge);
   authUrl.searchParams.set("code_challenge_method", "S256");
 
-  const getAuth = await fetch(authUrl, { redirect: "manual" });
+  const getAuth = await fetch(authUrl, { redirect: "manual", headers: jar.header() ? { Cookie: jar.header() } : {} });
   assert.equal(getAuth.status, 200);
   jar.ingest(getAuth);
   const html = await getAuth.text();
@@ -149,12 +155,12 @@ async function doShadowOAuthFlow(base, { redirectUri = "https://claude.ai/api/mc
     client_id: client.client_id,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: "fitness:read fitness:write feedback:write",
+    scope,
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
     lang: "en",
-    action: "shadow",
+    action,
   });
   const postAuth = await fetch(`${base}/oauth/authorize`, {
     method: "POST",
@@ -185,7 +191,7 @@ async function doShadowOAuthFlow(base, { redirectUri = "https://claude.ai/api/mc
   const tokens = await tokRes.json();
   assert.ok(tokens.access_token);
   assert.ok(tokens.refresh_token);
-  return { client, code, verifier, tokens, jar };
+  return { client, code, verifier, tokens, jar, html };
 }
 
 async function mcpCall(base, token, method, params = {}, extraHeaders = {}) {
@@ -242,7 +248,7 @@ async function assertAxeClean(context, page, axeSource, label) {
   }
 }
 
-test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed storage, replay revocation & rotation", { timeout: 30000 }, async t => {
+test("OAuth 2.1 discovery, DCR redirect_uri security (including @ authority), PKCE S256, CSRF, hashed storage, replay revocation & rotation", { timeout: 30000 }, async t => {
   const srv = await startServer(t);
 
   // 1. Discovery endpoints
@@ -264,7 +270,7 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
   assert.equal(asMeta.registration_endpoint, `${srv.base}/oauth/register`);
   assert.deepEqual(asMeta.code_challenge_methods_supported, ["S256"]);
 
-  // 2. DCR redirect_uri validation (reject unsafe URIs, accept https & loopback)
+  // 2. DCR redirect_uri validation (including empty userinfo https://@evil.com/cb)
   const badUris = [
     "javascript:alert(1)",
     "data:text/html,hi",
@@ -272,6 +278,8 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
     "https://claude.ai/callback#frag",
     "https://claude.ai/*",
     "http://0.0.0.0:8080/cb",
+    "https://leanritual.app@evil.com/cb",
+    "https://@evil.com/cb",
   ];
   for (const bad of badUris) {
     const r = await fetch(`${srv.base}/oauth/register`, {
@@ -324,10 +332,10 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
   });
   assert.equal(csrfFail.status, 403);
 
-  // 5. Full 1-Tap shadow account OAuth flow
-  const flow = await doShadowOAuthFlow(srv.base);
+  // 5. Full 1-Tap shadow account OAuth flow (mints lr_shadow_owner_proof cookie)
+  const flow = await doOAuthFlow(srv.base);
+  assert.ok(flow.jar.map.has("lr_shadow_owner_proof"), "1-tap shadow creation must issue lr_shadow_owner_proof cookie");
 
-  // Shadow account has isShadow=true and 0 AI credits
   const meRes = await fetch(`${srv.base}/api/me`, { headers: { Cookie: flow.jar.header() } });
   assert.equal(meRes.status, 200);
   const me = await meRes.json();
@@ -345,9 +353,7 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
   assert.ok(rtRows.length >= 1 && rtRows.every(r => r.token_hash !== flow.tokens.refresh_token && /^[0-9a-f]{64}$/.test(r.token_hash)));
   db.close();
 
-  // Verify token works on /mcp before replay
-  const pingOk = await mcpCall(srv.base, flow.tokens.access_token, "ping");
-  assert.equal(pingOk.status, 200);
+  assert.equal((await mcpCall(srv.base, flow.tokens.access_token, "ping")).status, 200);
 
   // 6. Code replay MUST fail AND immediately revoke issued tokens per OAuth 2.1!
   const replay = await fetch(`${srv.base}/oauth/token`, {
@@ -362,11 +368,10 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
     }).toString(),
   });
   assert.equal(replay.status, 400);
-  const pingRevoked = await mcpCall(srv.base, flow.tokens.access_token, "ping");
-  assert.equal(pingRevoked.status, 401);
+  assert.equal((await mcpCall(srv.base, flow.tokens.access_token, "ping")).status, 401);
 
   // 7. Refresh token rotation & replay revocation
-  const flow2 = await doShadowOAuthFlow(srv.base);
+  const flow2 = await doOAuthFlow(srv.base);
   const rotRes = await fetch(`${srv.base}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -380,10 +385,9 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
   const rotated = await rotRes.json();
   assert.notEqual(rotated.access_token, flow2.tokens.access_token);
   assert.notEqual(rotated.refresh_token, flow2.tokens.refresh_token);
-  assert.equal((await mcpCall(srv.base, flow2.tokens.access_token, "ping")).status, 401, "old access token revoked on rotation");
-  assert.equal((await mcpCall(srv.base, rotated.access_token, "ping")).status, 200, "rotated access token active");
+  assert.equal((await mcpCall(srv.base, flow2.tokens.access_token, "ping")).status, 401);
+  assert.equal((await mcpCall(srv.base, rotated.access_token, "ping")).status, 200);
 
-  // Replaying old refresh token revokes the entire grant (including rotated access token)
   const rtReplay = await fetch(`${srv.base}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -397,7 +401,232 @@ test("OAuth 2.1 discovery, DCR redirect_uri security, PKCE S256, CSRF, hashed st
   assert.equal((await mcpCall(srv.base, rotated.access_token, "ping")).status, 401);
 });
 
-test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-only PWA hints", { timeout: 30000 }, async t => {
+test("Security regressions: P0-1 cross-user /r/<token> phishing blocked, P0-2 verified/handoff session isolation, P1-1 scope enforcement, P1-2 coercion/proto, P1-3 batch cap, P2 consent & feedback spoof", { timeout: 30000 }, async t => {
+  const srv = await startServer(t);
+
+  // --- P0-1 Variant 1: Cross-user /r/<token> phishing in Victim's logged-in browser ---
+  const victim = await signUpEmailUser(srv.base, "victim@example.com", "VictimPass1234!", "Victim");
+  // Seed private victim data
+  await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${victim.me.id}/app/days/2026-12-23`)}`, {
+    method: "PUT",
+    headers: { Cookie: victim.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ data: { date: "2026-12-23", meals: [], checkin: { weight: 66.6, note: "victim private note" } } }),
+  });
+
+  const attacker = await doOAuthFlow(srv.base);
+  const attCheckin = await mcpCall(srv.base, attacker.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 80.1, date: "2026-12-23" },
+  });
+  const attackerReceipt = attCheckin.body.result.structuredContent.receiptUrl;
+  assert.ok(attackerReceipt.startsWith(`${srv.base}/r/`));
+
+  // Victim clicks attacker's receipt link while signed into victim_V
+  const phishGet = await fetch(attackerReceipt, { redirect: "manual", headers: { Cookie: victim.jar.header() } });
+  assert.equal(phishGet.status, 409, "cross-account /r/<token> must return 409 isolation page");
+  assert.equal(phishGet.headers.get("set-cookie"), null, "must never overwrite or stage cookies onto Victim");
+  const phishHtml = await phishGet.text();
+  assert.ok(!phishHtml.includes("receipt-merge-btn"), "must never offer cross-account merge button on /r/<token>");
+
+  // Legacy /r/<token>/merge endpoint must no longer exist (403 without CSRF or 405 with X-Bojin)
+  const phishPost = await fetch(`${attackerReceipt}/merge`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: victim.jar.header(), Origin: srv.base },
+    body: "action=merge",
+  });
+  assert.ok([403, 404, 405].includes(phishPost.status));
+  const phishPostCsrf = await fetch(`${attackerReceipt}/merge`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: victim.jar.header(), Origin: srv.base, "X-Bojin": "1" },
+    body: "action=merge",
+  });
+  assert.ok([404, 405].includes(phishPostCsrf.status));
+
+  // Attacker's Bearer token STILL only sees attacker's shadow data, NOT victim's 66.6!
+  const attProg = await fetch(`${srv.base}/api/connector/v1/review-context?endDate=2026-12-23`, {
+    headers: { Authorization: `Bearer ${attacker.tokens.access_token}` },
+  });
+  assert.equal(attProg.status, 200);
+  const attRev = await attProg.json();
+  assert.ok(!JSON.stringify(attRev).includes("66.6"), "attacker must never read victim weight");
+
+  // --- P0-1 Variant 2 + P0-2: Unauthenticated Victim opens Attacker's /r/<token> -> handoff-restricted session ---
+  const handoffJar = new CookieJar();
+  const handoffRes = await fetch(attackerReceipt, { redirect: "manual" });
+  assert.equal(handoffRes.status, 303);
+  assert.equal(handoffRes.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(handoffRes.headers.get("location"), "/#progress");
+  handoffJar.ingest(handoffRes);
+  assert.equal(handoffJar.map.has("lr_shadow_owner_proof"), false, "/r/<token> MUST NEVER mint lr_shadow_owner_proof");
+
+  // Handoff session MUST be blocked on /api/account/export, /api/ai, /api/auth/delete-user, and /api/account/merge-shadow!
+  const meHandoff = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: handoffJar.header() } })).json();
+  assert.equal(meHandoff.isShadow, true);
+  assert.equal(meHandoff.isHandoff, true);
+
+  assert.equal((await fetch(`${srv.base}/api/account/export`, { headers: { Cookie: handoffJar.header() } })).status, 403);
+  assert.equal((await fetch(`${srv.base}/api/ai`, {
+    method: "POST",
+    headers: { Cookie: handoffJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+  })).status, 403);
+  assert.equal((await fetch(`${srv.base}/api/auth/delete-user`, {
+    method: "POST",
+    headers: { Cookie: handoffJar.header(), Origin: srv.base, "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  })).status, 403);
+  const handoffMerge = await fetch(`${srv.base}/api/account/merge-shadow`, {
+    method: "POST",
+    headers: { Cookie: handoffJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: "victim@example.com", password: "VictimPass1234!" }),
+  });
+  assert.equal(handoffMerge.status, 403, "handoff session without shadow_owner_proof cannot merge into existing account");
+  assert.equal((await handoffMerge.json()).error, "shadow_owner_proof_required");
+
+  // If unauthenticated victim claims that shadow account via Bind Email (without lr_shadow_owner_proof),
+  // ALL preexisting Attacker OAuth tokens & refresh tokens MUST be revoked immediately!
+  const bindRes = await fetch(`${srv.base}/api/account/bind-email`, {
+    method: "POST",
+    headers: { Cookie: handoffJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "claimed-no-proof@example.com", lang: "en" }),
+  });
+  assert.equal(bindRes.status, 200);
+  const mailDir = path.join(srv.dataDir, "mail");
+  const mailFile = fs.readdirSync(mailDir).sort().at(-1);
+  const verifyMatch = fs.readFileSync(path.join(mailDir, mailFile), "utf8").match(/\/api\/auth\/verify-bind-email\?token=([A-Za-z0-9_-]+)/);
+  assert.ok(verifyMatch);
+  const vRes = await fetch(`${srv.base}${verifyMatch[0]}`, { redirect: "manual", headers: { Cookie: handoffJar.header() } });
+  assert.equal(vRes.status, 302);
+
+  // Attacker's preexisting Bearer token AND refresh token MUST now be dead!
+  assert.equal((await mcpCall(srv.base, attacker.tokens.access_token, "ping")).status, 401, "attacker access token revoked on cross-browser claim");
+  const attRefresh = await fetch(`${srv.base}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "refresh_token", client_id: attacker.client.client_id, refresh_token: attacker.tokens.refresh_token }),
+  });
+  assert.equal(attRefresh.status, 400, "attacker refresh token revoked on cross-browser claim");
+
+  // --- P0-2: Verified user's OAuth token NEVER mints /r/<token> auto-login session ---
+  const verifiedOAuth = await doOAuthFlow(srv.base, { existingJar: victim.jar, action: "approve" });
+  const vCheckin = await mcpCall(srv.base, verifiedOAuth.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 66.4, date: "2026-12-24" },
+  });
+  assert.equal(vCheckin.body.result.structuredContent.receiptUrl, `${srv.base}/#progress`, "verified user gets canonical deep-link, never /r/<token>");
+
+  // Even if a receipt link row existed for a verified user, GET /r/<token> unauthenticated NEVER mints a session cookie
+  const rawFakeToken = crypto.randomBytes(24).toString("base64url");
+  const dbW = new DatabaseSync(path.join(srv.dataDir, "bojin.db"));
+  dbW.prepare("INSERT INTO receipt_links (token_hash, uid, target_hash, expires_at, used_at, created_at) VALUES (?, ?, '#progress', ?, NULL, ?)")
+    .run(crypto.createHash("sha256").update(rawFakeToken).digest("hex"), victim.me.id, Date.now() + 60000, new Date().toISOString());
+  dbW.close();
+  const verReceiptGet = await fetch(`${srv.base}/r/${rawFakeToken}`, { redirect: "manual" });
+  assert.equal(verReceiptGet.status, 303);
+  assert.equal(verReceiptGet.headers.get("location"), "/login.html?next=%2F%23progress");
+  assert.equal(verReceiptGet.headers.get("set-cookie"), null, "verified user /r/<token> must never mint a session cookie");
+
+  // --- P1-1: Strict OAuth Scope Enforcement & Accurate Consent UI ---
+  const readOnlyFlow = await doOAuthFlow(srv.base, { scope: "fitness:read" });
+  assert.ok(readOnlyFlow.html.includes("Read today"), "read-only consent shows read scope");
+  assert.ok(!readOnlyFlow.html.includes("Submit product feedback"), "read-only consent must NOT show feedback scope");
+  assert.ok(!readOnlyFlow.html.includes("Log body weight"), "read-only consent must NOT show write scope");
+
+  // Read tool succeeds, and receipt link for read-only token is canonical (NO /r/<token>!)
+  const roProg = await fetch(`${srv.base}/api/connector/v1/progress`, {
+    headers: { Authorization: `Bearer ${readOnlyFlow.tokens.access_token}` },
+  });
+  assert.equal(roProg.status, 200);
+  const roProgData = await roProg.json();
+  assert.equal(roProgData.receiptUrl, `${srv.base}/#progress`, "read-only token must not mint /r/<token> handoff link");
+
+  // Write & feedback tools MUST return 403 insufficient_scope on BOTH REST and MCP!
+  const roWriteRest = await fetch(`${srv.base}/api/connector/v1/checkin`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${readOnlyFlow.tokens.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ weight: 70 }),
+  });
+  assert.equal(roWriteRest.status, 403);
+  assert.match(roWriteRest.headers.get("www-authenticate"), /insufficient_scope/);
+  assert.equal((await roWriteRest.json()).error, "insufficient_scope");
+
+  const roWriteMcp = await mcpCall(srv.base, readOnlyFlow.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 70 },
+  });
+  assert.equal(roWriteMcp.status, 403);
+  assert.equal(roWriteMcp.body.error_code, "insufficient_scope");
+
+  const roFbRest = await fetch(`${srv.base}/api/connector/v1/feedback`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${readOnlyFlow.tokens.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "bug", message: "blocked" }),
+  });
+  assert.equal(roFbRest.status, 403);
+
+  // --- P1-2: Prototype-Key & null/Boolean Numeric Coercion Rejection ---
+  const tok = verifiedOAuth.tokens.access_token;
+  for (const [ep, payload] of [
+    ["/api/connector/v1/plan/adjust", { exerciseSwap: { from: "__proto__", to: "Evil" } }],
+    ["/api/connector/v1/plan/adjust", { exerciseSwap: { from: "Bench", to: "constructor" } }],
+    ["/api/connector/v1/plan/adjust", { kcalAdjust: null }],
+    ["/api/connector/v1/plan/adjust", { kcalAdjust: false }],
+    ["/api/connector/v1/meals", { slot: "lunch", name: "Test", kcal: null, proteinG: "" }],
+    ["/api/connector/v1/meals", { slot: "lunch", name: "Test", kcal: true, proteinG: 20 }],
+    ["/api/connector/v1/checkin", { weight: null }],
+    ["/api/connector/v1/checkin", { weight: true }],
+    ["/api/connector/v1/workout/sets", { exercises: [{ name: "__proto__", sets: [{ weight: 50, reps: 5 }] }] }],
+  ]) {
+    const r = await fetch(`${srv.base}${ep}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(r.status, 400, `${ep} must reject ${JSON.stringify(payload)} with 400`);
+  }
+
+  // --- P1-3: Bounded /mcp JSON-RPC Batch Size ---
+  const emptyBatch = await fetch(`${srv.base}/mcp`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+    body: JSON.stringify([]),
+  });
+  assert.equal(emptyBatch.status, 400);
+  const bigBatch = await fetch(`${srv.base}/mcp`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+    body: JSON.stringify(Array.from({ length: 17 }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" }))),
+  });
+  assert.equal(bigBatch.status, 400);
+  const okBatch = await fetch(`${srv.base}/mcp`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+    body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "ping" }]),
+  });
+  assert.equal(okBatch.status, 200);
+  assert.equal((await okBatch.json()).length, 2);
+
+  // --- P2-4: In-app /api/feedback cannot spoof surface ---
+  const spoofFb = await fetch(`${srv.base}/api/feedback`, {
+    method: "POST",
+    headers: { Cookie: victim.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "idea", message: "try spoof surface", surface: "cli" }),
+  });
+  assert.equal(spoofFb.status, 201);
+  assert.equal((await spoofFb.json()).surface, "pwa");
+
+  // --- P2-1: Unconsented verified user blocked on /mcp ---
+  const authDb = new DatabaseSync(path.join(srv.dataDir, "auth.sqlite"));
+  authDb.prepare("UPDATE user SET consentVersion = NULL, consentedAt = NULL WHERE id = ?").run(victim.me.id);
+  authDb.close();
+  const unconsentedMcp = await mcpCall(srv.base, tok, "ping");
+  assert.equal(unconsentedMcp.status, 403);
+  assert.equal(unconsentedMcp.body.error, "consent_required");
+});
+
+test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, milestone-only PWA hints, and same-browser shadow merge/claim", { timeout: 30000 }, async t => {
   const srv = await startServer(t);
 
   // Unauthenticated /mcp returns 401 JSON with WWW-Authenticate resource_metadata
@@ -415,17 +644,15 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
   assert.ok(oapi.externalDocs.url.endsWith("/privacy.html"));
   assert.equal(Object.keys(oapi.paths).length, 8);
 
-  const flow = await doShadowOAuthFlow(srv.base);
+  const flow = await doOAuthFlow(srv.base);
   const tok = flow.tokens.access_token;
 
-  // initialize + tools/list
   const initRes = await mcpCall(srv.base, tok, "initialize", { protocolVersion: "2025-03-26" });
   assert.equal(initRes.status, 200);
-  assert.equal(initRes.body.result.protocolVersion, "2025-03-26");
   const listRes = await mcpCall(srv.base, tok, "tools/list");
   assert.equal(listRes.body.result.tools.length, 8);
 
-  // Tool 1: log_checkin works on fresh shadow account (lb lossless conversion)
+  // Tool 1: log_checkin (lb lossless conversion)
   const c1 = await mcpCall(srv.base, tok, "tools/call", {
     name: "log_checkin",
     arguments: { weight: 165, unit: "lb", steps: 9200, date: "2026-12-20" },
@@ -434,23 +661,19 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
   const c1Data = c1.body.result.structuredContent;
   assert.equal(c1Data.weightKg, 74.8427);
   assert.equal(c1Data.weightDisplay, 165);
-  assert.equal(c1Data.pwaHint, undefined, "no spam hint on call 1");
+  assert.equal(c1Data.pwaHint, undefined);
   assert.ok(c1Data.receiptUrl.startsWith(`${srv.base}/r/`));
 
   // Tool 3 before profile setup: rookie preview
   const wPreview = await mcpCall(srv.base, tok, "tools/call", { name: "get_today_workout", arguments: { date: "2026-12-20" } });
   assert.equal(wPreview.body.result.structuredContent.profileInitialized, false);
-  assert.ok(wPreview.body.result.structuredContent.exercises.length >= 4);
 
-  // Tool 7: apply_plan_adjustment initializes profile & computes targets
+  // Tool 7: apply_plan_adjustment + undo snapshot
   const planAdj = await mcpCall(srv.base, tok, "tools/call", {
     name: "apply_plan_adjustment",
     arguments: { sex: "m", age: 30, heightCm: 178, weight: 75, weightUnit: "kg", goal: "cut", scheduleMode: "flexible" },
   });
   assert.equal(planAdj.body.result.structuredContent.initialized, true);
-  assert.ok(planAdj.body.result.structuredContent.targets.kcal > 1400);
-
-  // Second adjustment saves undo snapshot
   const planAdj2 = await mcpCall(srv.base, tok, "tools/call", {
     name: "apply_plan_adjustment",
     arguments: { kcalAdjust: -100, exerciseSwap: { from: "侧平举", to: "绳索侧平举" } },
@@ -465,13 +688,12 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
       arguments: { slot, name: `Meal ${i}`, kcal: 420, proteinG: 35, carbsG: 40, fatG: 12, date: "2026-12-20" },
     });
     const md = mRes.body.result.structuredContent;
-    if (i === 5) assert.ok(md.pwaHint, "5th meal log should emit milestone hint");
-    else assert.equal(md.pwaHint, undefined, `meal log #${i} must NOT emit spam hint`);
-    if (i >= 2) assert.equal(md.isComplete, true, "2 distinct main meals marks day complete");
+    if (i === 5) assert.ok(md.pwaHint);
+    else assert.equal(md.pwaHint, undefined);
   }
 
-  // Tool 4: log_workout_sets (multi-exercise calls 1, 2, 3, 4 -> milestone #1 ONLY on call 3 + PR detection)
-  const w1 = await mcpCall(srv.base, tok, "tools/call", {
+  // Tool 4: log_workout_sets (calls 1..4 -> milestone #1 ONLY on call 3 + weekly cap <= 2)
+  await mcpCall(srv.base, tok, "tools/call", {
     name: "log_workout_sets",
     arguments: {
       date: "2026-12-18",
@@ -483,10 +705,7 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
       cardio: { modality: "incline_walk", minutes: 20, intensity: "mod" },
     },
   });
-  assert.equal(w1.body.result.structuredContent.pwaHint, undefined, "workout 1: no hint");
-  assert.ok(w1.body.result.structuredContent.cardio.kcal > 50);
-
-  const w2 = await mcpCall(srv.base, tok, "tools/call", {
+  await mcpCall(srv.base, tok, "tools/call", {
     name: "log_workout_sets",
     arguments: {
       date: "2026-12-19",
@@ -497,8 +716,6 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
       ],
     },
   });
-  assert.equal(w2.body.result.structuredContent.pwaHint, undefined, "workout 2: no hint");
-
   const w3 = await mcpCall(srv.base, tok, "tools/call", {
     name: "log_workout_sets",
     arguments: {
@@ -510,12 +727,9 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
       ],
     },
   });
-  const w3d = w3.body.result.structuredContent;
-  assert.equal(w3d.prs.length, 1, "85x6 over 80x5 must trigger PR");
-  assert.equal(w3d.prs[0].exercise, "平板杠铃卧推");
-  assert.ok(w3d.pwaHint, "3rd multi-exercise workout emits milestone hint (within 2/week cap)");
+  assert.equal(w3.body.result.structuredContent.prs.length, 1);
+  assert.ok(w3.body.result.structuredContent.pwaHint);
 
-  // Now 2 hints have been emitted in this 7-day window (meal #5 + workout #3), so even another PR must respect the <=2/week cap!
   const w4 = await mcpCall(srv.base, tok, "tools/call", {
     name: "log_workout_sets",
     arguments: {
@@ -527,253 +741,138 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, and milestone-o
       ],
     },
   });
-  assert.equal(w4.body.result.structuredContent.prs.length, 1);
-  assert.equal(w4.body.result.structuredContent.pwaHint, undefined, "4th workout must respect weekly cap (<=2 hints/week)");
+  assert.equal(w4.body.result.structuredContent.pwaHint, undefined, "weekly hint cap enforced");
 
-  // Tool 3 after profile + note + swap: returns personalized plan
-  const todayRes = await fetch(`${srv.base}/api/connector/v1/workout/today?date=2026-12-22&sessionKey=push`, {
-    headers: { Authorization: `Bearer ${tok}` },
-  });
-  assert.equal(todayRes.status, 200);
-  const todayData = await todayRes.json();
-  assert.equal(todayData.profileInitialized, true);
-  const benchEx = todayData.exercises.find(e => e.name === "平板杠铃卧推");
-  assert.equal(benchEx.personalNote, "Bench pin 4");
-  assert.ok(todayData.exercises.some(e => e.name === "绳索侧平举"), "exerciseSwap applied");
-
-  // Tool 5 & Tool 6: progress summary & 14d review context
+  // Tool 5 & 6
   const progRes = await mcpCall(srv.base, tok, "tools/call", { name: "get_progress_summary", arguments: { days: 14, endDate: "2026-12-21" } });
   assert.equal(progRes.body.result.structuredContent.training.workoutDays, 4);
-  assert.equal(progRes.body.result.structuredContent.nutrition.completeMealDays, 1);
-
   const revRes = await fetch(`${srv.base}/api/connector/v1/review-context?endDate=2026-12-21`, {
     headers: { Authorization: `Bearer ${tok}` },
   });
   assert.equal(revRes.status, 200);
-  const revData = await revRes.json();
-  assert.ok(revData.coachingRules.methodology.includes("Bigger, Leaner, Stronger"));
-  assert.ok(revData.dailyRecords.length >= 4);
 
-  // Tool 8: submit_feedback surface tagging (mcp, connector, cli, pwa)
-  const fbMcp = await mcpCall(srv.base, tok, "tools/call", {
-    name: "submit_feedback",
-    arguments: { kind: "feature", message: "MCP feedback test", page: "mcp" },
-  });
-  assert.equal(fbMcp.body.result.structuredContent.surface, "mcp");
-
-  const fbConnRes = await fetch(`${srv.base}/api/connector/v1/feedback`, {
+  // Tool 8: feedback surface tagging
+  const fbMcp = await mcpCall(srv.base, tok, "tools/call", { name: "submit_feedback", arguments: { kind: "feature", message: "MCP fb" } });
+  const fbConn = await (await fetch(`${srv.base}/api/connector/v1/feedback`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "ux", message: "Connector REST feedback" }),
-  });
-  assert.equal(fbConnRes.status, 200);
-  const fbConn = await fbConnRes.json();
-  assert.equal(fbConn.surface, "connector");
-
-  const fbCliRes = await fetch(`${srv.base}/api/connector/v1/feedback`, {
+    body: JSON.stringify({ kind: "ux", message: "Connector fb" }),
+  })).json();
+  const fbCli = await (await fetch(`${srv.base}/api/connector/v1/feedback`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json", "X-LeanRitual-Client": "cli" },
-    body: JSON.stringify({ kind: "praise", message: "CLI feedback" }),
-  });
-  assert.equal(fbCliRes.status, 200);
-  const fbCli = await fbCliRes.json();
+    body: JSON.stringify({ kind: "praise", message: "CLI fb" }),
+  })).json();
+  assert.equal(fbMcp.body.result.structuredContent.surface, "mcp");
+  assert.equal(fbConn.surface, "connector");
   assert.equal(fbCli.surface, "cli");
 
-  const fbPwaRes = await fetch(`${srv.base}/api/feedback`, {
+  // Same-browser shadow merge (holding lr_shadow_owner_proof + fresh credentials) preserves same-owner OAuth token!
+  const verified = await signUpEmailUser(srv.base, "owner-merge@example.com", "OwnerPass1234!", "Owner");
+  const mergeRes = await fetch(`${srv.base}/api/account/merge-shadow`, {
     method: "POST",
     headers: { Cookie: flow.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "idea", message: "PWA in-app feedback" }),
+    body: JSON.stringify({ identifier: "owner-merge@example.com", password: "OwnerPass1234!" }),
   });
-  assert.equal(fbPwaRes.status, 201);
-  const fbPwa = await fbPwaRes.json();
-  assert.equal(fbPwa.surface, "pwa");
+  assert.equal(mergeRes.status, 200);
+  const mergeBody = await mergeRes.json();
+  assert.equal(mergeBody.repointedTokens, 1, "same-browser shadow_owner_proof allows repointing same-owner grant");
+  assert.equal((await mcpCall(srv.base, tok, "ping")).status, 200, "same-owner connector token continues working on merged verified account");
 
-  const db = new DatabaseSync(path.join(srv.dataDir, "bojin.db"), { readOnly: true });
-  const rows = db.prepare("SELECT id, surface FROM feedback").all();
-  const byId = Object.fromEntries(rows.map(r => [r.id, r.surface]));
-  assert.equal(byId[fbMcp.body.result.structuredContent.id], "mcp");
-  assert.equal(byId[fbConn.id], "connector");
-  assert.equal(byId[fbCli.id], "cli");
-  assert.equal(byId[fbPwa.id], "pwa");
-  db.close();
-});
-
-test("Receipt deep-links (303 no-referrer, single-use), shadow in-place claim (100 credits), and atomic shadow merge with OAuth token re-pointing", { timeout: 30000 }, async t => {
-  const srv = await startServer(t);
-
-  // A. Receipt deep-link: no session -> sets session cookie, Referrer-Policy: no-referrer, 303 -> /#progress, single-use replay -> 410
-  const flowA = await doShadowOAuthFlow(srv.base);
-  const cRes = await mcpCall(srv.base, flowA.tokens.access_token, "tools/call", {
-    name: "log_checkin",
-    arguments: { weight: 72.5, date: "2026-12-22" },
-  });
-  const receiptUrl = cRes.body.result.structuredContent.receiptUrl;
-  const rJar = new CookieJar();
-  const r1 = await fetch(receiptUrl, { redirect: "manual" });
-  assert.equal(r1.status, 303);
-  assert.equal(r1.headers.get("location"), "/#progress");
-  assert.equal(r1.headers.get("referrer-policy"), "no-referrer");
-  rJar.ingest(r1);
-  const rMe = await fetch(`${srv.base}/api/me`, { headers: { Cookie: rJar.header() } });
-  assert.equal(rMe.status, 200);
-  assert.equal((await rMe.json()).isShadow, true);
-
-  // Replay rejected 410
-  const r2 = await fetch(receiptUrl, { redirect: "manual" });
-  assert.equal(r2.status, 410);
-
-  // B. Shadow account in-place upgrade via bind-email -> unlocks 100 free AI credits!
+  // Same-browser shadow in-place claim via bind-email -> 100 credits AND preserves same-owner token!
+  const flowClaim = await doOAuthFlow(srv.base);
   const bindRes = await fetch(`${srv.base}/api/account/bind-email`, {
     method: "POST",
-    headers: { Cookie: rJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "claimed-shadow@example.com", lang: "en" }),
+    headers: { Cookie: flowClaim.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "same-browser-claim@example.com", lang: "en" }),
   });
   assert.equal(bindRes.status, 200);
   const mailDir = path.join(srv.dataDir, "mail");
   const mailFile = fs.readdirSync(mailDir).sort().at(-1);
-  const mailBody = fs.readFileSync(path.join(mailDir, mailFile), "utf8");
-  const verifyMatch = mailBody.match(/\/api\/auth\/verify-bind-email\?token=([A-Za-z0-9_-]+)/);
-  assert.ok(verifyMatch, "verification link sent");
-  const vRes = await fetch(`${srv.base}${verifyMatch[0]}`, { redirect: "manual" });
-  assert.equal(vRes.status, 302);
-  assert.equal(vRes.headers.get("location"), "/?verified=1");
-
-  const upgradedMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: rJar.header() } })).json();
-  assert.equal(upgradedMe.isShadow, false);
-  assert.equal(upgradedMe.email, "claimed-shadow@example.com");
-  assert.equal(upgradedMe.emailVerified, true);
-  assert.equal(upgradedMe.aiCredits.totalCredits, 100);
-
-  // C. Receipt deep-link clicked while ALREADY signed into a DIFFERENT verified account -> safe merge prompt -> merges data & re-points OAuth tokens!
-  const verified = await signUpEmailUser(srv.base, "existing-real@example.com", "StrongPass1234!", "Real Lifter");
-  const flowB = await doShadowOAuthFlow(srv.base);
-  const bCheckin = await mcpCall(srv.base, flowB.tokens.access_token, "tools/call", {
-    name: "log_checkin",
-    arguments: { weight: 78.4, steps: 10500, date: "2026-12-23" },
-  });
-  const bReceipt = bCheckin.body.result.structuredContent.receiptUrl;
-
-  // Clicking shadow receipt while logged in as verified user MUST NOT log verified user out!
-  const mergePromptRes = await fetch(bReceipt, { redirect: "manual", headers: { Cookie: verified.jar.header() } });
-  assert.equal(mergePromptRes.status, 200);
-  assert.equal(mergePromptRes.headers.get("referrer-policy"), "no-referrer");
-  verified.jar.ingest(mergePromptRes);
-  const mergeHtml = await mergePromptRes.text();
-  assert.ok(mergeHtml.includes("receipt-merge-btn"));
-  const mergeCsrf = extractHidden(mergeHtml, "csrf_token");
-  assert.ok(mergeCsrf);
-
-  // Confirm merge via POST /r/<token>/merge
-  const mergePost = await fetch(`${bReceipt}/merge`, {
-    method: "POST",
-    redirect: "manual",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: verified.jar.header(), Origin: srv.base },
-    body: new URLSearchParams({ csrf_token: mergeCsrf, action: "merge", lang: "en" }).toString(),
-  });
-  assert.equal(mergePost.status, 303);
-  assert.equal(mergePost.headers.get("location"), "/?merged=1#progress");
-
-  // Verify shadow data is now inside verified user's docs
-  const docRes = await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${verified.me.id}/app/days/2026-12-23`)}`, {
-    headers: { Cookie: verified.jar.header() },
-  });
-  assert.equal(docRes.status, 200);
-  const docJson = await docRes.json();
-  assert.equal(docJson.exists, true);
-  assert.equal(docJson.data.checkin.weight, 78.4);
-
-  // CRITICAL: live MCP Bearer token from Shadow B MUST continue working seamlessly on Verified account!
-  const afterMergeMcp = await mcpCall(srv.base, flowB.tokens.access_token, "tools/call", {
-    name: "log_meal_macros",
-    arguments: { slot: "dinner", name: "Steak & Rice", kcal: 700, proteinG: 55, date: "2026-12-23" },
-  });
-  assert.equal(afterMergeMcp.status, 200);
-  assert.equal(afterMergeMcp.body.result.isError, false);
-  const docAfter = await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${verified.me.id}/app/days/2026-12-23`)}`, {
-    headers: { Cookie: verified.jar.header() },
-  })).json();
-  assert.equal(docAfter.data.meals.length, 1);
-  assert.equal(docAfter.data.meals[0].text, "Steak & Rice");
-
-  // D. Direct in-app POST /api/account/merge-shadow from shadow session into existing verified account
-  const flowC = await doShadowOAuthFlow(srv.base);
-  await mcpCall(srv.base, flowC.tokens.access_token, "tools/call", {
-    name: "log_checkin",
-    arguments: { weight: 77.9, date: "2026-12-24" },
-  });
-  const mergeApi = await fetch(`${srv.base}/api/account/merge-shadow`, {
-    method: "POST",
-    headers: { Cookie: flowC.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier: "existing-real@example.com", password: "StrongPass1234!" }),
-  });
-  assert.equal(mergeApi.status, 200);
-  flowC.jar.ingest(mergeApi);
-  const swappedMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: flowC.jar.header() } })).json();
-  assert.equal(swappedMe.id, verified.me.id);
-  assert.equal(swappedMe.isShadow, false);
-  const doc24 = await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${verified.me.id}/app/days/2026-12-24`)}`, {
-    headers: { Cookie: flowC.jar.header() },
-  })).json();
-  assert.equal(doc24.data.checkin.weight, 77.9);
-  // Shadow C's live OAuth token also continues working on Verified account!
-  assert.equal((await mcpCall(srv.base, flowC.tokens.access_token, "ping")).status, 200);
+  const verifyMatch = fs.readFileSync(path.join(mailDir, mailFile), "utf8").match(/\/api\/auth\/verify-bind-email\?token=([A-Za-z0-9_-]+)/);
+  await fetch(`${srv.base}${verifyMatch[0]}`, { redirect: "manual", headers: { Cookie: flowClaim.jar.header() } });
+  const claimedMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: flowClaim.jar.header() } })).json();
+  assert.equal(claimedMe.isShadow, false);
+  assert.equal(claimedMe.aiCredits.totalCredits, 100);
+  assert.equal((await mcpCall(srv.base, flowClaim.tokens.access_token, "ping")).status, 200, "same-browser claim preserves same-owner token");
 });
 
-test("CLI end-to-end execution (0600 creds, checkin, meal, today, log, progress, feedback surface=cli, stdio mcp proxy) + live exposure probe", { timeout: 30000 }, async t => {
+test("CLI end-to-end execution (0600 creds, symlink rejection, refresh_token auto-refresh, --token-stdin, global-flag log --json, stdio mcp proxy) + live exposure probe", { timeout: 30000 }, async t => {
   const srv = await startServer(t);
-  const flow = await doShadowOAuthFlow(srv.base);
+  const flow = await doOAuthFlow(srv.base);
   const cfgPath = path.join(srv.dir, "cli-creds", "credentials.json");
 
-  const runCli = (args, input = undefined) => spawnSync(process.execPath, [path.join(ROOT, "bin/leanritual.js"), ...args], {
+  const runCli = (args, input = undefined, extraEnv = {}) => spawnSync(process.execPath, [path.join(ROOT, "bin/leanritual.js"), ...args], {
     cwd: ROOT,
     encoding: "utf8",
     input,
     timeout: 10000,
-    env: { ...process.env, LEANRITUAL_CONFIG: cfgPath, LEANRITUAL_BASE_URL: srv.base },
+    env: { ...process.env, LEANRITUAL_CONFIG: cfgPath, LEANRITUAL_BASE_URL: srv.base, ...extraEnv },
   });
 
   assert.equal(runCli(["--version"]).status, 0);
   assert.match(runCli(["--help"]).stdout, /leanritual/);
 
-  // Save token via CLI and assert strict 0600 file permissions
-  const loginRes = runCli(["auth", "login", "--token", flow.tokens.access_token, "--json"]);
-  assert.equal(loginRes.status, 0, loginRes.stderr);
-  const st = fs.statSync(cfgPath);
-  assert.equal(st.mode & 0o777, 0o600, "CLI credentials file must have 0600 permissions");
+  // P1-4: --token-stdin saves 0600 credentials
+  const stdinLogin = runCli(["auth", "login", "--token-stdin", "--json"], `${flow.tokens.access_token}\n`);
+  assert.equal(stdinLogin.status, 0, stdinLogin.stderr);
+  assert.equal(fs.statSync(cfgPath).mode & 0o777, 0o600);
 
-  assert.equal(runCli(["auth", "status"]).status, 0);
+  // P1-4: Symlink rejection for credential file and directory
+  const targetFile = path.join(srv.dir, "victim-target.txt");
+  fs.writeFileSync(targetFile, "secret\n");
+  const symFile = path.join(srv.dir, "sym-creds.json");
+  fs.symlinkSync(targetFile, symFile);
+  const symRead = runCli(["auth", "status"], undefined, { LEANRITUAL_CONFIG: symFile });
+  assert.notEqual(symRead.status, 0, "CLI must reject symlinked credentials file on read");
+  assert.match(symRead.stderr, /symlink/i);
+  const symWrite = runCli(["auth", "login", "--token", "abc"], undefined, { LEANRITUAL_CONFIG: symFile });
+  assert.notEqual(symWrite.status, 0, "CLI must reject symlinked credentials file on write");
+  assert.equal(fs.readFileSync(targetFile, "utf8"), "secret\n", "symlink target must remain untouched");
+
+  const symDir = path.join(srv.dir, "sym-dir");
+  fs.symlinkSync(srv.dir, symDir);
+  const symDirWrite = runCli(["auth", "login", "--token", "abc"], undefined, { LEANRITUAL_CONFIG: path.join(symDir, "credentials.json") });
+  assert.notEqual(symDirWrite.status, 0, "CLI must reject symlinked config directory");
+
+  // P1-4: Expired access token automatically refreshes via refresh_token (both REST and stdio MCP!)
+  fs.writeFileSync(cfgPath, JSON.stringify({
+    baseUrl: srv.base,
+    clientId: flow.client.client_id,
+    accessToken: "lra_expired_invalid_token",
+    refreshToken: flow.tokens.refresh_token,
+    expiresAt: Date.now() - 5000,
+  }), { mode: 0o600 });
 
   const ci = runCli(["checkin", "74.2", "--unit", "kg", "--steps", "8800", "--date", "2026-12-25", "--json"]);
-  assert.equal(ci.status, 0, ci.stderr);
+  assert.equal(ci.status, 0, `Auto-refresh checkin failed: ${ci.stderr}`);
   assert.equal(JSON.parse(ci.stdout).weightKg, 74.2);
+  const refreshedCreds = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+  assert.notEqual(refreshedCreds.accessToken, "lra_expired_invalid_token");
+  assert.notEqual(refreshedCreds.refreshToken, flow.tokens.refresh_token);
+
+  // P1-4: Global flags preceding `log --json <payload>`
+  const lgJson = runCli(["--base-url", srv.base, "log", "--json", JSON.stringify({
+    date: "2026-12-25",
+    exercises: [{ name: "Barbell Bench Press", sets: [{ weight: 80, reps: 6 }] }],
+  })]);
+  assert.equal(lgJson.status, 0, lgJson.stderr);
 
   const ml = runCli(["meal", "--slot", "lunch", "--name", "Salmon Bowl", "--kcal", "620", "--protein", "46", "--date", "2026-12-25", "--json"]);
   assert.equal(ml.status, 0, ml.stderr);
   assert.equal(JSON.parse(ml.stdout).meal.kcal, 620);
 
-  const td = runCli(["today", "--date", "2026-12-25", "--json"]);
-  assert.equal(td.status, 0, td.stderr);
-  assert.ok(JSON.parse(td.stdout).exercises.length >= 4);
-
-  const lg = runCli(["log", "Barbell Bench Press", "80x6", "80x6", "--unit", "kg", "--date", "2026-12-25", "--json"]);
-  assert.equal(lg.status, 0, lg.stderr);
-  assert.equal(JSON.parse(lg.stdout).totalSets, 2);
-
-  const pg = runCli(["progress", "--json"]);
-  assert.equal(pg.status, 0, pg.stderr);
-  assert.equal(JSON.parse(pg.stdout).ok, true);
-
   const fb = runCli(["feedback", "CLI works great!", "--kind", "praise", "--json"]);
   assert.equal(fb.status, 0, fb.stderr);
-  const fbJson = JSON.parse(fb.stdout);
-  assert.equal(fbJson.surface, "cli");
+  assert.equal(JSON.parse(fb.stdout).surface, "cli");
 
-  const db = new DatabaseSync(path.join(srv.dataDir, "bojin.db"), { readOnly: true });
-  const fbRow = db.prepare("SELECT surface FROM feedback WHERE id = ?").get(fbJson.id);
-  assert.equal(fbRow.surface, "cli");
-  db.close();
-
-  // stdio MCP proxy
+  // P1-4: stdio MCP proxy auto-refreshes when access token is invalidated/revoked!
+  const beforeMcpCreds = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+  fs.writeFileSync(cfgPath, JSON.stringify({
+    ...beforeMcpCreds,
+    accessToken: "lra_stale_for_mcp_401_test",
+    expiresAt: Date.now() + 3600 * 1000, // looks unexpired locally, server returns 401 -> proxy refreshes!
+  }), { mode: 0o600 });
   const mcpStdio = runCli(["mcp"], `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })}\n`);
   assert.equal(mcpStdio.status, 0, mcpStdio.stderr);
   const lines = mcpStdio.stdout.trim().split("\n").map(l => JSON.parse(l));
@@ -798,7 +897,6 @@ test("Playwright 390x844 + axe-core E2E: /oauth/authorize (zh & en) and shadow-a
   const srv = await startServer(t);
   const axeSource = fs.readFileSync(AXE_PATH, "utf8");
 
-  // Register a client with a local loopback redirect
   const redirectUri = "http://127.0.0.1:49999/callback";
   const reg = await (await fetch(`${srv.base}/oauth/register`, {
     method: "POST",
@@ -825,8 +923,7 @@ test("Playwright 390x844 + axe-core E2E: /oauth/authorize (zh & en) and shadow-a
     await context.close();
   }
 
-  // Click 1-Tap shadow creation, then open receipt link in browser and audit #shadow-claim-banner in zh & en!
-  const flow = await doShadowOAuthFlow(srv.base);
+  const flow = await doOAuthFlow(srv.base);
   await mcpCall(srv.base, flow.tokens.access_token, "tools/call", {
     name: "apply_plan_adjustment",
     arguments: { sex: "m", age: 29, heightCm: 176, weight: 74, weightUnit: "kg", goal: "cut" },

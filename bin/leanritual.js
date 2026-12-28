@@ -17,21 +17,21 @@ Usage:
   leanritual <command> [options]
 
 Commands:
-  auth login [--token <tok>] [--no-open]   Sign in via OAuth 2.1 PKCE (127.0.0.1 loopback) or save token
-  auth status                              Show current authentication & config path
-  auth logout                              Revoke token and delete local credentials
+  auth login [--token <tok> | --token-stdin] [--no-open]   Sign in via OAuth 2.1 PKCE (127.0.0.1 loopback) or save token
+  auth status                                              Show current authentication & config path
+  auth logout                                              Revoke token and delete local credentials
   checkin <weight> [--unit kg|lb] [--steps N] [--bf N] [--sleep N] [--date YYYY-MM-DD] [--note TEXT]
   meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n> [--carbs <n>] [--fat <n>] [--date YYYY-MM-DD]
-  today [--date YYYY-MM-DD] [--unit kg|lb] Show today's workout & double-progression targets
+  today [--date YYYY-MM-DD] [--unit kg|lb]                 Show today's workout & double-progression targets
   log <exercise> <set_spec...> [--unit kg|lb] [--date YYYY-MM-DD] [--note TEXT]
-  log --json <json_payload>                Log multi-exercise workout or cardio from JSON
-  progress [--days N] [--unit kg|lb]       Show 7-day weight trend, macro adherence & PRs
+  log --json <json_payload>                                Log multi-exercise workout or cardio from JSON
+  progress [--days N] [--unit kg|lb]                       Show 7-day weight trend, macro adherence & PRs
   feedback <message> [--kind bug|ux|feature|praise|error_report] [--page TEXT]
-  mcp                                      Run stdio JSON-RPC 2.0 proxy to remote /mcp
+  mcp                                                      Run stdio JSON-RPC 2.0 proxy to remote /mcp
 
 Global options:
   --base-url <url>   Server base URL (env: LEANRITUAL_BASE_URL, default: ${DEFAULT_BASE_URL})
-  --token <token>    Override Bearer token (env: LEANRITUAL_TOKEN)
+  --token <token>    Override Bearer token (prefer LEANRITUAL_TOKEN env var to avoid argv exposure)
   --config <path>    Credentials file path (env: LEANRITUAL_CONFIG, default: ~/.config/leanritual/credentials.json)
   --json             Print raw JSON output
   -v, --version      Show version
@@ -48,22 +48,54 @@ function defaultConfigPath(env = process.env) {
   return path.join(xdg, "leanritual", "credentials.json");
 }
 
+function assertNoSymlinkPath(cfgPath) {
+  const dir = path.dirname(cfgPath);
+  for (const target of [dir, cfgPath]) {
+    try {
+      const st = fs.lstatSync(target);
+      if (st.isSymbolicLink()) {
+        throw new Error(`Refusing to use symlinked credentials path: ${target}`);
+      }
+    } catch (err) {
+      if (err && err.code === "ENOENT") continue;
+      throw err;
+    }
+  }
+}
+
 function readCredentials(cfgPath) {
+  assertNoSymlinkPath(cfgPath);
+  let fd;
   try {
-    if (!fs.existsSync(cfgPath)) return null;
-    const data = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+    fd = fs.openSync(cfgPath, flags);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) throw new Error(`Credentials path is not a regular file: ${cfgPath}`);
+    const raw = fs.readFileSync(fd, "utf8");
+    const data = JSON.parse(raw);
     return data && typeof data === "object" ? data : null;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    if (err && (err.code === "ELOOP" || /symlink/i.test(err.message))) {
+      throw new Error(`Refusing to read symlinked credentials file: ${cfgPath}`);
+    }
+    throw err;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
   }
 }
 
 function writeCredentials(cfgPath, data) {
+  assertNoSymlinkPath(cfgPath);
   const dir = path.dirname(cfgPath);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  assertNoSymlinkPath(cfgPath);
   try { fs.chmodSync(dir, 0o700); } catch {}
   const tmp = `${cfgPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
-  const fd = fs.openSync(tmp, "wx", 0o600);
+  const openFlags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(tmp, openFlags, 0o600);
   try {
     fs.writeFileSync(fd, JSON.stringify(data, null, 2) + "\n", "utf8");
     fs.fsyncSync(fd);
@@ -71,6 +103,7 @@ function writeCredentials(cfgPath, data) {
     fs.closeSync(fd);
   }
   try { fs.chmodSync(tmp, 0o600); } catch {}
+  assertNoSymlinkPath(cfgPath);
   fs.renameSync(tmp, cfgPath);
   try { fs.chmodSync(cfgPath, 0o600); } catch {}
 }
@@ -88,10 +121,23 @@ function parseArgv(argv) {
       flags.help = true;
     } else if (a === "-v" || a === "--version") {
       flags.version = true;
-    } else if (a === "--json" && (i + 1 >= argv.length || argv[i + 1].startsWith("-") || argv[0] !== "log")) {
-      flags.jsonOut = true;
     } else if (a === "--no-open") {
       flags.noOpen = true;
+    } else if (a === "--token-stdin") {
+      flags.tokenStdin = true;
+    } else if (a === "--json") {
+      const next = argv[i + 1];
+      // Distinguish `log --json '{"exercises":...}'` from global output `--json` regardless of flag order.
+      if (positionals[0] === "log" && typeof next === "string" && next.trim().startsWith("{")) {
+        flags.logPayloadJson = next;
+        i++;
+      } else {
+        flags.jsonOut = true;
+      }
+    } else if (a.startsWith("--json=")) {
+      const val = a.slice("--json=".length);
+      if (positionals[0] === "log" && val.trim().startsWith("{")) flags.logPayloadJson = val;
+      else flags.jsonOut = true;
     } else if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq > 2) {
@@ -114,10 +160,15 @@ function parseArgv(argv) {
 }
 
 function openBrowser(url) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   try {
-    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+    if (process.platform === "win32") {
+      // Avoid cmd.exe '&' metacharacter splitting on OAuth query strings.
+      const child = spawn("rundll32", ["url.dll,FileProtocolHandler", url], { stdio: "ignore", detached: true, shell: false });
+      child.unref();
+      return;
+    }
+    const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+    const child = spawn(cmd, [url], { stdio: "ignore", detached: true, shell: false });
     child.unref();
   } catch {}
 }
@@ -133,74 +184,107 @@ function parseSetSpec(spec) {
   return { weight: Number(m[1]), reps: Number(m[2]) };
 }
 
-async function resolveAuth({ flags, cfgPath, baseUrl }) {
+async function refreshStoredCredentials(cfgPath, creds, effectiveBase) {
+  if (!creds?.refreshToken || !creds?.clientId) return null;
+  const resp = await fetch(`${effectiveBase.replace(/\/$/, "")}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-LeanRitual-Client": "cli" },
+    body: JSON.stringify({
+      grant_type: "refresh_token",
+      client_id: creds.clientId,
+      refresh_token: creds.refreshToken,
+    }),
+  });
+  if (!resp.ok) return null;
+  const refreshed = await resp.json().catch(() => null);
+  if (!refreshed?.access_token) return null;
+  const updated = {
+    ...creds,
+    baseUrl: effectiveBase,
+    accessToken: refreshed.access_token,
+    refreshToken: refreshed.refresh_token || creds.refreshToken,
+    expiresAt: Date.now() + (Number(refreshed.expires_in) || 3600) * 1000,
+    refreshedAt: new Date().toISOString(),
+  };
+  writeCredentials(cfgPath, updated);
+  return updated;
+}
+
+async function resolveAuth({ flags, cfgPath, baseUrl, forceRefresh = false }) {
   if (typeof flags.token === "string" && flags.token.trim()) {
-    return { token: flags.token.trim(), baseUrl };
+    return { token: flags.token.trim(), baseUrl, canRefresh: false };
   }
   if (process.env.LEANRITUAL_TOKEN && process.env.LEANRITUAL_TOKEN.trim()) {
-    return { token: process.env.LEANRITUAL_TOKEN.trim(), baseUrl };
+    return { token: process.env.LEANRITUAL_TOKEN.trim(), baseUrl, canRefresh: false };
   }
   const creds = readCredentials(cfgPath);
   if (!creds || !creds.accessToken) {
-    throw new Error(`Not authenticated. Run "leanritual auth login" or pass --token / LEANRITUAL_TOKEN.`);
+    throw new Error(`Not authenticated. Run "leanritual auth login" or pass LEANRITUAL_TOKEN / --token.`);
   }
   const effectiveBase = baseUrl || creds.baseUrl || DEFAULT_BASE_URL;
-  if (creds.refreshToken && creds.clientId && creds.expiresAt && Date.now() >= creds.expiresAt - 60000) {
-    const resp = await fetch(`${effectiveBase.replace(/\/$/, "")}/oauth/token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-LeanRitual-Client": "cli" },
-      body: JSON.stringify({
-        grant_type: "refresh_token",
-        client_id: creds.clientId,
-        refresh_token: creds.refreshToken,
-      }),
-    });
-    if (resp.ok) {
-      const refreshed = await resp.json();
-      const updated = {
-        ...creds,
-        baseUrl: effectiveBase,
-        accessToken: refreshed.access_token,
-        refreshToken: refreshed.refresh_token || creds.refreshToken,
-        expiresAt: Date.now() + (Number(refreshed.expires_in) || 3600) * 1000,
-      };
-      writeCredentials(cfgPath, updated);
-      return { token: updated.accessToken, baseUrl: effectiveBase };
+  const canRefresh = Boolean(creds.refreshToken && creds.clientId);
+  const expired = Boolean(creds.expiresAt && Date.now() >= creds.expiresAt - 60000);
+  if (canRefresh && (forceRefresh || expired)) {
+    const updated = await refreshStoredCredentials(cfgPath, creds, effectiveBase);
+    if (updated) {
+      return { token: updated.accessToken, baseUrl: effectiveBase, canRefresh: true };
+    }
+    if (forceRefresh) {
+      throw new Error("Failed to refresh expired access token. Run \"leanritual auth login\" again.");
     }
   }
-  return { token: creds.accessToken, baseUrl: effectiveBase };
+  return { token: creds.accessToken, baseUrl: effectiveBase, canRefresh };
 }
 
-async function apiRequest({ baseUrl, token, method, apiPath, body, query }) {
-  const url = new URL(apiPath, baseUrl.replace(/\/$/, "") + "/");
-  if (query) {
-    for (const [k, v] of Object.entries(query)) {
-      if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+async function apiRequest({ flags, cfgPath, baseUrl, method, apiPath, body, query }) {
+  let auth = await resolveAuth({ flags, cfgPath, baseUrl });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const url = new URL(apiPath, auth.baseUrl.replace(/\/$/, "") + "/");
+    if (query) {
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+      }
     }
+    const headers = {
+      Authorization: `Bearer ${auth.token}`,
+      "X-LeanRitual-Client": "cli",
+      Accept: "application/json",
+    };
+    let payload;
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body);
+    }
+    const res = await fetch(url, { method, headers, body: payload });
+    if (res.status === 401 && attempt === 0 && auth.canRefresh) {
+      auth = await resolveAuth({ flags, cfgPath, baseUrl: auth.baseUrl, forceRefresh: true });
+      continue;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || data.error_description || data.error || `HTTP ${res.status}`);
+    }
+    return data;
   }
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "X-LeanRitual-Client": "cli",
-    Accept: "application/json",
-  };
-  let payload;
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    payload = JSON.stringify(body);
-  }
-  const res = await fetch(url, { method, headers, body: payload });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.message || data.error_description || data.error || `HTTP ${res.status}`);
-  }
-  return data;
+  throw new Error("Authentication failed after token refresh");
+}
+
+async function readTokenFromStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8").trim();
 }
 
 async function runAuthLogin({ flags, cfgPath, baseUrl }) {
-  if (typeof flags.token === "string" && flags.token.trim()) {
+  let directToken = typeof flags.token === "string" && flags.token.trim() ? flags.token.trim() : "";
+  if (!directToken && flags.tokenStdin) {
+    directToken = await readTokenFromStdin();
+    if (!directToken) throw new Error("No token received on stdin");
+  }
+  if (directToken) {
     writeCredentials(cfgPath, {
       baseUrl,
-      accessToken: flags.token.trim(),
+      accessToken: directToken,
       savedAt: new Date().toISOString(),
     });
     const out = { ok: true, configPath: cfgPath, baseUrl, mode: "token" };
@@ -317,23 +401,33 @@ async function runAuthLogin({ flags, cfgPath, baseUrl }) {
 }
 
 async function runStdioMcpProxy({ flags, cfgPath, baseUrl }) {
-  const auth = await resolveAuth({ flags, cfgPath, baseUrl });
-  const mcpUrl = `${auth.baseUrl.replace(/\/$/, "")}/mcp`;
+  // Validate credentials upfront; refresh dynamically per message or on 401 so long-lived sessions never expire.
+  await resolveAuth({ flags, cfgPath, baseUrl });
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const rawLine of rl) {
     const line = rawLine.trim();
     if (!line) continue;
     try {
-      const res = await fetch(mcpUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${auth.token}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-LeanRitual-Client": "cli",
-        },
-        body: line,
-      });
+      let auth = await resolveAuth({ flags, cfgPath, baseUrl });
+      let res;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const mcpUrl = `${auth.baseUrl.replace(/\/$/, "")}/mcp`;
+        res = await fetch(mcpUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${auth.token}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-LeanRitual-Client": "cli",
+          },
+          body: line,
+        });
+        if (res.status === 401 && attempt === 0 && auth.canRefresh) {
+          auth = await resolveAuth({ flags, cfgPath, baseUrl: auth.baseUrl, forceRefresh: true });
+          continue;
+        }
+        break;
+      }
       if (res.status === 202) continue;
       const text = await res.text();
       if (text.trim()) process.stdout.write(text.trim() + "\n");
@@ -371,9 +465,14 @@ async function main() {
   const cfgPath = typeof flags.config === "string" && flags.config.trim()
     ? path.resolve(flags.config.trim())
     : defaultConfigPath();
+  let existingCreds = null;
+  try { existingCreds = readCredentials(cfgPath); } catch (err) {
+    // Re-throw symlink security errors immediately!
+    if (/symlink/i.test(String(err.message))) throw err;
+  }
   const baseUrl = (typeof flags["base-url"] === "string" && flags["base-url"].trim())
     || (process.env.LEANRITUAL_BASE_URL && process.env.LEANRITUAL_BASE_URL.trim())
-    || (readCredentials(cfgPath)?.baseUrl)
+    || (existingCreds?.baseUrl)
     || DEFAULT_BASE_URL;
 
   const cmd = positionals[0];
@@ -405,6 +504,7 @@ async function main() {
           body: JSON.stringify({ token: creds.refreshToken || creds.accessToken }),
         }).catch(() => {});
       }
+      assertNoSymlinkPath(cfgPath);
       fs.rmSync(cfgPath, { force: true });
       printResult({ ok: true }, flags.jsonOut, () => "Logged out and removed local credentials.");
       return;
@@ -416,8 +516,6 @@ async function main() {
     return runStdioMcpProxy({ flags, cfgPath, baseUrl });
   }
 
-  const auth = await resolveAuth({ flags, cfgPath, baseUrl });
-
   if (cmd === "checkin") {
     const weight = Number(positionals[1]);
     if (!Number.isFinite(weight)) throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
@@ -428,7 +526,7 @@ async function main() {
     if (flags.sleep !== undefined) body.sleep = Number(flags.sleep);
     if (flags.date) body.date = String(flags.date);
     if (flags.note) body.note = String(flags.note);
-    const data = await apiRequest({ baseUrl: auth.baseUrl, token: auth.token, method: "POST", apiPath: "/api/connector/v1/checkin", body });
+    const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/checkin", body });
     printResult(data, flags.jsonOut, d =>
       `Check-in ${d.date}: ${d.weightDisplay} ${d.unit}${d.steps != null ? ` · ${d.steps} steps` : ""}${d.avg7dDisplay != null ? ` · 7d avg ${d.avg7dDisplay} ${d.unit}` : ""}\n${d.receiptUrl}`
     );
@@ -447,7 +545,7 @@ async function main() {
     if (flags.carbs !== undefined) body.carbsG = Number(flags.carbs);
     if (flags.fat !== undefined) body.fatG = Number(flags.fat);
     if (flags.date) body.date = String(flags.date);
-    const data = await apiRequest({ baseUrl: auth.baseUrl, token: auth.token, method: "POST", apiPath: "/api/connector/v1/meals", body });
+    const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/meals", body });
     printResult(data, flags.jsonOut, d =>
       `Meal logged (${d.date}): ${d.meal.name} — ${d.meal.kcal} kcal, ${d.meal.proteinG}g protein · Day total: ${d.dailyTotals.kcal} kcal, ${d.dailyTotals.proteinG}g P\n${d.receiptUrl}`
     );
@@ -456,8 +554,9 @@ async function main() {
 
   if (cmd === "today") {
     const data = await apiRequest({
-      baseUrl: auth.baseUrl,
-      token: auth.token,
+      flags,
+      cfgPath,
+      baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/workout/today",
       query: { date: flags.date, unit: flags.unit, sessionKey: flags.session },
@@ -476,8 +575,8 @@ async function main() {
 
   if (cmd === "log") {
     let body;
-    if (typeof flags.json === "string") {
-      body = JSON.parse(flags.json);
+    if (typeof flags.logPayloadJson === "string") {
+      body = JSON.parse(flags.logPayloadJson);
     } else {
       const exercise = positionals[1];
       const setSpecs = positionals.slice(2);
@@ -494,7 +593,7 @@ async function main() {
         }],
       };
     }
-    const data = await apiRequest({ baseUrl: auth.baseUrl, token: auth.token, method: "POST", apiPath: "/api/connector/v1/workout/sets", body });
+    const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/workout/sets", body });
     printResult(data, flags.jsonOut, d => {
       const prTxt = d.prs?.length ? ` · PRs: ${d.prs.map(p => `${p.exercise} (${p.topSet})`).join(", ")}` : "";
       return `Workout logged (${d.date}): ${d.exercisesLogged} ex, ${d.totalSets} sets, ${d.totalVolumeDisplay} ${d.unit} volume${prTxt}\n${d.receiptUrl}`;
@@ -504,8 +603,9 @@ async function main() {
 
   if (cmd === "progress") {
     const data = await apiRequest({
-      baseUrl: auth.baseUrl,
-      token: auth.token,
+      flags,
+      cfgPath,
+      baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/progress",
       query: { days: flags.days, unit: flags.unit },
@@ -524,7 +624,7 @@ async function main() {
       message,
       ...(flags.page ? { page: String(flags.page) } : {}),
     };
-    const data = await apiRequest({ baseUrl: auth.baseUrl, token: auth.token, method: "POST", apiPath: "/api/connector/v1/feedback", body });
+    const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/feedback", body });
     printResult(data, flags.jsonOut, d => `Feedback submitted (#${d.id}, surface=${d.surface}).`);
     return;
   }
