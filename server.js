@@ -201,6 +201,7 @@ async function sendLanding(res){
 
 /* ---------- 路由 ---------- */
 // Generated from the final HTML by build.js; deploy it with the public assets.
+const isExecutableInlineScript = attrs => !/\bsrc\s*=/i.test(attrs) && !/\btype\s*=\s*["']?application\/ld\+json["']?/i.test(attrs);
 let scriptHashes = [];
 if (process.argv.length === 2) {
   try {
@@ -209,7 +210,7 @@ if (process.argv.length === 2) {
     for (const name of ["index.html", "landing.html", "login.html", "privacy.html", "terms.html", "guide.html"]) {
       const html = fs.readFileSync(path.join(CFG.publicDir, name), "utf8");
       for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))
-        if (!/\bsrc\s*=/i.test(m[1])) actual.add("'sha256-" + crypto.createHash("sha256").update(m[2].replace(/\r\n?/g, "\n")).digest("base64") + "'");
+        if (isExecutableInlineScript(m[1])) actual.add("'sha256-" + crypto.createHash("sha256").update(m[2].replace(/\r\n?/g, "\n")).digest("base64") + "'");
     }
     if (!Array.isArray(scriptHashes) || JSON.stringify([...new Set(scriptHashes)].sort()) !== JSON.stringify([...actual].sort()))
       throw new Error("hash mismatch");

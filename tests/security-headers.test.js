@@ -12,7 +12,7 @@ for(const [secure,proxy] of [['0','0'],['0','1'],['1','0'],['1','1']]) test('sec
  const worker=await fetch('http://127.0.0.1:'+port+'/vendor/heic2any-worker.js');
  assert.equal(worker.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-eval'");
 
- for(const route of ['/','/landing.html','/landing/nocturne.js','/landing/boot.js','/landing/nocturne.css','/media/intro-zh-9x16.jpg','/media/missing.mp4','/login.html','/privacy.html','/terms.html','/guide.html','/index.html','/manifest.webmanifest','/icons/icon-192.png','/api/health','/api/me','/missing','/api/auth/get-session','/shim.js','/ocr/tesseract-core-lstm.wasm.js','/_blob/00000000000000000000000000000000']) for(const forwarded of ['http','https','HTTPS','https, http']){
+ for(const route of ['/','/landing.html','/landing/nocturne.js','/landing/boot.js','/landing/nocturne.css','/media/intro-zh-9x16.jpg','/media/missing.mp4','/login.html','/privacy.html','/terms.html','/guide.html','/llms.txt','/robots.txt','/index.html','/manifest.webmanifest','/icons/icon-192.png','/api/health','/api/me','/missing','/api/auth/get-session','/shim.js','/ocr/tesseract-core-lstm.wasm.js','/_blob/00000000000000000000000000000000']) for(const forwarded of ['http','https','HTTPS','https, http']){
   const r=await fetch('http://127.0.0.1:'+port+route,{redirect:'manual',headers:{'X-Forwarded-Proto':forwarded}});
   assert.equal(r.headers.get('strict-transport-security'),secure==='1'||proxy==='1'&&forwarded.toLowerCase().split(',')[0]==='https'?'max-age=15552000; includeSubDomains':null);
   assert.equal(r.headers.get('cross-origin-opener-policy'),'same-origin');
@@ -26,11 +26,12 @@ for(const [secure,proxy] of [['0','0'],['0','1'],['1','0'],['1','1']]) test('sec
 });
 
 test('built HTML and CSP hashes stay synchronized',()=>{
+ const isExecutableInlineScript=attrs=>!/\bsrc\s*=/i.test(attrs)&&!/\btype\s*=\s*["']?application\/ld\+json["']?/i.test(attrs);
  const hashes=new Set();
  for(const name of ['index.html','landing.html','login.html','privacy.html','terms.html','guide.html']){
   const html=fs.readFileSync(path.join('public',name),'utf8');
   assert.doesNotMatch(html,/<[^>]+\son\w+\s*=/i);
-  for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) if(!/\bsrc\s*=/i.test(m[1])) hashes.add("'sha256-"+require('node:crypto').createHash('sha256').update(m[2].replace(/\r\n?/g,'\n')).digest('base64')+"'");
+  for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) if(isExecutableInlineScript(m[1])) hashes.add("'sha256-"+require('node:crypto').createHash('sha256').update(m[2].replace(/\r\n?/g,'\n')).digest('base64')+"'");
  }
  assert.deepEqual(JSON.parse(fs.readFileSync('public/csp-hashes.json')).sort(),[...hashes].sort());
  const worker=fs.readFileSync('public/vendor/heic2any.min.js','utf8');

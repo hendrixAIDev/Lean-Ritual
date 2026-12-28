@@ -362,8 +362,9 @@ test('unit #4: static hold auto-recognition, Reps/Seconds toggle override, catal
 
 test('static #6: guide.html has zero raw LaTeX backslashes/braces and includes bilingual quick-jump TOC', () => {
   const guide = fs.readFileSync(path.join(ROOT, 'public/guide.html'), 'utf8');
-  assert.doesNotMatch(guide, /\\/, 'guide.html must contain zero LaTeX backslashes');
-  assert.doesNotMatch(guide, /[{}]/, 'guide.html must contain zero raw LaTeX braces');
+  const guideWithoutJsonLd = guide.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/gi, '');
+  assert.doesNotMatch(guideWithoutJsonLd, /\\/, 'guide.html must contain zero LaTeX backslashes');
+  assert.doesNotMatch(guideWithoutJsonLd, /[{}]/, 'guide.html must contain zero raw LaTeX braces');
   assert.doesNotMatch(guide, /language-latex/, 'guide.html must not contain raw latex code blocks');
   assert.match(guide, /<nav class="guide-toc" aria-label="章节快速跳转">[\s\S]*href="#训练"[\s\S]*href="#饮食"[\s\S]*href="#周期化与进度追踪"/);
   assert.match(guide, /<nav class="guide-toc" aria-label="Jump to section">[\s\S]*href="#training"[\s\S]*href="#nutrition"[\s\S]*href="#periodization"/);

@@ -414,6 +414,17 @@ body.has-draft-bar .toast{bottom:calc(136px + env(safe-area-inset-bottom,0px))}
 .stall-more[open] summary::after{content:" ▴"}
 .review-ai-card{border-color:var(--accent)}
 .review-readiness{background:var(--sunk);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--ink);font-weight:500}
+.share-modal-dialog{max-width:420px;gap:10px}
+.share-modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.share-privacy-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:4px}
+.share-seg-btn{min-height:44px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font-size:13px;font-weight:600;padding:6px 8px;cursor:pointer;line-height:1.25}
+.share-seg-btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--ink);font-weight:700}
+.share-preview-frame{display:flex;justify-content:center;align-items:center;background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:10px}
+.share-preview-canvas{width:100%;max-width:292px;aspect-ratio:4 / 5;height:auto;display:block;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.share-acts{display:flex;flex-direction:column;gap:8px}
+.share-acts-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.share-acts-row.single{grid-template-columns:1fr}
+.checkin-head-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:420px){.presc{font-size:16px}}
 @media (max-width:380px){.kpis{grid-template-columns:repeat(2,1fr)}.grid3{grid-template-columns:1fr 1fr}}
 @media (max-width:360px){.datebar .d{font-size:19px;min-width:6em}}
@@ -1680,7 +1691,59 @@ const I18N = {
     "fb.stallMore":"展开其余 {n} 项停滞动作",
     "ins.stallBodyShort":"{n} 个动作连续 3 次持平，先看睡眠和热量是否够，再点右侧看具体记录。",
     "fb.aiOnDemandBadge":"点击才运行",
-    "fb.aiReadiness":"近 14 天可用数据：{w} 天体重 · {m} 天完整饮食 · {tr} 次训练"
+    "fb.aiReadiness":"近 14 天可用数据：{w} 天体重 · {m} 天完整饮食 · {tr} 次训练",
+    "log.weightTitle":"体重趋势",
+    "share.workoutBtn":"分享今日训练卡",
+    "share.workoutBtnDay":"分享训练卡",
+    "share.trendBtn":"分享趋势卡",
+    "share.trendChip":"分享7日趋势",
+    "share.trendNeedMore":"至少记录 2 天体重后即可生成趋势卡",
+    "share.workoutNeedDone":"保存本次训练后即可生成分享卡",
+    "share.modalWorkoutTitle":"训练分享卡",
+    "share.modalTrendTitle":"7日体重趋势卡",
+    "share.closeAria":"关闭分享预览",
+    "share.privacyAria":"体重隐私显示模式",
+    "share.privacyDelta":"只显示变化趋势",
+    "share.privacyExact":"显示具体体重",
+    "share.privacyDeltaHint":"隐藏具体体重数字，仅展示净变化与7日均线趋势。",
+    "share.privacyExactHint":"展示起始与当前7日均重、净变化及纵轴范围。",
+    "share.canvasWorkoutAria":"训练成果分享卡预览",
+    "share.canvasTrendAria":"7日体重趋势分享卡预览",
+    "share.nativeBtn":"系统分享",
+    "share.copyBtn":"复制图片",
+    "share.downloadBtn":"保存图片",
+    "share.toastCopied":"已复制分享图到剪贴板",
+    "share.toastCopyFail":"当前浏览器不支持复制图片，请点「保存图片」",
+    "share.toastDownloaded":"已保存 PNG 分享图",
+    "share.toastDownloadFail":"生成图片失败，请重试",
+    "share.toastShareFail":"当前环境无法调起系统分享，请改用保存图片",
+    "share.cardBrand":"薄肌日课 · leanritual.app",
+    "share.cardWorkoutEyebrow":"训练记录",
+    "share.cardTrendEyebrow":"7日移动平均趋势",
+    "share.kpiExercises":"完成动作",
+    "share.kpiSets":"完成组数",
+    "share.kpiVolume":"总容量",
+    "share.kpiReps":"总次数",
+    "share.kpiDuration":"总时长",
+    "share.highlightsLabel":"动作最佳组",
+    "share.prBadge":"★ 新突破",
+    "share.prBanner":"★ 本次达成 {n} 项力量突破",
+    "share.steadyBanner":"按计划推进 · 稳步累积",
+    "share.moreEx":"+{n} 个动作",
+    "share.trendDeltaLabel":"7日均线净变化",
+    "share.trendExactLabel":"7日移动平均",
+    "share.trendLatest":"最新打卡 {w} {u}",
+    "share.trendSpan":"近 {days} 天 · {n} 次打卡",
+    "share.trendLegend":"7日均线 · 每日打卡",
+    "share.trendStartAvg":"起点均线",
+    "share.trendKpiCheckins":"体重打卡",
+    "share.trendKpiWindow":"统计周期",
+    "share.trendKpiDirection":"趋势方向",
+    "share.trendDirDown":"稳步下行",
+    "share.trendDirUp":"稳步上行",
+    "share.trendDirFlat":"基本平稳",
+    "share.trendCheckinsVal":"{n} 次",
+    "share.trendWindowVal":"{days} 天"
   },
   en: {
     "app.title":"Lean Ritual",
@@ -2447,7 +2510,59 @@ const I18N = {
     "fb.stallMore":"Show {n} more stalled {exWord}",
     "ins.stallBodyShort":"{n} {exWord} stalled for 3 sessions. Check sleep and calories, or tap to inspect lift history.",
     "fb.aiOnDemandBadge":"Runs on tap",
-    "fb.aiReadiness":"Last 14 days available: {w} {wWord} · {m} complete meal {mWord} · {tr} {trWord}"
+    "fb.aiReadiness":"Last 14 days available: {w} {wWord} · {m} complete meal {mWord} · {tr} {trWord}",
+    "log.weightTitle":"Weight trend",
+    "share.workoutBtn":"Share workout card",
+    "share.workoutBtnDay":"Share workout card",
+    "share.trendBtn":"Share trend card",
+    "share.trendChip":"Share 7-day trend",
+    "share.trendNeedMore":"Log at least 2 weigh-ins to create a trend card",
+    "share.workoutNeedDone":"Save this workout first to create a share card",
+    "share.modalWorkoutTitle":"Workout share card",
+    "share.modalTrendTitle":"7-day weight trend card",
+    "share.closeAria":"Close share preview",
+    "share.privacyAria":"Weight privacy mode",
+    "share.privacyDelta":"Show delta only",
+    "share.privacyExact":"Show exact weight",
+    "share.privacyDeltaHint":"Hides exact weight numbers — shows net change and 7-day average curve only.",
+    "share.privacyExactHint":"Shows start and latest 7-day average, net change, and axis bounds.",
+    "share.canvasWorkoutAria":"Workout share card preview",
+    "share.canvasTrendAria":"7-day weight trend share card preview",
+    "share.nativeBtn":"Share image",
+    "share.copyBtn":"Copy image",
+    "share.downloadBtn":"Download PNG",
+    "share.toastCopied":"Share card copied to clipboard",
+    "share.toastCopyFail":"Clipboard image copy is blocked here — tap Download PNG instead",
+    "share.toastDownloaded":"PNG share card downloaded",
+    "share.toastDownloadFail":"Could not generate the PNG image — please try again",
+    "share.toastShareFail":"System share is unavailable here — tap Download PNG instead",
+    "share.cardBrand":"Lean Ritual · leanritual.app",
+    "share.cardWorkoutEyebrow":"WORKOUT LOG",
+    "share.cardTrendEyebrow":"7-DAY MOVING AVERAGE",
+    "share.kpiExercises":"EXERCISES",
+    "share.kpiSets":"TOTAL SETS",
+    "share.kpiVolume":"TOTAL VOLUME",
+    "share.kpiReps":"TOTAL REPS",
+    "share.kpiDuration":"TOTAL TIME",
+    "share.highlightsLabel":"TOP SETS",
+    "share.prBadge":"★ New PR",
+    "share.prBanner":"★ {n} strength {word} hit",
+    "share.steadyBanner":"Steady execution · Logged & done",
+    "share.moreEx":"+{n} more {word}",
+    "share.trendDeltaLabel":"7-DAY AVG CHANGE",
+    "share.trendExactLabel":"7-DAY MOVING AVG",
+    "share.trendLatest":"Latest weigh-in {w} {u}",
+    "share.trendSpan":"Last {days} {dayWord} · {n} {ciWord}",
+    "share.trendLegend":"7-day avg · Daily check-ins",
+    "share.trendStartAvg":"Start avg",
+    "share.trendKpiCheckins":"CHECK-INS",
+    "share.trendKpiWindow":"WINDOW",
+    "share.trendKpiDirection":"DIRECTION",
+    "share.trendDirDown":"Trending down",
+    "share.trendDirUp":"Trending up",
+    "share.trendDirFlat":"Holding steady",
+    "share.trendCheckinsVal":"{n}",
+    "share.trendWindowVal":"{days} {dayWord}"
   }
 };
 
@@ -3351,7 +3466,7 @@ const S = { ready:false, cloud:false, store:null, assets:null, sample:null, comm
   profile:null, days:{}, feedback:[], pages:{}, tab:lsGet("bj-tab","today"), date:todayStr(), editing:false,
   guideCollapsed:false, guideVeteranAutoHide:false, returnDismissedDate:null, qsWeightTouched:false, qsWeightDraftSeq:0, qsWeightCanon:null, cWeightDraftSeq:{}, cfillWeightCanon:{}, _weightDraftSeq:0,
   drafts:lsGet("bj-drafts",{}), lastSyncedDrafts:loadDraftBaselines(), localRecoverySessions:loadLocalRecoverySessions(), draftSyncPending:loadDraftSyncPending(), draftRetryCounts:{}, hasUnsyncedDraftFailure:false, rescuingDrafts:false, inFlightDraftSyncKeys:new Set(), cardioDraft:{}, files:{}, busy:{}, ai:null, aiBudget:null, confirmDel:null, mealPreview:null, ufb:null, restTimer:null, mealShortcuts:[],
-  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null };
+  addEx:null, todayAiByDate:{}, todayAiCommitLocks:{}, todayAiEpoch:0, exNoteOpen:null, exNoteOpenTarget:Object.create(null), exNoteDrafts:Object.create(null), exNoteDraftSeq:Object.create(null), exNoteDraftTouched:Object.create(null), exNoteDraftInit:Object.create(null), exNoteConflicts:Object.create(null), exNoteBusy:Object.create(null), exNoteEpoch:0, libDrafts:Object.create(null), signingOut:false, switchConfirm:null, saveRoutinePrompt:null, setupUi:null, meImport:null, meEditRt:null, meEditRtEx:null, meDelRt:null, shareCard:null };
 applyDocLang();
 { const initApp = typeof document !== "undefined" ? $("#app") : null; if (initApp && getLang() === "en") initApp.innerHTML = `<p class="muted" style="padding-top:40px;text-align:center">${esc(t("app.loading"))}</p>`; }
 
@@ -5451,6 +5566,7 @@ async function loadAll(){
   S.libDrafts = Object.create(null);
   S.libLabelDrafts = Object.create(null);
   S.missingWeightModal = null;
+  S.shareCard = null;
   S.guideCollapsed = false;
   S.guideVeteranAutoHide = false;
   S.returnDismissedDate = null;
@@ -6341,7 +6457,8 @@ function render(){
   tabs.setAttribute?.("aria-label", t("nav.aria"));
   tabs.innerHTML = `<div class="in">${TABS.map(k => `<button type="button" data-act="tab" data-v="${k}" class="${S.tab===k?"on":""}" aria-current="${S.tab===k?"page":"false"}">${ICON[k]}<span>${esc(t("tab." + k))}</span></button>`).join("")}</div>`;
   const v = {today:viewToday, food:viewFood, log:viewLog, fb:viewFeedback, me:viewMe}[S.tab] || viewToday;
-  app.innerHTML = banner() + v();
+  app.innerHTML = banner() + v() + shareCardModalHtml();
+  mountSharePreviewCanvas();
   if (keepFocus) {
     const nextEl = typeof document.getElementById === "function" ? document.getElementById(keepFocus.id) : null;
     if (nextEl && !nextEl.disabled) {
@@ -7842,7 +7959,7 @@ function isLoggedWorkoutDirty(d, savedW){
 }
 function workoutDraftProgress(date = S.date){
   if (!S.ready || S.consentRequired || S.loadError || !S.profile || S.editing || S.tab !== "today") return null;
-  if (S.exNoteOpen || S.ed || S.addEx || S.missingWeightModal) return null;
+  if (S.exNoteOpen || S.ed || S.addEx || S.missingWeightModal || S.shareCard) return null;
   const plan = planFor(date);
   if (!plan?.key || !Array.isArray(plan.ex) || !plan.ex.length) return null;
   const day = S.days[date] || {};
@@ -8113,7 +8230,7 @@ function openLiftProgress(rawName){
   syncCardioInputsFromDom(S.date);
   syncQuickstartWeightFromDom();
   closeCleanExNoteEditorOnLeave();
-  S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null;
+  S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.adopt = null; S.undoConflict = null;
   if (S.date > todayStr()) S.date = todayStr();
   S.tab = "log";
   lsSet("bj-tab", "log");
@@ -8149,8 +8266,1017 @@ function workoutDoneSummaryHtml(date, plan, day){
       <span class="small muted">${esc(t("today.btTitle"))}</span>
       <div class="done-bt-list">${bts.map(bt => `<button type="button" class="done-bt-pill" data-act="open-lift" data-v="${esc(bt.canon)}"><span>${esc(bt.text)}</span><span class="done-bt-arrow" aria-hidden="true">→</span></button>`).join("")}</div>
     </div>` : ""}
-    <div class="row"><button type="button" class="btn small" data-act="scroll-logged-sets">${esc(t("today.doneSummaryEdit"))}</button></div>
+    <div class="row">
+      <button type="button" class="btn primary small" id="share-workout-card-btn" data-act="share-workout">${esc(date === todayStr() ? t("share.workoutBtn") : t("share.workoutBtnDay"))}</button>
+      <button type="button" class="btn small" data-act="scroll-logged-sets">${esc(t("today.doneSummaryEdit"))}</button>
+    </div>
   </section>`;
+}
+
+/* ---- 1-Tap 极简分享卡（纯客户端 HTML5 Canvas，0 服务器/AI 成本） ---- */
+const SHARE_CARD_W = 1080;
+const SHARE_CARD_H = 1350;
+const SHARE_WORKOUT_MAX_EX = 7;
+const SHARE_TREND_MODE_KEY = "bj-share-trend-mode";
+
+function getShareTrendPrivacyMode(){
+  return lsGet(SHARE_TREND_MODE_KEY, "delta") === "exact" ? "exact" : "delta";
+}
+function setShareTrendPrivacyMode(mode){
+  const next = mode === "exact" ? "exact" : "delta";
+  lsSet(SHARE_TREND_MODE_KEY, next);
+  return next;
+}
+function sanitizeShareFilename(kind, date){
+  const safeKind = kind === "trend" ? "trend" : "workout";
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? String(date) : todayStr();
+  return `lean-ritual-${safeKind}-${safeDate}.png`;
+}
+function fmtShareCardDate(dateStr){
+  const d = parseD(dateStr);
+  if (getLang() === "en") {
+    return `${EN_WEEKDAYS[d.getDay()]}, ${EN_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 周${WEEKDAYS[d.getDay()]}`;
+}
+function formatShareBestSet(sets, { timed = false, bwEx = false, u = getWeightUnit() } = {}){
+  let bestWeighted = null;
+  let bestBwOrTimed = null;
+  let bestRepsOnly = null;
+  for (const st of (Array.isArray(sets) ? sets : [])) {
+    const r = numOr(st?.r);
+    if (r == null || r <= 0) continue;
+    const w = numOr(st?.w);
+    if (w != null && w > 0) {
+      const sc = timed ? (w * 1000 + r) : (w * (1 + r / 30));
+      if (!bestWeighted || sc > bestWeighted.sc || (sc === bestWeighted.sc && w > bestWeighted.w)) {
+        bestWeighted = { w, r, sc };
+      }
+    } else if (w === 0 || (w == null && (timed || bwEx))) {
+      if (!bestBwOrTimed || r > bestBwOrTimed.r) bestBwOrTimed = { r };
+    } else {
+      if (!bestRepsOnly || r > bestRepsOnly.r) bestRepsOnly = { r };
+    }
+  }
+  const en = getLang() === "en";
+  if (timed) {
+    if (bestWeighted) {
+      return `${fmtLoadNum(bestWeighted.w, u)} ${u} · ${fmtBtNum(bestWeighted.r)} ${en ? "s" : "秒"}`;
+    }
+    if (bestBwOrTimed) {
+      return `${fmtBtNum(bestBwOrTimed.r)} ${en ? "s" : "秒"}`;
+    }
+  }
+  if (bestWeighted) {
+    return `${fmtLoadNum(bestWeighted.w, u)} ${u} × ${fmtBtNum(bestWeighted.r)}`;
+  }
+  if (bestBwOrTimed) {
+    return `${t("unit.bw")} × ${fmtBtNum(bestBwOrTimed.r)}`;
+  }
+  if (bestRepsOnly) {
+    return en ? `${fmtBtNum(bestRepsOnly.r)} ${fmtPlural(bestRepsOnly.r, "rep")}` : `${fmtBtNum(bestRepsOnly.r)} 次`;
+  }
+  return "";
+}
+function formatShareVolume(totalVolumeKg, u = getWeightUnit()){
+  const val = Math.round(u === "lb" ? totalVolumeKg * LB_PER_KG : totalVolumeKg);
+  const str = Number.isFinite(val) ? val.toLocaleString("en-US") : "0";
+  return `${str} ${u}`;
+}
+function checkinsUpTo(endDate = todayStr()){
+  const td = endDate || todayStr();
+  return checkins().filter(d => d.date <= td);
+}
+function scoreShareExSets(sets, { timed = false, bwEx = false } = {}){
+  let best = 0;
+  for (const st of (Array.isArray(sets) ? sets : [])) {
+    const r = numOr(st?.r);
+    if (r == null || r <= 0) continue;
+    const w = numOr(st?.w);
+    let sc = 0;
+    if (w != null && w > 0) sc = timed ? (w * 1000 + r) : (w * (1 + r / 30));
+    else if (w === 0 || (w == null && (timed || bwEx))) sc = r;
+    else sc = r;
+    if (sc > best) best = sc;
+  }
+  return best;
+}
+function buildWorkoutShareCardData(date = S.date, plan = null, day = null){
+  const resolvedDay = day || S.days?.[date] || null;
+  const w = resolvedDay?.workout;
+  if (!w?.done) return null;
+  const resolvedPlan = plan || planFor(date);
+  const lang = getLang();
+  const u = getWeightUnit();
+  const planList = Array.isArray(w.plan) ? w.plan : (Array.isArray(resolvedPlan?.ex) ? resolvedPlan.ex : []);
+  const breakthroughs = computeWorkoutBreakthroughs(date, resolvedDay);
+  const btCanons = new Set(breakthroughs.map(b => b.canon));
+  let completedExercises = 0;
+  let totalSets = 0;
+  let totalVolumeKg = 0;
+  let totalReps = 0;
+  let totalTimedSec = 0;
+  const items = [];
+  (w.exercises || []).forEach((e, idx) => {
+    const rawName = String(e?.name || "").trim();
+    const canon = canonExName(rawName);
+    const planItem = planList[idx];
+    const timed = !!(planItem?.timed || isTimed(canon));
+    const bwEx = isBodyweightEx(planItem) || (!planItem && exMeta(canon)?.inc === 0);
+    const sets = Array.isArray(e?.sets) ? e.sets : [];
+    let exSets = 0;
+    for (const st of sets) {
+      const r = numOr(st?.r);
+      const wt = numOr(st?.w);
+      const hasVal = String(st?.r ?? "").trim() !== "" || String(st?.w ?? "").trim() !== "";
+      if (!hasVal) continue;
+      exSets++;
+      totalSets++;
+      if (r != null && r > 0) {
+        if (timed) {
+          totalTimedSec += r;
+        } else {
+          totalReps += r;
+          if (wt != null && wt > 0) totalVolumeKg += wt * r;
+        }
+      }
+    }
+    if (exSets > 0) {
+      completedExercises++;
+      const bestSet = formatShareBestSet(sets, { timed, bwEx, u });
+      items.push({
+        canon,
+        name: exName(rawName || canon),
+        bestSet: bestSet || (lang === "en" ? `${exSets} ${fmtPlural(exSets, "set")}` : `${exSets} 组`),
+        _score: scoreShareExSets(sets, { timed, bwEx }),
+        isPr: false
+      });
+    }
+  });
+  // Assign PR badge to at most one (the highest-scoring) row per unique canonical breakthrough exercise.
+  const bestRowByCanon = Object.create(null);
+  items.forEach((it, idx) => {
+    if (!it.canon || !btCanons.has(it.canon)) return;
+    const prevIdx = bestRowByCanon[it.canon];
+    if (prevIdx == null || it._score > items[prevIdx]._score) bestRowByCanon[it.canon] = idx;
+  });
+  for (const idx of Object.values(bestRowByCanon)) items[idx].isPr = true;
+  const cleanItems = items.map(({ _score, ...rest }) => rest);
+  let metric3Label, metric3Value;
+  if (totalVolumeKg > 0) {
+    metric3Label = t("share.kpiVolume");
+    metric3Value = formatShareVolume(totalVolumeKg, u);
+  } else if (totalTimedSec > 0 && totalReps === 0) {
+    metric3Label = t("share.kpiDuration");
+    metric3Value = lang === "en" ? `${fmtBtNum(totalTimedSec)} s` : `${fmtBtNum(totalTimedSec)} 秒`;
+  } else {
+    metric3Label = t("share.kpiReps");
+    metric3Value = lang === "en" ? `${fmtBtNum(totalReps)}` : `${fmtBtNum(totalReps)} 次`;
+  }
+  const prCount = cleanItems.filter(it => it.isPr).length;
+  let visibleItems;
+  if (cleanItems.length <= SHARE_WORKOUT_MAX_EX) {
+    visibleItems = cleanItems;
+  } else {
+    // Always keep PR-achieving rows visible (preserving original workout order) even when they occur at index >= SHARE_WORKOUT_MAX_EX.
+    const selected = new Set();
+    cleanItems.forEach((it, idx) => {
+      if (it.isPr && selected.size < SHARE_WORKOUT_MAX_EX) selected.add(idx);
+    });
+    for (let idx = 0; idx < cleanItems.length && selected.size < SHARE_WORKOUT_MAX_EX; idx++) {
+      selected.add(idx);
+    }
+    visibleItems = cleanItems.filter((_, idx) => selected.has(idx));
+  }
+  const overflowCount = Math.max(0, cleanItems.length - visibleItems.length);
+  const titleKey = w.key || resolvedPlan?.key;
+  const routineName = w.routineName || resolvedPlan?.routineName;
+  const title = progTitle(titleKey, routineName);
+  return {
+    kind: "workout",
+    lang,
+    unit: u,
+    date,
+    dateLabel: fmtShareCardDate(date),
+    eyebrow: t("share.cardWorkoutEyebrow"),
+    title,
+    prCount,
+    bannerText: prCount > 0
+      ? t("share.prBanner", { n: prCount, word: fmtPlural(prCount, "PR") })
+      : t("share.steadyBanner"),
+    metrics: [
+      { label: t("share.kpiExercises"), value: String(completedExercises) },
+      { label: t("share.kpiSets"), value: String(totalSets) },
+      { label: metric3Label, value: metric3Value }
+    ],
+    highlightsLabel: t("share.highlightsLabel"),
+    prBadge: t("share.prBadge"),
+    items: visibleItems,
+    overflowCount,
+    overflowText: overflowCount > 0
+      ? t("share.moreEx", { n: overflowCount, word: fmtPlural(overflowCount, "exercise") })
+      : "",
+    brand: t("share.cardBrand")
+  };
+}
+function buildWeightTrendShareCardData({ privacyMode = getShareTrendPrivacyMode(), endDate = todayStr() } = {}){
+  const mode = privacyMode === "exact" ? "exact" : "delta";
+  const td = endDate || todayStr();
+  const all = checkinsUpTo(td);
+  if (all.length < 2) return null;
+  let cs = all.filter(d => diffDays(td, d.date) < 42);
+  if (cs.length < 2) cs = all.slice(-42);
+  const lang = getLang();
+  const u = getWeightUnit();
+  const toDisp = kg => u === "lb" ? kg * LB_PER_KG : kg;
+  const series = cs.map(d => {
+    const startWin = addDays(d.date, -6);
+    const win = all.filter(x => x.date >= startWin && x.date <= d.date).map(x => +x.checkin.weight);
+    const ma7Kg = mean(win);
+    return {
+      date: d.date,
+      weightKg: +d.checkin.weight,
+      ma7Kg
+    };
+  });
+  const first = series[0];
+  const last = series[series.length - 1];
+  const startMa7Disp = Math.round(toDisp(first.ma7Kg) * 10) / 10;
+  const endMa7Disp = Math.round(toDisp(last.ma7Kg) * 10) / 10;
+  const rawDelta = Math.round((endMa7Disp - startMa7Disp) * 10) / 10;
+  const deltaDisp = Math.abs(rawDelta) < 0.05 ? 0 : rawDelta;
+  const deltaSign = deltaDisp > 0 ? "+" : deltaDisp < 0 ? "-" : "";
+  const deltaText = `${deltaSign}${Math.abs(deltaDisp).toFixed(1)} ${u}`;
+  const spanDays = Math.max(1, diffDays(last.date, first.date) + 1);
+  const checkinCount = series.length;
+  const spanLabel = t("share.trendSpan", {
+    days: spanDays,
+    dayWord: fmtPlural(spanDays, "day"),
+    n: checkinCount,
+    ciWord: fmtPlural(checkinCount, "check-in")
+  });
+  const dirLabel = deltaDisp < 0 ? t("share.trendDirDown") : deltaDisp > 0 ? t("share.trendDirUp") : t("share.trendDirFlat");
+  // Normalize relative coordinates for plotting (so delta mode does not even carry formatted absolute weight labels!)
+  const startDay = first.date;
+  const totalDaySpan = Math.max(1, diffDays(last.date, startDay));
+  const rawRel = series.map(pt => ({
+    t: diffDays(pt.date, startDay) / totalDaySpan,
+    rawDelta: toDisp(pt.weightKg) - toDisp(first.ma7Kg),
+    avgDelta: toDisp(pt.ma7Kg) - toDisp(first.ma7Kg)
+  }));
+  const relVals = rawRel.flatMap(p => [p.rawDelta, p.avgDelta, 0]);
+  let relLo = Math.min(...relVals), relHi = Math.max(...relVals);
+  if (relHi - relLo < 0.6) { const mid = (relLo + relHi) / 2; relLo = mid - 0.5; relHi = mid + 0.5; }
+  const relPad = (relHi - relLo) * 0.14;
+  relLo -= relPad;
+  relHi += relPad;
+  const normY = v => (v - relLo) / (relHi - relLo);
+  const plotPoints = rawRel.map(p => ({
+    tx: p.t,
+    rawY: normY(p.rawDelta),
+    avgY: normY(p.avgDelta)
+  }));
+  const baselineY = normY(0);
+  const basePayload = {
+    kind: "trend",
+    privacyMode: mode,
+    lang,
+    unit: u,
+    date: last.date,
+    eyebrow: t("share.cardTrendEyebrow"),
+    dateRangeLabel: `${fmtShortDate(first.date)} – ${fmtShortDate(last.date)}`,
+    startDateLabel: fmtShortDate(first.date),
+    endDateLabel: fmtShortDate(last.date),
+    deltaDisp,
+    deltaText,
+    spanLabel,
+    legendText: t("share.trendLegend"),
+    startAvgLabel: t("share.trendStartAvg"),
+    plotPoints,
+    baselineY,
+    kpis: [
+      { label: t("share.trendKpiCheckins"), value: t("share.trendCheckinsVal", { n: checkinCount }) },
+      { label: t("share.trendKpiWindow"), value: t("share.trendWindowVal", { days: spanDays, dayWord: fmtPlural(spanDays, "day") }) },
+      { label: t("share.trendKpiDirection"), value: dirLabel }
+    ],
+    brand: t("share.cardBrand")
+  };
+  if (mode === "delta") {
+    return {
+      ...basePayload,
+      heroLabel: t("share.trendDeltaLabel"),
+      heroPrimary: deltaText,
+      heroSecondary: spanLabel,
+      yAxisTicks: null
+    };
+  }
+  const absLoDisp = startMa7Disp + relLo;
+  const absHiDisp = startMa7Disp + relHi;
+  const absMidDisp = (absLoDisp + absHiDisp) / 2;
+  const latestDisp = fmtBodyWt(last.weightKg, u, { fixed: 1 });
+  return {
+    ...basePayload,
+    heroLabel: t("share.trendExactLabel"),
+    heroPrimary: `${startMa7Disp.toFixed(1)} → ${endMa7Disp.toFixed(1)} ${u}`,
+    heroSecondary: `${t("share.trendLatest", { w: latestDisp, u })} · ${spanLabel}`,
+    yAxisTicks: [
+      { yNorm: 1, label: absHiDisp.toFixed(1) },
+      { yNorm: 0.5, label: absMidDisp.toFixed(1) },
+      { yNorm: 0, label: absLoDisp.toFixed(1) }
+    ]
+  };
+}
+function canvasRoundRectPath(ctx, x, y, w, h, r){
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+function truncateCanvasText(ctx, text, maxWidth){
+  const s = String(text ?? "");
+  if (!s || maxWidth <= 0) return "";
+  if (typeof ctx.measureText !== "function") return s;
+  if (ctx.measureText(s).width <= maxWidth) return s;
+  const ell = "…";
+  let lo = 0, hi = s.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(s.slice(0, mid) + ell).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? s.slice(0, lo).trimEnd() + ell : ell;
+}
+function drawShareCardBackdrop(ctx){
+  const W = SHARE_CARD_W, H = SHARE_CARD_H;
+  ctx.clearRect(0, 0, W, H);
+  // Deep Nocturne emerald-slate editorial canvas
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#07100D");
+  bg.addColorStop(0.55, "#0B1612");
+  bg.addColorStop(1, "#060B09");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  // Subtle top-right emerald aura
+  const glow = ctx.createRadialGradient(W * 0.86, H * 0.10, 20, W * 0.86, H * 0.10, 520);
+  glow.addColorStop(0, "rgba(63, 191, 158, 0.18)");
+  glow.addColorStop(1, "rgba(63, 191, 158, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  // Subtle editorial outer frame hairline
+  canvasRoundRectPath(ctx, 28, 28, W - 56, H - 56, 36);
+  ctx.strokeStyle = "rgba(143, 173, 162, 0.18)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+function drawShareCardFooter(ctx, brandText){
+  const W = SHARE_CARD_W, H = SHARE_CARD_H, PAD = 72;
+  const divY = H - 108;
+  ctx.beginPath();
+  ctx.moveTo(PAD, divY);
+  ctx.lineTo(W - PAD, divY);
+  ctx.strokeStyle = "rgba(143, 173, 162, 0.16)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Minimalist 32x32 Lean Ritual dumbbell mark
+  const bx = PAD, by = H - 84, bs = 32;
+  canvasRoundRectPath(ctx, bx, by, bs, bs, 8);
+  ctx.fillStyle = "#0C7560";
+  ctx.fill();
+  ctx.fillStyle = "#EDF3F0";
+  const sc = bs / 512;
+  const bars = [[84,236,20,40],[112,182,32,148],[154,140,42,232],[206,238,100,36],[316,140,42,232],[368,182,32,148],[408,236,20,40]];
+  for (const [rx, ry, rw, rh] of bars) {
+    ctx.fillRect(bx + rx * sc, by + ry * sc, rw * sc, rh * sc);
+  }
+  ctx.font = '500 24px "Noto Sans SC","PingFang SC","Helvetica Neue",system-ui,sans-serif';
+  ctx.fillStyle = "#90A59D";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(brandText, bx + bs + 14, by + bs / 2 + 1);
+}
+function renderShareCardToCanvas(canvas, payload){
+  if (!canvas || !payload) return false;
+  canvas.width = SHARE_CARD_W;
+  canvas.height = SHARE_CARD_H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const W = SHARE_CARD_W, PAD = 72, CW = W - PAD * 2;
+  const SANS = '"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+  const NUM = '"Barlow Condensed","DIN Alternate","Arial Narrow","Helvetica Neue",system-ui,sans-serif';
+  drawShareCardBackdrop(ctx);
+
+  if (payload.kind === "workout") {
+    // Top eyebrow & date
+    ctx.font = `600 22px ${SANS}`;
+    ctx.fillStyle = "#45CAA4";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(payload.eyebrow, PAD, 114);
+
+    ctx.font = `500 22px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "right";
+    ctx.fillText(truncateCanvasText(ctx, payload.dateLabel, CW * 0.56), W - PAD, 114);
+
+    // Title
+    ctx.font = `700 54px ${SANS}`;
+    ctx.fillStyle = "#EDF3F0";
+    ctx.textAlign = "left";
+    ctx.fillText(truncateCanvasText(ctx, payload.title, CW), PAD, 184);
+
+    // Status / PR pill
+    ctx.font = `600 24px ${SANS}`;
+    const bannerTxt = truncateCanvasText(ctx, payload.bannerText, CW - 44);
+    const pillW = Math.min(CW, Math.max(240, (ctx.measureText?.(bannerTxt)?.width || 240) + 44));
+    canvasRoundRectPath(ctx, PAD, 208, pillW, 48, 24);
+    ctx.fillStyle = payload.prCount > 0 ? "rgba(240, 185, 92, 0.14)" : "rgba(69, 202, 164, 0.12)";
+    ctx.fill();
+    ctx.strokeStyle = payload.prCount > 0 ? "rgba(240, 185, 92, 0.55)" : "rgba(69, 202, 164, 0.32)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = payload.prCount > 0 ? "#F4C97A" : "#9BDAC7";
+    ctx.textBaseline = "middle";
+    ctx.fillText(bannerTxt, PAD + 22, 232);
+
+    // 3-column KPI strip
+    const kpiY = 284, kpiH = 148;
+    canvasRoundRectPath(ctx, PAD, kpiY, CW, kpiH, 24);
+    ctx.fillStyle = "#101B17";
+    ctx.fill();
+    ctx.strokeStyle = "#1E2F29";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const colW = CW / 3;
+    payload.metrics.forEach((m, idx) => {
+      const cx = PAD + colW * idx;
+      if (idx > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, kpiY + 26);
+        ctx.lineTo(cx, kpiY + kpiH - 26);
+        ctx.strokeStyle = "#1E2F29";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.font = `500 20px ${SANS}`;
+      ctx.fillStyle = "#90A59D";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(truncateCanvasText(ctx, m.label, colW - 44), cx + 28, kpiY + 52);
+
+      ctx.font = `700 46px ${NUM}`;
+      ctx.fillStyle = idx === 2 ? "#45CAA4" : "#EDF3F0";
+      ctx.fillText(truncateCanvasText(ctx, m.value, colW - 44), cx + 28, kpiY + 114);
+    });
+
+    // Exercise highlights card
+    const listY = 460, listH = 754;
+    canvasRoundRectPath(ctx, PAD, listY, CW, listH, 26);
+    ctx.fillStyle = "#101B17";
+    ctx.fill();
+    ctx.strokeStyle = "#1E2F29";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.font = `600 20px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(payload.highlightsLabel, PAD + 32, listY + 46);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#6F857D";
+    ctx.fillText(payload.unit.toUpperCase(), W - PAD - 32, listY + 46);
+
+    const rowStart = listY + 70;
+    const rowH = 88;
+    const innerL = PAD + 32, innerR = W - PAD - 32, innerW = innerR - innerL;
+    payload.items.forEach((item, idx) => {
+      const ry = rowStart + idx * rowH;
+      if (idx > 0) {
+        ctx.beginPath();
+        ctx.moveTo(innerL, ry);
+        ctx.lineTo(innerR, ry);
+        ctx.strokeStyle = "rgba(143, 173, 162, 0.12)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      const midY = ry + rowH / 2;
+      // Right: best set
+      ctx.font = `600 32px ${NUM}`;
+      ctx.fillStyle = item.isPr ? "#F4C97A" : "#DCE7E2";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      const setStr = truncateCanvasText(ctx, item.bestSet, 300);
+      const setW = ctx.measureText?.(setStr)?.width || 160;
+      ctx.fillText(setStr, innerR, midY);
+
+      // Optional PR badge left of set
+      let badgeReserve = 0;
+      if (item.isPr) {
+        ctx.font = `700 20px ${SANS}`;
+        const bw = Math.min(180, (ctx.measureText?.(payload.prBadge)?.width || 96) + 24);
+        const bx = innerR - setW - 18 - bw;
+        canvasRoundRectPath(ctx, bx, midY - 18, bw, 36, 18);
+        ctx.fillStyle = "rgba(240, 185, 92, 0.16)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(240, 185, 92, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = "#F4C97A";
+        ctx.textAlign = "center";
+        ctx.fillText(payload.prBadge, bx + bw / 2, midY + 1);
+        badgeReserve = bw + 34;
+      }
+
+      // Left: exercise name
+      ctx.font = `600 28px ${SANS}`;
+      ctx.fillStyle = "#EDF3F0";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const maxNameW = Math.max(120, innerW - setW - badgeReserve - 24);
+      ctx.fillText(truncateCanvasText(ctx, item.name, maxNameW), innerL, midY);
+    });
+
+    if (payload.overflowCount > 0) {
+      const ovY = listY + listH - 46;
+      ctx.font = `600 22px ${SANS}`;
+      const ovW = Math.min(innerW, (ctx.measureText?.(payload.overflowText)?.width || 180) + 40);
+      const ovX = PAD + (CW - ovW) / 2;
+      canvasRoundRectPath(ctx, ovX, ovY - 20, ovW, 40, 20);
+      ctx.fillStyle = "#172621";
+      ctx.fill();
+      ctx.fillStyle = "#90A59D";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(payload.overflowText, W / 2, ovY + 1);
+    }
+
+    drawShareCardFooter(ctx, payload.brand);
+    return true;
+  }
+
+  if (payload.kind === "trend") {
+    // Top eyebrow & date range
+    ctx.font = `600 22px ${SANS}`;
+    ctx.fillStyle = "#45CAA4";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(payload.eyebrow, PAD, 114);
+
+    ctx.font = `500 22px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "right";
+    ctx.fillText(truncateCanvasText(ctx, payload.dateRangeLabel, CW * 0.52), W - PAD, 114);
+
+    // Hero section
+    ctx.font = `500 24px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "left";
+    ctx.fillText(payload.heroLabel, PAD, 176);
+
+    const isExact = payload.privacyMode === "exact";
+    ctx.font = `700 ${isExact ? 74 : 108}px ${NUM}`;
+    ctx.fillStyle = "#EDF3F0";
+    ctx.fillText(truncateCanvasText(ctx, payload.heroPrimary, isExact ? CW - 190 : CW), PAD, isExact ? 258 : 284);
+
+    if (isExact) {
+      // Delta badge beside exact start -> current average
+      ctx.font = `700 34px ${NUM}`;
+      const dw = Math.min(200, Math.max(128, (ctx.measureText?.(payload.deltaText)?.width || 110) + 36));
+      const dx = W - PAD - dw;
+      canvasRoundRectPath(ctx, dx, 206, dw, 58, 29);
+      ctx.fillStyle = "rgba(69, 202, 164, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(69, 202, 164, 0.52)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#6EE0BE";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(payload.deltaText, dx + dw / 2, 236);
+    }
+
+    ctx.font = `500 24px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(truncateCanvasText(ctx, payload.heroSecondary, CW), PAD, isExact ? 308 : 332);
+
+    // 3-column summary strip
+    const kpiY = 362, kpiH = 136;
+    canvasRoundRectPath(ctx, PAD, kpiY, CW, kpiH, 24);
+    ctx.fillStyle = "#101B17";
+    ctx.fill();
+    ctx.strokeStyle = "#1E2F29";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const colW = CW / 3;
+    payload.kpis.forEach((k, idx) => {
+      const cx = PAD + colW * idx;
+      if (idx > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, kpiY + 24);
+        ctx.lineTo(cx, kpiY + kpiH - 24);
+        ctx.strokeStyle = "#1E2F29";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.font = `500 20px ${SANS}`;
+      ctx.fillStyle = "#90A59D";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(truncateCanvasText(ctx, k.label, colW - 44), cx + 26, kpiY + 48);
+
+      ctx.font = `700 ${idx === 2 ? 32 : 42}px ${idx === 2 ? SANS : NUM}`;
+      ctx.fillStyle = idx === 2 ? "#45CAA4" : "#EDF3F0";
+      ctx.fillText(truncateCanvasText(ctx, k.value, colW - 44), cx + 26, kpiY + 104);
+    });
+
+    // Main 7-day moving-average chart card
+    const cardY = 528, cardH = 684;
+    canvasRoundRectPath(ctx, PAD, cardY, CW, cardH, 28);
+    ctx.fillStyle = "#101B17";
+    ctx.fill();
+    ctx.strokeStyle = "#1E2F29";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const plotL = PAD + (isExact ? 104 : 48);
+    const plotR = W - PAD - 48;
+    const plotT = cardY + 64;
+    const plotB = cardY + cardH - 122;
+    const plotW = plotR - plotL;
+    const plotH = plotB - plotT;
+    const px = tx => plotL + tx * plotW;
+    const py = yn => plotB - yn * plotH;
+
+    // Horizontal gridlines
+    for (const yn of [0, 0.5, 1]) {
+      const gy = py(yn);
+      ctx.beginPath();
+      ctx.moveTo(plotL, gy);
+      ctx.lineTo(plotR, gy);
+      ctx.strokeStyle = "rgba(143, 173, 162, 0.14)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Y-axis ticks ONLY in exact mode (NEVER in delta mode!)
+    if (isExact && Array.isArray(payload.yAxisTicks)) {
+      ctx.font = `600 24px ${NUM}`;
+      ctx.fillStyle = "#8FA59D";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const tick of payload.yAxisTicks) {
+        ctx.fillText(tick.label, plotL - 16, py(tick.yNorm));
+      }
+    } else {
+      // Delta mode: dashed start baseline with non-numeric label ("Start avg" / "起点均线")
+      const baseY = py(payload.baselineY);
+      ctx.save();
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(plotL, baseY);
+      ctx.lineTo(plotR, baseY);
+      ctx.strokeStyle = "rgba(143, 173, 162, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      ctx.font = `500 20px ${SANS}`;
+      ctx.fillStyle = "#7D948B";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(payload.startAvgLabel, plotR, baseY - 8);
+    }
+
+    const pts = payload.plotPoints || [];
+    if (pts.length >= 2) {
+      // Subtle dotted daily path
+      ctx.save();
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = px(p.tx), y = py(p.rawY);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = "rgba(144, 165, 157, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Daily check-in dots
+      for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(px(p.tx), py(p.rawY), 6, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(144, 165, 157, 0.72)";
+        ctx.fill();
+      }
+
+      // Smooth 7-day moving average fill
+      const avgCoords = pts.map(p => ({ x: px(p.tx), y: py(p.avgY) }));
+      ctx.beginPath();
+      ctx.moveTo(avgCoords[0].x, avgCoords[0].y);
+      for (let i = 1; i < avgCoords.length; i++) {
+        const prev = avgCoords[i - 1], cur = avgCoords[i];
+        const mx = (prev.x + cur.x) / 2, my = (prev.y + cur.y) / 2;
+        ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+      }
+      const lastC = avgCoords[avgCoords.length - 1];
+      ctx.lineTo(lastC.x, lastC.y);
+      ctx.lineTo(lastC.x, plotB);
+      ctx.lineTo(avgCoords[0].x, plotB);
+      ctx.closePath();
+      const fillGrad = ctx.createLinearGradient(0, plotT, 0, plotB);
+      fillGrad.addColorStop(0, "rgba(69, 202, 164, 0.26)");
+      fillGrad.addColorStop(1, "rgba(69, 202, 164, 0.01)");
+      ctx.fillStyle = fillGrad;
+      ctx.fill();
+
+      // Smooth 7-day moving average stroke
+      ctx.beginPath();
+      ctx.moveTo(avgCoords[0].x, avgCoords[0].y);
+      for (let i = 1; i < avgCoords.length; i++) {
+        const prev = avgCoords[i - 1], cur = avgCoords[i];
+        const mx = (prev.x + cur.x) / 2, my = (prev.y + cur.y) / 2;
+        ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+      }
+      ctx.lineTo(lastC.x, lastC.y);
+      ctx.strokeStyle = "#45CAA4";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      // Highlight latest 7-day average endpoint
+      ctx.beginPath();
+      ctx.arc(lastC.x, lastC.y, 14, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(69, 202, 164, 0.25)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(lastC.x, lastC.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#45CAA4";
+      ctx.fill();
+    }
+
+    // X-axis date bounds
+    ctx.font = `500 22px ${SANS}`;
+    ctx.fillStyle = "#8FA59D";
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
+    ctx.fillText(payload.startDateLabel, plotL, plotB + 40);
+    ctx.textAlign = "right";
+    ctx.fillText(payload.endDateLabel, plotR, plotB + 40);
+
+    // Legend row inside bottom of chart panel
+    const legY = cardY + cardH - 38;
+    ctx.beginPath();
+    ctx.moveTo(plotL, legY);
+    ctx.lineTo(plotL + 28, legY);
+    ctx.strokeStyle = "#45CAA4";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(plotL + 46, legY, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#90A59D";
+    ctx.fill();
+    ctx.font = `500 22px ${SANS}`;
+    ctx.fillStyle = "#90A59D";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(payload.legendText, plotL + 64, legY + 1);
+
+    drawShareCardFooter(ctx, payload.brand);
+    return true;
+  }
+  return false;
+}
+function canWebSharePng(){
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function" || typeof File !== "function") return false;
+    const probe = new File([new Uint8Array([137, 80, 78, 71])], "probe.png", { type: "image/png" });
+    return !!navigator.canShare({ files: [probe] });
+  } catch { return false; }
+}
+function canCopyPng(){
+  try {
+    return typeof navigator !== "undefined" && typeof navigator.clipboard?.write === "function" && typeof ClipboardItem !== "undefined";
+  } catch { return false; }
+}
+function currentShareCardPayload(){
+  const sc = S.shareCard;
+  if (!sc) return null;
+  if (sc.kind === "workout") return buildWorkoutShareCardData(sc.date);
+  if (sc.kind === "trend") return buildWeightTrendShareCardData({ privacyMode: sc.privacyMode, endDate: sc.date || todayStr() });
+  return null;
+}
+function canvasToPngBlob(canvas){
+  return new Promise((resolve, reject) => {
+    if (!canvas) { reject(new Error("no_canvas")); return; }
+    if (typeof canvas.toBlob === "function") {
+      canvas.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error("toBlob_failed"));
+      }, "image/png");
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL("image/png");
+      const b64 = dataUrl.split(",")[1] || "";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      resolve(new Blob([bytes], { type: "image/png" }));
+    } catch (e) { reject(e); }
+  });
+}
+function shareCardModalHtml(){
+  const sc = S.shareCard;
+  if (!sc) return "";
+  const isTrend = sc.kind === "trend";
+  const mode = sc.privacyMode === "exact" ? "exact" : "delta";
+  const title = isTrend ? t("share.modalTrendTitle") : t("share.modalWorkoutTitle");
+  const canvasAria = isTrend ? t("share.canvasTrendAria") : t("share.canvasWorkoutAria");
+  const hasNative = canWebSharePng();
+  const hasCopy = canCopyPng();
+  const busy = !!sc.busy;
+  return `<div class="modal-backdrop share-modal-backdrop" id="share-card-backdrop" data-act="share-backdrop">
+    <div class="modal-dialog share-modal-dialog" id="share-card-dialog" role="dialog" aria-modal="true" aria-labelledby="share-card-title">
+      <div class="share-modal-head">
+        <h2 id="share-card-title">${esc(title)}</h2>
+        <button type="button" class="iconbtn" id="share-close-btn" data-act="share-close" aria-label="${esc(t("share.closeAria"))}">×</button>
+      </div>
+      ${isTrend ? `<div class="share-privacy-seg" role="group" aria-label="${esc(t("share.privacyAria"))}">
+        <button type="button" id="share-privacy-delta" class="share-seg-btn${mode === "delta" ? " on" : ""}" aria-pressed="${mode === "delta"}" data-act="share-privacy" data-v="delta">${esc(t("share.privacyDelta"))}</button>
+        <button type="button" id="share-privacy-exact" class="share-seg-btn${mode === "exact" ? " on" : ""}" aria-pressed="${mode === "exact"}" data-act="share-privacy" data-v="exact">${esc(t("share.privacyExact"))}</button>
+      </div>
+      <p class="small muted" id="share-privacy-hint">${esc(mode === "delta" ? t("share.privacyDeltaHint") : t("share.privacyExactHint"))}</p>` : ""}
+      <div class="share-preview-frame">
+        <canvas id="share-card-canvas" class="share-preview-canvas" width="${SHARE_CARD_W}" height="${SHARE_CARD_H}" role="img" aria-label="${esc(canvasAria)}"></canvas>
+      </div>
+      <div class="share-acts">
+        ${hasNative ? `<button type="button" class="btn primary block" id="share-native-btn" data-act="share-native"${busy ? " disabled" : ""}>${esc(t("share.nativeBtn"))}</button>
+        <div class="share-acts-row${hasCopy ? "" : " single"}">
+          ${hasCopy ? `<button type="button" class="btn" id="share-copy-btn" data-act="share-copy"${busy ? " disabled" : ""}>${esc(t("share.copyBtn"))}</button>` : ""}
+          <button type="button" class="btn" id="share-download-btn" data-act="share-download"${busy ? " disabled" : ""}>${esc(t("share.downloadBtn"))}</button>
+        </div>` : `<button type="button" class="btn primary block" id="share-download-btn" data-act="share-download"${busy ? " disabled" : ""}>${esc(t("share.downloadBtn"))}</button>
+        ${hasCopy ? `<button type="button" class="btn block" id="share-copy-btn" data-act="share-copy"${busy ? " disabled" : ""}>${esc(t("share.copyBtn"))}</button>` : ""}`}
+      </div>
+    </div>
+  </div>`;
+}
+function mountSharePreviewCanvas(){
+  if (!S.shareCard || typeof document === "undefined" || typeof document.getElementById !== "function") return;
+  const canvas = document.getElementById("share-card-canvas");
+  if (!canvas) return;
+  const payload = currentShareCardPayload();
+  if (!payload) return;
+  renderShareCardToCanvas(canvas, payload);
+}
+function openShareCard(kind, { date = S.date, triggerId = null } = {}){
+  if (kind === "workout") {
+    const payload = buildWorkoutShareCardData(date);
+    if (!payload) { toast(t("share.workoutNeedDone")); return; }
+    S.shareCard = { kind: "workout", date, busy: false, seq: 0, exportToken: 0, triggerId };
+  } else if (kind === "trend") {
+    const td = todayStr();
+    const mode = getShareTrendPrivacyMode();
+    const payload = buildWeightTrendShareCardData({ privacyMode: mode, endDate: td });
+    if (!payload) { toast(t("share.trendNeedMore")); return; }
+    S.shareCard = { kind: "trend", date: td, privacyMode: mode, busy: false, seq: 0, exportToken: 0, triggerId };
+  } else {
+    return;
+  }
+  render();
+  focusEl($("#share-close-btn") || $("#share-native-btn") || $("#share-download-btn"));
+}
+function closeShareCard({ restoreFocus = true } = {}){
+  const sc = S.shareCard;
+  const trig = sc?.triggerId;
+  if (sc) {
+    sc.seq = (sc.seq || 0) + 1;
+    sc.exportToken = (sc.exportToken || 0) + 1;
+    sc.busy = false;
+  }
+  S.shareCard = null;
+  render();
+  if (restoreFocus && trig) focusEl($(`#${trig}`));
+}
+function syncShareBusyUi(){
+  const dis = !!S.shareCard?.busy;
+  for (const id of ["share-native-btn", "share-copy-btn", "share-download-btn"]) {
+    const el = $(`#${id}`);
+    if (el) el.disabled = dis;
+  }
+}
+function isShareExportStale(sc, snap){
+  return !sc
+    || S.shareCard !== sc
+    || (sc.seq || 0) !== snap.seq
+    || (sc.exportToken || 0) !== snap.exportToken
+    || sc.privacyMode !== snap.privacyMode
+    || sc.kind !== snap.kind
+    || sc.date !== snap.date;
+}
+function renderExportShareCanvas(){
+  const payload = currentShareCardPayload();
+  if (!payload) return null;
+  const canvas = typeof document !== "undefined" && typeof document.createElement === "function"
+    ? document.createElement("canvas")
+    : $("#share-card-canvas");
+  if (!canvas || !renderShareCardToCanvas(canvas, payload)) return null;
+  return canvas;
+}
+function beginShareExport(sc){
+  const exportCanvas = renderExportShareCanvas();
+  if (!exportCanvas) return null;
+  const token = (sc.exportToken || 0) + 1;
+  sc.exportToken = token;
+  const snap = {
+    seq: sc.seq || 0,
+    exportToken: token,
+    privacyMode: sc.privacyMode,
+    kind: sc.kind,
+    date: sc.date
+  };
+  sc.busy = true;
+  syncShareBusyUi();
+  return { exportCanvas, snap };
+}
+function finishShareExport(sc, snap){
+  if (sc && snap && S.shareCard === sc && (sc.exportToken || 0) === snap.exportToken) {
+    sc.busy = false;
+    syncShareBusyUi();
+  }
+}
+async function handleShareDownload(){
+  const sc = S.shareCard;
+  if (!sc || sc.busy) return;
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
+  try {
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
+    const filename = sanitizeShareFilename(sc.kind, sc.date);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1000);
+    toast(t("share.toastDownloaded"));
+  } catch {
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastDownloadFail"));
+  } finally {
+    finishShareExport(sc, snap);
+  }
+}
+async function handleShareCopy(){
+  const sc = S.shareCard;
+  if (!sc || sc.busy) return;
+  if (!canCopyPng()) { toast(t("share.toastCopyFail")); return; }
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
+  try {
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastCopied"));
+  } catch {
+    if (!isShareExportStale(sc, snap)) toast(t("share.toastCopyFail"));
+  } finally {
+    finishShareExport(sc, snap);
+  }
+}
+async function handleShareNative(){
+  const sc = S.shareCard;
+  if (!sc || sc.busy) return;
+  if (!canWebSharePng()) { toast(t("share.toastShareFail")); return; }
+  const started = beginShareExport(sc);
+  if (!started) return;
+  const { exportCanvas, snap } = started;
+  try {
+    const blob = await canvasToPngBlob(exportCanvas);
+    if (isShareExportStale(sc, snap)) return;
+    const filename = sanitizeShareFilename(sc.kind, sc.date);
+    const file = new File([blob], filename, { type: "image/png" });
+    const title = sc.kind === "trend" ? t("share.modalTrendTitle") : t("share.modalWorkoutTitle");
+    await navigator.share({ files: [file], title });
+  } catch (e) {
+    if (e?.name !== "AbortError" && !isShareExportStale(sc, snap)) toast(t("share.toastShareFail"));
+  } finally {
+    finishShareExport(sc, snap);
+  }
 }
 function missingWeightModalHtml(date){
   const m = S.missingWeightModal;
@@ -8326,7 +9452,8 @@ function viewToday(){
   // 打卡
   const c = day.checkin || {}, cf = S.cfill?.[date] || {}, u = getWeightUnit(), bounds = WEIGHT_BOUNDS[u];
   const cv = k => Object.prototype.hasOwnProperty.call(cf, k) ? cf[k] : (k === "weight" && c.weight != null ? fmtBodyWtInput(c.weight, u) : (c[k] ?? ""));
-  html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.checkinTitle") : t("today.checkinTitleDay"))}</h2>${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div>
+  const showTodayShareTrend = !!(day.checkin && numOr(day.checkin.weight) != null && checkinsUpTo(todayStr()).length >= 3 && !(isQuickstartVisible() && quickstartDoneCount() < 4));
+  html += `<section class="card"><div class="row between"><h2>${esc(date === todayStr() ? t("today.checkinTitle") : t("today.checkinTitleDay"))}</h2><div class="checkin-head-acts">${showTodayShareTrend ? `<button type="button" class="chip" id="today-share-trend-btn" data-act="share-trend">${esc(t("share.trendChip"))}</button>` : ""}${day.checkin?`<span class="chip on">${esc(t("today.checkinLogged"))}</span>`:""}</div></div>
     <p class="small muted">${esc(t("today.checkinHint"))}</p>
     <div class="grid2">
       <label>${esc(t("setup.weight", {u}))}<input id="c-weight" type="number" inputmode="decimal" autocomplete="off" step="0.1" min="${bounds.min}" max="${bounds.max}" value="${esc(cv("weight"))}" placeholder="${esc(tg.w != null ? fmtBodyWt(tg.w, u, { fixed: 1 }) : "")}"></label>
@@ -10635,7 +11762,7 @@ function viewLog(){
   const daysPg = paginate(pageItems("daily"), "daily");
   const w7 = Object.values(S.days).filter(d => diffDays(td, d.date) < 7 && d.workout?.done).length;
   return `<div class="stack"><div class="hero"><div class="row between"><div><span class="eyebrow">${esc(t("log.eyebrow"))}</span><h1>${esc(t("log.title"))}</h1></div><button type="button" class="chip" id="log-jump-lift" data-act="jump-lift">${esc(t("log.jumpLift"))}</button></div></div>
-  <section class="card"><div class="kpis">
+  <section class="card" id="log-weight-card"><div class="row between"><h2>${esc(t("log.weightTitle"))}</h2>${checkinsUpTo(td).length >= 2 ? `<button type="button" class="btn small" id="share-trend-card-btn" data-act="share-trend">${esc(t("share.trendBtn"))}</button>` : ""}</div><div class="kpis">
     <div class="kpi"><span class="v">${a7?fmtBodyWt(a7, u, { fixed: 1 }):"–"}</span><span class="k">${esc(t("log.kpiWeight", {u}))}</span></div>
     <div class="kpi"><span class="v" style="color:${rate==null?"inherit":rateColor(rate)}">${rate==null?"–":(rate>0?"+":"")+rate.toFixed(2)+"%"}</span><span class="k">${esc(t("log.kpiRate"))}</span></div>
     <div class="kpi"><span class="v">${w7}/${getDaysPerWeek(S.profile)}</span><span class="k">${esc(t("log.kpiWorkouts"))}</span></div>
@@ -12650,8 +13777,8 @@ document.addEventListener("keydown", ev => {
       return;
     }
   }
-  if (S.missingWeightModal && ev.key === "Tab") {
-    const dlg = $("#missing-weight-dialog");
+  if ((S.shareCard || S.missingWeightModal) && ev.key === "Tab") {
+    const dlg = S.shareCard ? $("#share-card-dialog") : $("#missing-weight-dialog");
     if (dlg && typeof dlg.querySelectorAll === "function") {
       const focusables = [...dlg.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
       if (focusables.length) {
@@ -12663,7 +13790,8 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key !== "Escape") return;
   const curTodayAi = S.todayAiByDate?.[S.date] || null;
-  if (S.missingWeightModal) { S.missingWeightModal = null; render(); focusEl($("#save-workout-btn")); ev.preventDefault(); }
+  if (S.shareCard) { closeShareCard({ restoreFocus: true }); ev.preventDefault(); }
+  else if (S.missingWeightModal) { S.missingWeightModal = null; render(); focusEl($("#save-workout-btn")); ev.preventDefault(); }
   else if (S.undoConflict) { const c = S.undoConflict; S.undoConflict = null; render(); focusUndoTrigger(c); ev.preventDefault(); }
   else if (S.adopt) { const k = S.adopt; S.adopt = null; render(); focusAdoptTrigger(k); ev.preventDefault(); }
   else if (S.switchConfirm) { S.switchConfirm = null; render(); ev.preventDefault(); }
@@ -12756,7 +13884,7 @@ document.addEventListener("click", async ev => {
       break;
     }
     case "reload-data": location.reload(); break;
-    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
+    case "tab": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.adopt = null; S.undoConflict = null; if (v !== "today" && S.date > todayStr()) S.date = todayStr(); S.tab = v; lsSet("bj-tab", v); render(); window.scrollTo(0,0); break;
     case "page": {
       if (b.disabled) break;
       const [key, rawP] = String(v || "").split(":");
@@ -12777,9 +13905,9 @@ document.addEventListener("click", async ev => {
       announce(t("pager.announce", {section:t("pager.section." + key), page:pg.page, totalPages:pg.totalPages, total:pg.total}));
       break;
     }
-    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
-    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "today"; lsSet("bj-tab", "today"); render(); window.scrollTo(0,0); break;
-    case "goto-meals": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.date = v; S.tab = "food"; lsSet("bj-tab", "food"); render(); window.scrollTo(0,0); break;
+    case "date": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.date = v === "0" ? todayStr() : addDays(S.date, +v); if (S.date > addDays(todayStr(), 7)) S.date = addDays(todayStr(), 7); render(); break;
+    case "goto": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.date = v; S.tab = "today"; lsSet("bj-tab", "today"); render(); window.scrollTo(0,0); break;
+    case "goto-meals": syncCardioInputsFromDom(S.date); syncQuickstartWeightFromDom(); closeCleanExNoteEditorOnLeave(); S.ed = null; S.addEx = null; S.meEditRtEx = null; clearTodayAiIfIdle(); S.switchConfirm = null; S.missingWeightModal = null; S.shareCard = null; S.date = v; S.tab = "food"; lsSet("bj-tab", "food"); render(); window.scrollTo(0,0); break;
     case "open-lift": openLiftProgress(v); break;
     case "jump-lift": scrollElBelowDateBar($("#log-lift-card"), { focus: true }); break;
     case "qs-toggle": {
@@ -13211,6 +14339,46 @@ document.addEventListener("click", async ev => {
     case "scroll-logged-sets": {
       scrollElBelowDateBar($("#ex-h-0") || $("#today-plan-card"));
       focusEl($("#w-0-0-w") || $("#today-plan-heading"), { preventScroll: true });
+      break;
+    }
+    case "share-workout": {
+      openShareCard("workout", { date: S.date, triggerId: b.id || "share-workout-card-btn" });
+      break;
+    }
+    case "share-trend": {
+      openShareCard("trend", { date: todayStr(), triggerId: b.id || "share-trend-card-btn" });
+      break;
+    }
+    case "share-privacy": {
+      if (!S.shareCard || S.shareCard.kind !== "trend") break;
+      const next = setShareTrendPrivacyMode(v);
+      S.shareCard.privacyMode = next;
+      S.shareCard.seq = (S.shareCard.seq || 0) + 1;
+      S.shareCard.exportToken = (S.shareCard.exportToken || 0) + 1;
+      S.shareCard.busy = false;
+      render();
+      focusEl($(`#share-privacy-${next}`));
+      break;
+    }
+    case "share-native": {
+      await handleShareNative();
+      break;
+    }
+    case "share-copy": {
+      await handleShareCopy();
+      break;
+    }
+    case "share-download": {
+      await handleShareDownload();
+      break;
+    }
+    case "share-close": {
+      closeShareCard({ restoreFocus: true });
+      break;
+    }
+    case "share-backdrop": {
+      if (ev.target !== b) break;
+      closeShareCard({ restoreFocus: true });
       break;
     }
     case "mw-backdrop": {
@@ -15475,6 +16643,7 @@ function clearUserLocal(id = S.uid || storageUser){
   S.libDrafts = Object.create(null);
   S.libLabelDrafts = Object.create(null);
   S.missingWeightModal = null;
+  S.shareCard = null;
   S.openCues = new Set();
   S.todayAiByDate = {};
   S.todayAiCommitLocks = {};
@@ -15859,6 +17028,7 @@ async function logout(btn){
     S.libDrafts = Object.create(null);
   S.libLabelDrafts = Object.create(null);
   S.missingWeightModal = null;
+  S.shareCard = null;
     S.openCues = new Set();
     S.drafts = {};
     S.lastSyncedDrafts = {};

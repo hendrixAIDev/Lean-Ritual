@@ -1,0 +1,72 @@
+# Lean Ritual (薄肌日课)
+
+> Bilingual (Chinese / English) formula-first PWA combining Bigger, Leaner, Stronger (double-progression) strength logging, remaining-macro photo/text meal tracking, and 7-day moving-average body-weight trend coaching in one daily workflow. Currently in invitation-only beta at https://leanritual.app/.
+
+## Overview (English)
+
+### Who It Is For
+- Lifters and everyday trainees cutting, maintaining, or lean-bulking who want one calm daily log instead of juggling three separate apps for strength sets, meal macros, and body-weight trend smoothing.
+- Practitioners of *Bigger, Leaner, Stronger* (BLS) double-progression training (3-day Push / Pull / Legs + Shoulders or custom splits) who prefer clear load suggestions over cluttered social feeds.
+
+### Core Differentiators (Verified Live Product)
+1. **All-in-One Daily Ritual (`Today / Meals / Progress / Review / Me`)**:
+   - **7-Day Moving-Average Weight Check-ins**: Track daily morning weight, steps, sleep, and optional body fat while judging progress by 7-day moving averages instead of daily water-weight noise.
+   - **Remaining-Macro Meal Logging**: Live remaining calorie and protein guidance with photo/text logging, nutrition-label input, and 1-tap reuse of frequent meals.
+   - **Double-Progression Strength Tracking**: Automatic next-session load suggestions in `kg` or `lb` (lossless unit toggle), fixed-weekday or flexible rolling schedules, custom workout templates, per-exercise personal notes (machine seat pins, cues), external posture video links, and an in-session rest timer.
+   - **Net-MET Cardio Expenditure Tracking**: Log low-impact cardio sessions alongside daily energy balance without overwriting base lifting targets.
+   - **Client-Side Minimalist Share Cards**: 1-tap `1080×1350` PNG cards for post-workout PRs and 7-day weight trends rendered 100% locally in the browser, with a privacy-first "Show delta only" default that omits absolute body-weight numbers.
+2. **Formula-First Deterministic Core + Bounded On-Demand AI**:
+   - Starting TDEE (Katch-McArdle when body fat is entered, Mifflin-St Jeor otherwise), daily calorie/protein/fat/carb targets, warm-up sets, double-progression load increments, and weekly automatic stall/rate checks run purely on deterministic formulas — zero AI black boxes.
+   - AI is called **only** on explicit user action across 4 bounded workflows:
+     1. Meal photo or text macro estimation (editable before and after saving).
+     2. Exercise-swap suggestions (up to 3 alternatives, user chooses).
+     3. 1-sentence or pasted-notes workout routine import and custom-day session setup.
+     4. On-demand 14-day coach review with structured adjustment proposals that the user can explicitly apply or undo.
+   - AI outputs are for reference only and do not constitute medical advice.
+3. **Zero-Install Bilingual PWA & Full Data Portability**:
+   - Opens directly in mobile or desktop browsers (`zh-CN` and `en` instant switch) and installs to the home screen without an app store download.
+   - 1-click full account export (NDJSON records + uploaded meal photos) so user data is never locked in.
+
+### Honest Comparison Boundaries
+- **vs. MyFitnessPal**: MyFitnessPal centers on a large packaged-food barcode database and calorie counting; Lean Ritual unifies fast photo/text meal macro estimation with double-progression strength logging and 7-day moving-average weight coaching in an ad-free daily workflow.
+- **vs. Strong / Hevy**: Strong and Hevy are dedicated workout-only trackers (with social feeds and native Apple Watch apps) that do not include nutrition tracking or TDEE/weight-trend coaching; Lean Ritual connects lift progression directly to daily protein/calorie intake and 7-day body-weight trends.
+- **vs. MacroFactor**: MacroFactor is a paid native nutrition and expenditure-algorithm app built around deep food-database logging; Lean Ritual is a lightweight, formula-first bilingual (`zh`/`en`) PWA that combines *Bigger, Leaner, Stronger* strength progression, photo/text meal tracking, and 7-day weight trend coaching in one place.
+
+### Access & Key Public URLs
+- **Beta Access**: Lean Ritual is currently in **invitation-only beta**. Users with an invite code can register directly; others can request an invite at [Request Beta Access](https://leanritual.app/#apply).
+- [Home / Overview](https://leanritual.app/): Product overview, bilingual demo, and beta invite application.
+- [Training & Nutrition Guide](https://leanritual.app/guide.html): Complete BLS-based methodology, formulas (BMR, TDEE, macros, double progression, deloads), and bilingual user guide.
+- [Privacy Policy](https://leanritual.app/privacy.html): Data handling, storage, export, and account deletion disclosures.
+- [Terms of Use](https://leanritual.app/terms.html): Service terms and non-medical disclaimer.
+
+---
+
+## 产品说明（中文）
+
+### 适合谁
+- 正在减脂、维持或精益增肌的训练者，尤其是实践《Bigger, Leaner, Stronger》（BLS）双重渐进法、不想在训练记录 App、饮食记录 App 和体重趋势表三个工具之间来回切换的上班族与健身爱好者。
+
+### 核心差异化（100% 已上线功能）
+1. **五标签一体化日常记录（今天 / 饮食 / 记录 / 复盘 / 我的）**：
+   - **7 日均重打卡**：记录每日晨起体重、步数、睡眠与可选体脂，用 7 日移动平均判断趋势，不被单日水分波动干扰。
+   - **剩余宏量饮食记录**：实时显示当日剩余热量与蛋白质额度，支持拍照/文字估算、营养成分表换算及常吃餐食一键复用。
+   - **双重渐进力量训练**：支持 `kg` / `lb` 无损切换、固定周几或弹性轮换排期、自定义常练模板、动作卡个人笔记（座椅档位与发力提醒）、自定义外部动作讲解视频链接与组间休息计时器。
+   - **有氧净消耗追踪**：在力量日或休息日记录低冲击有氧，按净 MET 计入热量收支。
+   - **纯本地极简分享卡**：浏览器端 0 服务器/AI 成本生成 `1080×1350` 训练突破卡与 7 日体重趋势卡，趋势卡默认开启「只显示变化趋势」隐私模式，不泄露绝对体重数字。
+2. **公式优先的确定性底座 + 有边界的按需 AI**：
+   - 初始 TDEE（有体脂用 Katch-McArdle，无体脂用 Mifflin-St Jeor）、每日热量与蛋白质/脂肪/碳水目标、热身组、双重渐进加重规则及每周自动检查全部采用确定性公式计算，不用 AI 拍脑袋。
+   - AI 仅在用户主动点击时介入 4 个明确边界的场景：(1) 餐食照片或文字估算热量与蛋白质（结果可修改）；(2) 换动作时推荐最多 3 个替代选项；(3) 一句话或粘贴备忘录导入常练课表 / 生成今日训练；(4) 按需复盘近 14 天记录并给出可采纳、可撤销的调整建议。AI 结果仅供参考，不构成医疗建议。
+3. **免安装双语 PWA 与完整数据导出**：
+   - 访问 `https://leanritual.app` 即可在手机和电脑浏览器中使用并添加到主屏幕，中英文随时切换，支持一键导出全部个人记录（NDJSON）与餐食照片。
+
+### 坦诚的品类对比边界
+- **对比 MyFitnessPal**：MyFitnessPal 强项在于庞大的包装食品条码库与纯饮食统计；薄肌日课把拍照/文字快速估餐、双重渐进力量记录与 7 日体重趋势复盘收进同一个无广告的轻量流程里。
+- **对比 Strong / Hevy**：Strong 和 Hevy 是专注训练记录的工具（带社交动态与 Apple Watch 原生端），不含饮食宏量或 TDEE 体重趋势管理；薄肌日课把三大项力量进步与每日蛋白质/热量及 7 日体重趋势直接关联在一起。
+- **对比 MacroFactor**：MacroFactor 是付费原生营养与动态消耗算法应用，侧重精细食物库记录；薄肌日课是轻量、公式优先的中英双语 PWA，把 BLS 力量渐进、拍照/文字估餐与 7 日体重趋势复盘整合在同一页面中。
+
+### 访问方式与公开页面
+- **内测状态**：薄肌日课目前为**邀请制内测**，有邀请码可直接注册；暂无邀请码可在 [申请内测](https://leanritual.app/#apply) 提交申请。
+- [产品首页](https://leanritual.app/)：核心功能展示与内测申请入口。
+- [薄肌训练与饮食纲领](https://leanritual.app/guide.html)：完整 BLS 训练课表、热量与宏量公式、双重渐进与减载说明（中英双语）。
+- [隐私说明](https://leanritual.app/privacy.html)：数据处理、导出与账号删除说明。
+- [使用条款](https://leanritual.app/terms.html)：服务条款与非医疗免责声明。

@@ -1,0 +1,102 @@
+# Lean Ritual (leanritual.app) — Public crawling policy
+# Public marketing, methodology guide, legal pages, and /llms.txt are open to search and AI answer engines.
+# Private authenticated APIs and user photo blobs are never public.
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: GPTBot
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: Claude-SearchBot
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: Claude-User
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: Perplexity-User
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: Applebot-Extended
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/
+
+User-agent: *
+Allow: /
+Allow: /guide.html
+Allow: /llms.txt
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /_blob/

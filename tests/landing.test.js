@@ -33,13 +33,21 @@ function loadI18N() {
 
 test('landing markup is CSP-safe: no inline script, handlers, style attributes or third-party URLs', () => {
   for (const m of HTML.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (/\btype\s*=\s*"application\/ld\+json"/i.test(m[1])) {
+      assert.doesNotMatch(m[1], /\bsrc\s*=/i, 'JSON-LD block must not load an external script');
+      const parsed = JSON.parse(m[2]);
+      assert.equal(parsed['@context'], 'https://schema.org');
+      assert.equal(parsed['@type'], 'SoftwareApplication');
+      continue;
+    }
     assert.match(m[1], /\bsrc\s*=\s*"\/(?:landing\/[a-z]+|site\/phone-rules)\.js"/, 'every script is an external same-origin file');
     assert.equal(m[2].trim(), '');
   }
   assert.doesNotMatch(HTML, /<[^>]+\son\w+\s*=/i);
   assert.doesNotMatch(HTML, /\sstyle\s*=/i);
   assert.doesNotMatch(HTML, /<style\b/i);
-  for (const [name, text] of [['html', HTML], ['css', CSS], ['js', JS], ['boot', BOOT]]) {
+  const htmlWithoutJsonLd = HTML.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/gi, '');
+  for (const [name, text] of [['html', htmlWithoutJsonLd], ['css', CSS], ['js', JS], ['boot', BOOT]]) {
     const external = text.match(/(?:https?:)?\/\/(?!www\.w3\.org\/2000\/svg)[a-z0-9.-]+\.[a-z]{2,}/gi) || [];
     assert.deepEqual(external, [], name + ' must not reference third-party hosts');
   }
