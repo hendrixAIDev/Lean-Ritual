@@ -65,23 +65,23 @@ claude mcp add --transport http leanritual https://leanritual.app/mcp
 Any Streamable HTTP MCP client can connect directly to `https://leanritual.app/mcp`, then use the same 1-sentence natural prompts above.
 
 #### 3. CLI (Node.js 20+, Zero Dependencies)
-Authenticate immediately without cloning the repo:
+Install globally and sign in to run bare `leanritual` commands straight from your terminal:
 
 ```bash
-npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login
-```
-
-Or install globally and log straight from your terminal:
-
-```bash
-npm i -g https://leanritual.app/downloads/leanritual-cli.tgz
-leanritual auth login
+npm i -g https://leanritual.app/downloads/leanritual-cli.tgz && leanritual auth login
 leanritual checkin 73.2 --unit kg --steps 9000
 leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42
 leanritual today
 leanritual log "Incline Barbell Bench Press" 60x6 60x6
 leanritual progress --days 7
 leanritual feedback "Smooth 7-day trend logging" --kind praise
+```
+
+Or run zero-install directly via `npx` without adding `leanritual` to `PATH`:
+
+```bash
+npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login
+npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7
 ```
 
 ---

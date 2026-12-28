@@ -51,12 +51,31 @@
     if (inactive) { inactive.hidden = true; if (inactive.parentNode) inactive.parentNode.removeChild(inactive); }
     if (active) { active.hidden = false; if (!active.parentNode && root) root.appendChild(active); }
   }
+  let copySeq = 0;
   function resetCopiedIn(container){
+    copySeq += 1;
     if (!container || typeof container.querySelectorAll !== "function") return;
-    container.querySelectorAll(".conn-copy[data-copied]").forEach(btn => {
+    container.querySelectorAll(".conn-copy[data-copied], .conn-copy[data-copy-error]").forEach(btn => {
       btn.removeAttribute("data-copied");
+      btn.removeAttribute("data-copy-error");
       btn.textContent = btn.dataset.copyLabel || "Copy";
     });
+    container.querySelectorAll(".conn-copy-status").forEach(status => {
+      status.textContent = "";
+      status.hidden = true;
+    });
+  }
+  function selectSourceNode(src){
+    if (!src || typeof document.createRange !== "function" || typeof window === "undefined" || typeof window.getSelection !== "function") return;
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(src);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    } catch {}
   }
   function activateGuideTab(shell, tab, moveFocus){
     if (!shell || !tab) return;
@@ -73,7 +92,7 @@
     if (moveFocus && typeof tab.focus === "function") tab.focus();
   }
   if (root && typeof root.addEventListener === "function") {
-    root.addEventListener("click", e => {
+    root.addEventListener("click", async e => {
       const tab = e.target && e.target.closest ? e.target.closest('[data-conn-tabs] [role="tab"]') : null;
       if (tab) {
         activateGuideTab(tab.closest("[data-conn-tabs]"), tab, false);
@@ -86,12 +105,31 @@
         const src = row ? row.querySelector("[data-copy-src]") : null;
         const value = src ? src.textContent.trim() : "";
         if (!value) return;
-        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          navigator.clipboard.writeText(value).catch(() => {});
-        }
         resetCopiedIn(shell);
-        btn.setAttribute("data-copied", "1");
-        btn.textContent = btn.dataset.copiedLabel || "Copied";
+        const seq = copySeq;
+        let ok = false;
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          try {
+            await navigator.clipboard.writeText(value);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (seq !== copySeq) return;
+        if (ok) {
+          btn.setAttribute("data-copied", "1");
+          btn.textContent = btn.dataset.copiedLabel || "Copied";
+          return;
+        }
+        selectSourceNode(src);
+        btn.setAttribute("data-copy-error", "1");
+        btn.textContent = btn.dataset.copyFailedLabel || (curLang === "zh" ? "已选中" : "Selected");
+        const statusEl = shell ? shell.querySelector(".conn-copy-status") : null;
+        if (statusEl) {
+          statusEl.textContent = statusEl.dataset.copyFailedHint || (curLang === "zh" ? "已选中内容，请按 ⌘C / Ctrl+C 复制" : "Selected — press ⌘C / Ctrl+C to copy");
+          statusEl.hidden = false;
+        }
       }
     });
     root.addEventListener("keydown", e => {

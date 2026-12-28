@@ -132,8 +132,8 @@
       <p class="conn-step-title">第 1 步 — 免终端直连</p>
       <div class="conn-options">
         <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">Claude Web / Mobile</span><span class="conn-note">添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">https://leanritual.app/mcp</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
+          <div class="conn-row-head"><span class="conn-badge">Claude Web / Mobile</span><span class="conn-note">在 Claude → 设置 → Connectors 添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号</span></div>
+          <div class="conn-code-bar"><code data-copy-src tabindex="0">https://leanritual.app/mcp</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
         </div>
         <div class="conn-row" data-copy-row>
           <div class="conn-row-head"><span class="conn-badge">ChatGPT</span><span class="conn-note">在 Custom GPT / Actions 导入 OpenAPI 规范</span></div>
@@ -187,27 +187,26 @@
   </div>
   <div class="conn-panel" role="tabpanel" id="guide-zh-panel-cli" aria-labelledby="guide-zh-tab-cli" hidden>
     <div class="conn-step">
-      <p class="conn-step-title">连接方式（免安装或全局安装）</p>
+      <p class="conn-step-title">全局安装并登录（推荐）</p>
       <div class="conn-options">
         <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">免安装直接登录</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
+          <div class="conn-row-head"><span class="conn-badge">安装后立即可用 leanritual 命令</span></div>
+          <div class="conn-code-bar"><code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz &amp;&amp; leanritual auth login</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
         </div>
-        <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">或全局安装</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
-        </div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual progress --days 7</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
       </div>
     </div>
     <div class="conn-step">
-      <p class="conn-step-title">日常记录示例</p>
+      <p class="conn-step-title">或免安装直接用 npx 运行</p>
       <div class="conn-options">
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual progress --days 7</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制">复制</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7</code><button type="button" class="conn-copy" data-copy-label="复制" data-copied-label="已复制" data-copy-failed-label="已选中">复制</button></div>
       </div>
     </div>
   </div>
+  <p class="conn-copy-status" role="status" aria-live="polite" data-copy-failed-hint="已选中内容，请按 ⌘C / Ctrl+C 复制" hidden></p>
 </div>
 </article>
 
@@ -307,8 +306,8 @@
       <p class="conn-step-title">Step 1 — Connect without a terminal</p>
       <div class="conn-options">
         <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">Claude Web / Mobile</span><span class="conn-note">Add custom connector with OAuth 2.1 guest start — no prior signup needed, claim anytime</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">https://leanritual.app/mcp</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
+          <div class="conn-row-head"><span class="conn-badge">Claude Web / Mobile</span><span class="conn-note">In Claude → Settings → Connectors, add custom connector with OAuth 2.1 guest start — no prior signup needed, claim anytime</span></div>
+          <div class="conn-code-bar"><code data-copy-src tabindex="0">https://leanritual.app/mcp</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
         </div>
         <div class="conn-row" data-copy-row>
           <div class="conn-row-head"><span class="conn-badge">ChatGPT</span><span class="conn-note">Import OpenAPI schema in Custom GPT / Actions</span></div>
@@ -362,27 +361,26 @@
   </div>
   <div class="conn-panel" role="tabpanel" id="guide-en-panel-cli" aria-labelledby="guide-en-tab-cli" hidden>
     <div class="conn-step">
-      <p class="conn-step-title">Connect (zero-install or global)</p>
+      <p class="conn-step-title">Install globally &amp; sign in (recommended)</p>
       <div class="conn-options">
         <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">Zero-install auth</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
+          <div class="conn-row-head"><span class="conn-badge">Runs bare leanritual commands right away</span></div>
+          <div class="conn-code-bar"><code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz &amp;&amp; leanritual auth login</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
         </div>
-        <div class="conn-row" data-copy-row>
-          <div class="conn-row-head"><span class="conn-badge">Or install globally</span></div>
-          <div class="conn-code-bar"><code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
-        </div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual progress --days 7</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
       </div>
     </div>
     <div class="conn-step">
-      <p class="conn-step-title">Daily commands</p>
+      <p class="conn-step-title">Or run zero-install via npx</p>
       <div class="conn-options">
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
-        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">leanritual progress --days 7</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied">Copy</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
+        <div class="conn-code-bar" data-copy-row><code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7</code><button type="button" class="conn-copy" data-copy-label="Copy" data-copied-label="Copied" data-copy-failed-label="Selected">Copy</button></div>
       </div>
     </div>
   </div>
+  <p class="conn-copy-status" role="status" aria-live="polite" data-copy-failed-hint="Selected — press ⌘C / Ctrl+C to copy" hidden></p>
 </div>
 </article>
 </main>

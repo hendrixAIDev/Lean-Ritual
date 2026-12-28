@@ -213,7 +213,9 @@ main{counter-reset:sec;overflow-x:clip}
 .conn-copy{flex:0 0 auto;min-height:var(--tap);min-width:64px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--solid);color:var(--ivory);font:600 13px/1 var(--f-body);white-space:nowrap;cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
 .conn-copy:hover{background:var(--solid-hi);border-color:var(--field-line)}
 .conn-copy[data-copied="1"]{background:var(--selected);border-color:var(--selected-line);color:var(--emerald-hi)}
+.conn-copy[data-copy-error="1"]{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
 .conn-copy:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:2px}
+.conn-copy-status{margin:0;padding:10px 14px;border:1px solid var(--warn-line);border-left:3px solid var(--warn);border-radius:var(--r-sm);background:var(--warn-bg);color:var(--ivory);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 @media (max-width:440px){
   .conn-tab{padding:0 12px;font-size:13px}
   .conn-prompt-row{align-items:flex-start}

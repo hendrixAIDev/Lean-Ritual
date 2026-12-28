@@ -297,8 +297,10 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
         for (const tm of tabMetrics) assert.ok(tm.height <= 56, `${label} tab must not wrap: ${JSON.stringify(tm)}`);
 
         const prefix = lang === 'zh' ? 'guide-zh' : 'guide-en';
-        assert.match(await page.locator(`#${prefix}-panel-web`).innerText(), /https:\/\/leanritual\.app\/mcp/);
-        assert.match(await page.locator(`#${prefix}-panel-web`).innerText(), /https:\/\/leanritual\.app\/openapi\.json/);
+        const panel1Text = await page.locator(`#${prefix}-panel-web`).innerText();
+        assert.match(panel1Text, /https:\/\/leanritual\.app\/mcp/);
+        assert.match(panel1Text, /https:\/\/leanritual\.app\/openapi\.json/);
+        assert.match(panel1Text, lang === 'zh' ? /Claude → 设置 → Connectors/ : /Claude → Settings → Connectors/);
         assert.equal(await page.locator(`#${prefix}-panel-web .conn-prompt-row`).count(), 3);
         assert.deepEqual(await axeViolations(page), [], `${label} ${reducedMotion} tab 0 axe`);
 
@@ -313,7 +315,10 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
         await page.keyboard.press('ArrowRight');
         assert.equal(await page.locator(`#${prefix}-tab-cli`).getAttribute('aria-selected'), 'true');
         assert.equal(await page.locator(`#${prefix}-panel-cli`).isVisible(), true);
-        assert.match(await page.locator(`#${prefix}-panel-cli`).innerText(), /npx --yes https:\/\/leanritual\.app\/downloads\/leanritual-cli\.tgz auth login/);
+        const panel3Text = await page.locator(`#${prefix}-panel-cli`).innerText();
+        assert.match(panel3Text, /npm i -g https:\/\/leanritual\.app\/downloads\/leanritual-cli\.tgz && leanritual auth login/);
+        assert.match(panel3Text, /npx --yes https:\/\/leanritual\.app\/downloads\/leanritual-cli\.tgz auth login/);
+        assert.match(panel3Text, /npx --yes https:\/\/leanritual\.app\/downloads\/leanritual-cli\.tgz progress --days 7/);
         assert.deepEqual(await axeViolations(page), [], `${label} ${reducedMotion} tab 2 axe`);
 
         await page.keyboard.press('Home');
@@ -321,15 +326,41 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
         await page.keyboard.press('End');
         assert.equal(await page.locator(`#${prefix}-tab-cli`).getAttribute('aria-selected'), 'true');
 
+        // Clipboard success: with permission granted, verify actual clipboard contents + Copied state
+        const expectedCli = 'npm i -g https://leanritual.app/downloads/leanritual-cli.tgz && leanritual auth login';
+        if (!webkit) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
         const copyBtn = page.locator(`#${prefix}-panel-cli .conn-copy`).first();
         await copyBtn.click();
-        assert.equal(await copyBtn.getAttribute('data-copied'), '1');
+        await page.waitForFunction(id => document.querySelector(`#${id}-panel-cli .conn-copy`)?.getAttribute('data-copied') === '1', prefix);
         assert.equal((await copyBtn.innerText()).trim(), lang === 'zh' ? '已复制' : 'Copied');
+        if (!webkit) {
+          assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expectedCli, `${label} clipboard must contain exact copied command`);
+          // Clipboard failure: seed clipboard, reject writeText with NotAllowedError, verify clipboard unchanged, no Copied state, selection set, localized manual-copy hint shown
+          await page.evaluate(() => navigator.clipboard.writeText('SEED_UNCHANGED'));
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', {
+              configurable: true,
+              value: {
+                writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')),
+                readText: navigator.clipboard.readText.bind(navigator.clipboard),
+              },
+            });
+          });
+          await copyBtn.click();
+          await page.waitForFunction(id => document.querySelector(`#${id}-panel-cli .conn-copy`)?.getAttribute('data-copy-error') === '1', prefix);
+          assert.equal(await copyBtn.getAttribute('data-copied'), null, 'failed write must not set data-copied');
+          assert.notEqual((await copyBtn.innerText()).trim(), lang === 'zh' ? '已复制' : 'Copied');
+          assert.equal((await copyBtn.innerText()).trim(), lang === 'zh' ? '已选中' : 'Selected');
+          assert.equal(await page.evaluate(() => window.getSelection().toString().trim()), expectedCli, 'failed write must select source text');
+          assert.equal(await page.locator('.conn-copy-status').isVisible(), true, 'failed write must show localized manual-copy hint');
+          assert.match(await page.locator('.conn-copy-status').innerText(), /⌘C \/ Ctrl\+C/);
+          assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'SEED_UNCHANGED', 'failed write must leave seeded clipboard untouched');
+        }
         assert.deepEqual([log.errors, log.csp, log.external], [[], [], []], label);
         await context.close();
       }
 
-      // Mobile 390x844: 0px horizontal overflow and unclipped copy buttons across all 3 active tabs
+      // Mobile 390x844: 0px horizontal overflow and unclipped copy buttons across all 3 active tabs + failed-copy state
       const { context, page, log, label } = await open(browser, ['guide-tabs', '/guide.html'], lang, 390, { reducedMotion: 'reduce' });
       const prefix = lang === 'zh' ? 'guide-zh' : 'guide-en';
       for (const [idx, suffix] of ['web', 'code', 'cli'].entries()) {
@@ -349,6 +380,23 @@ test('login and document pages in a real browser', { skip: playwright ? false : 
         }
         assert.deepEqual(await axeViolations(page), [], `${label} tab ${idx} axe`);
       }
+
+      // Verify clipboard-failure state on 390x844 mobile also preserves 0px overflow and selects source text
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')) },
+        });
+      });
+      await page.locator(`#${prefix}-tab-web`).click();
+      const mobCopy = page.locator(`#${prefix}-panel-web .conn-copy`).first();
+      await mobCopy.click();
+      await page.waitForFunction(id => document.querySelector(`#${id}-panel-web .conn-copy`)?.getAttribute('data-copy-error') === '1', prefix);
+      assert.equal(await page.evaluate(() => window.getSelection().toString().trim()), 'https://leanritual.app/mcp');
+      assert.equal(await page.locator('.conn-copy-status').isVisible(), true);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390), `${label} failed-copy hint must have 0px horizontal overflow`);
+      assert.deepEqual(await axeViolations(page), [], `${label} failed-copy state axe`);
+
       assert.deepEqual([log.errors, log.csp, log.external], [[], [], []], label);
       await context.close();
     }

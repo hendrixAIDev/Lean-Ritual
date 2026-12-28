@@ -210,7 +210,7 @@
                 <div class="conn-row" data-copy-row>
                   <div class="conn-row-head">
                     <span class="conn-badge">Claude Web / Mobile</span>
-                    <span class="conn-note" data-i="conn.web.mcpNote">添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号</span>
+                    <span class="conn-note" data-i="conn.web.mcpNote">在 Claude → 设置 → Connectors 添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号</span>
                   </div>
                   <div class="conn-code-bar">
                     <code data-copy-src tabindex="0">https://leanritual.app/mcp</code>
@@ -280,27 +280,15 @@
 
           <div class="conn-panel" role="tabpanel" id="conn-panel-cli" aria-labelledby="conn-tab-cli" hidden>
             <div class="conn-step">
-              <p class="conn-step-title" data-i="conn.cli.s1">连接方式（免安装或全局安装）</p>
+              <p class="conn-step-title" data-i="conn.cli.s1">全局安装并登录（推荐）</p>
               <div class="conn-options">
                 <div class="conn-row" data-copy-row>
-                  <div class="conn-row-head"><span class="conn-badge" data-i="conn.cli.npxLbl">免安装直接登录</span></div>
+                  <div class="conn-row-head"><span class="conn-badge" data-i="conn.cli.npmLbl">安装后立即可用 leanritual 命令</span></div>
                   <div class="conn-code-bar">
-                    <code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code>
+                    <code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz &amp;&amp; leanritual auth login</code>
                     <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
                   </div>
                 </div>
-                <div class="conn-row" data-copy-row>
-                  <div class="conn-row-head"><span class="conn-badge" data-i="conn.cli.npmLbl">或全局安装</span></div>
-                  <div class="conn-code-bar">
-                    <code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz</code>
-                    <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="conn-step">
-              <p class="conn-step-title" data-i="conn.cli.s2">日常记录示例</p>
-              <div class="conn-options">
                 <div class="conn-code-bar" data-copy-row>
                   <code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code>
                   <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
@@ -315,7 +303,21 @@
                 </div>
               </div>
             </div>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.cli.s2">或免安装直接用 npx 运行</p>
+              <div class="conn-options">
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+              </div>
+            </div>
           </div>
+          <p class="conn-copy-status" role="status" aria-live="polite" hidden></p>
         </div>
       </div>
     </div>
