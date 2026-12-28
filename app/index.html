@@ -13634,7 +13634,7 @@ function viewHostedAccount(){
   const hasPw = u.hasPassword !== false;
   const isUnverified = cr ? (!cr.verified && !cr.proActive && !cr.isShadow) : false;
   const creditText = billingCreditSummaryText(cr);
-  const showBillingCta = !pw && !cr?.isShadow && !u.isShadow;
+  const showBillingCta = !pw && !cr?.isShadow && !u.isShadow && !u.isHandoff;
   const showBillingPortal = showBillingCta && Boolean(cr?.hasBillingPortal || cr?.proActive);
   const canVerifyEmail = isUnverified && Boolean(u.email) && !u.emailVerified;
   const canBindEmail = (isUnverified || Boolean(u.isShadow)) && !u.email;

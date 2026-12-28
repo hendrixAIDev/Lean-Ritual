@@ -1061,3 +1061,160 @@ test("Playwright 390x844 + axe-core E2E: /oauth/authorize (zh & en) and shadow-a
     await context.close();
   }
 });
+
+test("Phase 2 x Phase 3 security & integration: handoff and OAuth Bearer blocked on /api/billing/*, Stripe pack and Pro reflected live on active /mcp Bearer token", { timeout: 30000 }, async t => {
+  const whSecret = "whsec_test_connector_billing_bridge_0123456789";
+  const srv = await startServer(t, {
+    STRIPE_SECRET_KEY: "sk_test_connector_billing_bridge_placeholder",
+    STRIPE_WEBHOOK_SECRET: whSecret,
+  });
+
+  // 1. Shadow handoff session from /r/<token> MUST be blocked (403 handoff_session_restricted) on all /api/billing/* mutation endpoints
+  const shadowFlow = await doOAuthFlow(srv.base);
+  const ci = await mcpCall(srv.base, shadowFlow.tokens.access_token, "tools/call", {
+    name: "log_checkin",
+    arguments: { weight: 74.0, date: "2026-12-27" },
+  });
+  const receiptUrl = ci.body.result.structuredContent.receiptUrl;
+  const handoffJar = new CookieJar();
+  const rRes = await fetch(receiptUrl, { redirect: "manual" });
+  assert.equal(rRes.status, 303);
+  handoffJar.ingest(rRes);
+  for (const [ep, payload] of [
+    ["/api/billing/checkout", { plan: "starter_100", lang: "en" }],
+    ["/api/billing/portal", { lang: "en" }],
+    ["/api/billing/reconcile", { sessionId: "cs_test_123" }],
+  ]) {
+    const res = await fetch(`${srv.base}${ep}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Bojin": "1", Cookie: handoffJar.header() },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(res.status, 403, `Handoff session must be blocked on ${ep}`);
+    assert.equal((await res.json()).error, "handoff_session_restricted");
+  }
+
+  // 2. OAuth Bearer token MUST NOT authenticate cookie-only /api/billing/* routes (401)
+  for (const [ep, payload] of [
+    ["/api/billing/checkout", { plan: "starter_100", lang: "en" }],
+    ["/api/billing/portal", { lang: "en" }],
+    ["/api/billing/reconcile", { sessionId: "cs_test_123" }],
+  ]) {
+    const res = await fetch(`${srv.base}${ep}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Bojin": "1",
+        Authorization: `Bearer ${shadowFlow.tokens.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(res.status, 401, `OAuth Bearer token must be rejected on ${ep}`);
+  }
+
+  // 3. Verified user authorizes MCP connector -> purchases $4.90 pack + Pro via Stripe webhook -> existing active /mcp Bearer token sees updated credits & Pro live!
+  const signedUp = await signUpEmailUser(srv.base, "pro-connector@example.com", "Password12345!", "ProConnectorUser");
+  const authDb = new DatabaseSync(path.join(srv.dataDir, "auth.sqlite"));
+  const uid = authDb.prepare("SELECT id FROM user WHERE email = ?").get("pro-connector@example.com").id;
+  authDb.prepare("UPDATE user SET emailVerified = 1 WHERE id = ?").run(uid);
+  authDb.close();
+  const userJar = signedUp.jar;
+  const si = await fetch(`${srv.base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: srv.base },
+    body: JSON.stringify({ email: "pro-connector@example.com", password: "Password12345!" }),
+  });
+  assert.equal(si.status, 200);
+  userJar.ingest(si);
+
+  const verifiedFlow = await doOAuthFlow(srv.base, { action: "approve", existingJar: userJar });
+  const beforeProg = await mcpCall(srv.base, verifiedFlow.tokens.access_token, "tools/call", {
+    name: "get_progress_summary",
+    arguments: {},
+  });
+  assert.equal(beforeProg.status, 200);
+  const beforeCr = beforeProg.body.result.structuredContent.aiCredits;
+  assert.equal(beforeCr.freeCredits, 100);
+  assert.equal(beforeCr.paidCredits, 0);
+  assert.equal(beforeCr.proActive, false);
+  assert.equal(beforeCr.hasPaid, false);
+
+  function signWh(obj) {
+    const ts = Math.floor(Date.now() / 1000);
+    const raw = Buffer.from(JSON.stringify(obj), "utf8");
+    const sig = crypto.createHmac("sha256", whSecret).update(Buffer.concat([Buffer.from(`${ts}.`, "utf8"), raw])).digest("hex");
+    return { raw, sigHeader: `t=${ts},v1=${sig}` };
+  }
+
+  // Simulate $4.90 Value Pack (600 credits) checkout.session.completed webhook
+  const packWh = signWh({
+    id: "evt_mcp_pack_600",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: {
+      object: {
+        id: "cs_test_mcp_pack_600",
+        livemode: false,
+        mode: "payment",
+        payment_status: "paid",
+        currency: "usd",
+        amount_total: 490,
+        customer: "cus_mcp_bridge_1",
+        payment_intent: "pi_mcp_pack_600",
+        metadata: { product: "lean-ritual", user_id: uid, plan_id: "pack_600", credits: "600" },
+      },
+    },
+  });
+  const packRes = await fetch(`${srv.base}/api/stripe/webhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Stripe-Signature": packWh.sigHeader },
+    body: packWh.raw,
+  });
+  assert.equal(packRes.status, 200);
+
+  const afterPackProg = await mcpCall(srv.base, verifiedFlow.tokens.access_token, "tools/call", {
+    name: "get_progress_summary",
+    arguments: {},
+  });
+  const afterPackCr = afterPackProg.body.result.structuredContent.aiCredits;
+  assert.equal(afterPackCr.freeCredits, 100);
+  assert.equal(afterPackCr.paidCredits, 600);
+  assert.equal(afterPackCr.totalCredits, 700);
+  assert.equal(afterPackCr.hasPaid, true);
+  assert.equal(afterPackCr.proActive, false);
+
+  // Simulate Pro Monthly subscription activation via customer.subscription.updated webhook
+  const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const proWh = signWh({
+    id: "evt_mcp_pro_sub",
+    type: "customer.subscription.updated",
+    livemode: false,
+    data: {
+      object: {
+        id: "sub_mcp_bridge_1",
+        livemode: false,
+        status: "active",
+        customer: "cus_mcp_bridge_1",
+        current_period_end: periodEnd,
+        cancel_at_period_end: false,
+        metadata: { product: "lean-ritual", user_id: uid, plan_id: "pro_monthly" },
+        items: { data: [{ current_period_end: periodEnd, price: { currency: "usd", unit_amount: 499, recurring: { interval: "month" } } }] },
+      },
+    },
+  });
+  const proRes = await fetch(`${srv.base}/api/stripe/webhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Stripe-Signature": proWh.sigHeader },
+    body: proWh.raw,
+  });
+  assert.equal(proRes.status, 200);
+
+  const afterProProg = await mcpCall(srv.base, verifiedFlow.tokens.access_token, "tools/call", {
+    name: "get_progress_summary",
+    arguments: {},
+  });
+  const afterProCr = afterProProg.body.result.structuredContent.aiCredits;
+  assert.equal(afterProCr.proActive, true, "Active /mcp Bearer token sees Pro immediately");
+  assert.ok(typeof afterProCr.proExpiresAt === "string" && afterProCr.proExpiresAt.length >= 10);
+  assert.equal(afterProCr.totalCredits, 700, "Stacked non-expiring credits preserved while Pro active");
+});
