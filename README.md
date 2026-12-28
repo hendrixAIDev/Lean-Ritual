@@ -39,38 +39,49 @@ Connect Lean Ritual to **Claude Web**, **ChatGPT**, or your **terminal** using O
 | `apply_plan_adjustment` | `POST /api/connector/v1/plan/adjust` | Update profile/targets/exercise swaps with automatic undo snapshot |
 | `submit_feedback` | `POST /api/connector/v1/feedback` | Submit bug reports, UX notes, or feature requests |
 
-#### Claude Web Remote MCP
-1. In **Claude (`claude.ai`) → Settings → Connectors → Add custom connector**, enter:
-   ```text
-   https://leanritual.app/mcp
-   ```
-2. Complete OAuth 2.1 in 1 tap (**1-Tap Start Logging** or sign in with Google/Email/Phone).
+#### 1. Claude Web / ChatGPT (Zero-Terminal Connect)
+- **Claude Web / Mobile (Remote HTTP MCP):** In **Claude (`claude.ai`) → Settings → Connectors → Add custom connector**, enter:
+  ```text
+  https://leanritual.app/mcp
+  ```
+  Complete OAuth 2.1 in 1 tap (**1-Tap Start Logging** — no prior signup required, claimable anytime — or sign in with Google/Email/Phone).
+- **ChatGPT Custom GPT / Actions (OpenAPI 3.1):** Import the OpenAPI schema directly from:
+  ```text
+  https://leanritual.app/openapi.json
+  ```
+  OAuth endpoints are auto-discoverable at `https://leanritual.app/.well-known/oauth-authorization-server`.
+- **Try a 1-sentence prompt once connected:**
+  - *"Log a 520 kcal chicken rice bowl with 42g protein for lunch in Lean Ritual and give me the receipt link."*
+  - *"Log 3 sets of incline dumbbell press (24kg x 8, 24kg x 8, 22kg x 9) in Lean Ritual and send the receipt link."*
+  - *"Check my 7-day moving-average weight trend and protein adherence in Lean Ritual."*
 
-#### ChatGPT Custom GPT / Actions
-Import the OpenAPI 3.1 schema directly from:
-```text
-https://leanritual.app/openapi.json
-```
-OAuth endpoints are auto-discoverable at `https://leanritual.app/.well-known/oauth-authorization-server`.
-
-#### Cold-Installable `leanritual` CLI (Node.js 20+, Zero Dependencies)
-Run immediately without cloning the repo:
-
-```bash
-npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help
-```
-
-Or install globally and log straight from your terminal:
+#### 2. Claude Code / Desktop
+Add Lean Ritual's Remote Streamable HTTP MCP server in one command (first tool use opens browser OAuth 2.1):
 
 ```bash
-npm install -g https://leanritual.app/downloads/leanritual-cli.tgz
-leanritual auth login
+claude mcp add --transport http leanritual https://leanritual.app/mcp
+```
+
+Any Streamable HTTP MCP client can connect directly to `https://leanritual.app/mcp`, then use the same 1-sentence natural prompts above.
+
+#### 3. CLI (Node.js 20+, Zero Dependencies)
+Install globally and sign in to run bare `leanritual` commands straight from your terminal:
+
+```bash
+npm i -g https://leanritual.app/downloads/leanritual-cli.tgz && leanritual auth login
 leanritual checkin 73.2 --unit kg --steps 9000
-leanritual meal --slot breakfast --name "Oats & Whey" --kcal 480 --protein 42
+leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42
 leanritual today
 leanritual log "Incline Barbell Bench Press" 60x6 60x6
 leanritual progress --days 7
 leanritual feedback "Smooth 7-day trend logging" --kind praise
+```
+
+Or run zero-install directly via `npx` without adding `leanritual` to `PATH`:
+
+```bash
+npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login
+npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7
 ```
 
 ---

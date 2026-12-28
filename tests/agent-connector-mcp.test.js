@@ -1218,3 +1218,83 @@ test("Phase 2 x Phase 3 security & integration: handoff and OAuth Bearer blocked
   assert.ok(typeof afterProCr.proExpiresAt === "string" && afterProCr.proExpiresAt.length >= 10);
   assert.equal(afterProCr.totalCredits, 700, "Stacked non-expiring credits preserved while Pro active");
 });
+
+test("Anthropic Connectors Directory automated scanner compliance for /mcp (Rules 1 & 2)", async t => {
+  const srv = await startServer(t);
+  const flow = await doOAuthFlow(srv.base, { action: "shadow" });
+  const tok = flow.tokens.access_token;
+
+  const initRes = await mcpCall(srv.base, tok, "initialize", { protocolVersion: "2025-03-26", capabilities: {} });
+  assert.equal(initRes.status, 200);
+  const listRes = await mcpCall(srv.base, tok, "tools/list", {});
+  assert.equal(listRes.status, 200);
+  const tools = listRes.body.result.tools;
+  assert.equal(tools.length, 8, "Expected all 8 /mcp tools");
+
+  const UNDECLARED_SERVER_RE = /\b(npx|npm\s+i|npm\s+install|uvx|pip\s+install|claude\s+mcp\s+add|leanritual\s+mcp|stdio)\b/i;
+
+  // Rule 1: Every /mcp tool explicitly states deterministic calculations/response construction and that no server-side AI or language model writes, parses, or modifies the response, while accurately disclosing SQLite receipt-link writes and optional metadata-only feedback alerts.
+  for (const tool of tools) {
+    assert.match(
+      tool.description,
+      /deterministic/i,
+      `Tool ${tool.name} description must explicitly state deterministic execution`
+    );
+    assert.match(
+      tool.description,
+      /no server-side AI or language model writes, parses, or modifies the response/i,
+      `Tool ${tool.name} description must explicitly state no server-side AI or language model writes, parses, or modifies the response`
+    );
+    assert.doesNotMatch(tool.description, /Deterministic SQLite (?:read|storage) only/i, `Tool ${tool.name} must not overstate read-only or storage-only side effects`);
+    if (tool.name === "submit_feedback") {
+      assert.match(tool.description, /metadata-only HTTPS notification/i, "submit_feedback must disclose optional metadata-only operator alert webhook");
+    } else {
+      assert.match(tool.description, /receipt link in SQLite|Receipt Deep-Link.*SQLite/i, `Tool ${tool.name} must disclose SQLite receipt-link issuance`);
+    }
+    // Rule 2: No tool description or inputSchema property description may instruct installing an undeclared local server/CLI.
+    assert.doesNotMatch(tool.description, UNDECLARED_SERVER_RE, `Tool ${tool.name} description must not mention undeclared local server install commands`);
+    assert.doesNotMatch(JSON.stringify(tool.inputSchema || {}), UNDECLARED_SERVER_RE, `Tool ${tool.name} inputSchema must not mention undeclared local server install commands`);
+  }
+
+  // Rule 2 across initialize response, /openapi.json, /.well-known/*, and server.json
+  assert.doesNotMatch(JSON.stringify(initRes.body.result), UNDECLARED_SERVER_RE, "initialize response must not mention undeclared local server commands");
+
+  for (const metaPath of ["/openapi.json", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"]) {
+    const r = await fetch(srv.base + metaPath);
+    assert.equal(r.status, 200, `${metaPath} must return 200`);
+    const txt = await r.text();
+    assert.doesNotMatch(txt, UNDECLARED_SERVER_RE, `${metaPath} must not mention undeclared local server commands`);
+    if (metaPath === "/openapi.json") {
+      assert.match(txt, /no server-side AI or language model writes, parses, or modifies responses/i, "/openapi.json must state deterministic execution without server-side AI generation");
+      assert.match(txt, /receipt links in SQLite/i, "/openapi.json must disclose single-use receipt link storage");
+      assert.match(txt, /metadata-only HTTPS operator alert/i, "/openapi.json must disclose optional metadata-only feedback alert");
+    }
+  }
+
+  const serverJson = fs.readFileSync(path.join(ROOT, "server.json"), "utf8");
+  assert.doesNotMatch(serverJson, UNDECLARED_SERVER_RE, "server.json must not mention undeclared local server commands");
+
+  // Confirm zero .claude-plugin manifests exist with undeclared servers
+  const pluginFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.name.includes(".claude-plugin")) pluginFiles.push(full);
+      else if (entry.isDirectory()) walk(full);
+    }
+  }
+  walk(ROOT);
+  assert.deepEqual(pluginFiles, [], "No undeclared .claude-plugin manifests should exist");
+
+  // Confirm privacy.html names exact in-app model family + operator (including OpenRouter default primary/backup route in ZH & EN), states zero server-side AI model calls + accurate side effects for /mcp tools, and preserves PR #92 OAuth revocation caveats
+  const privacy = fs.readFileSync(path.join(ROOT, "public/privacy.html"), "utf8");
+  assert.match(privacy, /Google Gemini AI models operated by Google/);
+  assert.match(privacy, /OpenRouter operated by OpenRouter, Inc\./);
+  assert.match(privacy, /No server-side AI or language model writes, parses, or modifies tool responses/);
+  assert.match(privacy, /由\s*(?:<strong>)?Google 运营的 Google Gemini AI 模型/);
+  assert.match(privacy, /默认主路由并可在直连受限时作为自动备用通道/);
+  assert.match(privacy, /没有任何服务端 AI 或语言模型生成、解析或改写工具返回结果/);
+  assert.match(privacy, /token=&lt;access_or_refresh_token&gt;/);
+  assert.match(privacy, /If <code>leanritual auth logout<\/code> is run offline, local stored file credentials are deleted immediately without remote server revocation/);
+});

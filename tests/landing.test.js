@@ -140,7 +140,8 @@ test('every number on the page is backed by the app or is sample data', () => {
   }
   const { TOOL_SPECS } = require('../lib/mcp');
   assert.equal(TOOL_SPECS.length, 8);
-  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|日体重均线|day average|day avg|day weight|day trend|day curve)/g, /100 (次|non-expiring|AI credits|credits)/g, /600 (次|never-expiring)/g, /12(\/day| 次)/g, /\$0\b/g, /\$1\b/g, /\$4\.90\b/g, /\$4\.99\b/g, /\$39\b/g, /\+?20%/g, /OAuth 2\.1/g, /8 个/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
+  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|日体重均线|天|day average|day avg|day weight|day trend|day curve|day moving-average)/g, /100 (次|non-expiring|AI credits|credits)/g, /600 (次|never-expiring)/g, /12(\/day| 次)/g, /\$0\b/g, /\$1\b/g, /\$4\.90\b/g, /\$4\.99\b/g, /\$39\b/g, /\+?20%/g, /OAuth 2\.1/g, /8 个/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
+    /第 [12] 步/g, /Step [12]\b/g, /520 (千卡|kcal)/g, /42g\b/g, /3 (组|sets)/g, /24kg\s*[×x]\s*8/g, /22kg\s*[×x]\s*9/g,
     /60 kg/g, /72\.7 kg/g, /540 kcal/g, /46\.5 g/g,
     /最多 80 字/g, /80 characters/g, /最多 500 字/g, /500 characters/g, /中国大陆 11 位/g];
   for (const [lang, copy] of Object.entries({ zh, en })) for (const [key, value] of Object.entries(copy)) {
@@ -541,6 +542,14 @@ test('invite-request modal defaults to email in en and phone in zh, and honors u
   manualCc.applyForm.reset();
   await new Promise(r => queueMicrotask(r));
   assert.equal(manualCc.applyCc.value, 'CN', 'form.reset() clears manual country choice back to zh CN (+86)');
+});
+
+test('connector onboarding uses single-axis 3-tab WAI-ARIA tablist in exact simplest-first order', () => {
+  const tabs = [...PAGE.matchAll(/<button\b[^>]*role="tab"[^>]*>([^<]+)<\/button>/g)].map(m => m[1].trim());
+  assert.deepEqual(tabs, ['Claude Web / ChatGPT', 'Claude Code / Desktop', 'CLI']);
+  assert.match(PAGE, /id="conn-tab-web"[^>]*aria-selected="true"[^>]*aria-controls="conn-panel-web"[^>]*tabindex="0"/);
+  assert.match(PAGE, /id="conn-tab-code"[^>]*aria-selected="false"[^>]*aria-controls="conn-panel-code"[^>]*tabindex="-1"/);
+  assert.match(PAGE, /id="conn-tab-cli"[^>]*aria-selected="false"[^>]*aria-controls="conn-panel-cli"[^>]*tabindex="-1"/);
 });
 
 test('the display font subset covers every Chinese character in serif headings on the page', () => {

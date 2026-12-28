@@ -196,10 +196,128 @@
           <h3 id="conn-h" data-i="conn.t">用 Claude 与 ChatGPT 记训练与饮食 (/mcp)</h3>
           <p data-i="conn.d">支持 OAuth 2.1 免邮箱访客开记，直接用你自己的 Claude、ChatGPT 或终端调用 8 个确定性记录工具并打开 7 日均线回执链接。</p>
         </div>
-        <div class="connector-endpoints">
-          <div class="endpoint-row"><span class="endpoint-lbl" data-i="conn.mcpLbl">Claude Remote MCP</span><code>https://leanritual.app/mcp</code></div>
-          <div class="endpoint-row"><span class="endpoint-lbl" data-i="conn.oaLbl">ChatGPT OpenAPI</span><code>https://leanritual.app/openapi.json</code></div>
-          <div class="endpoint-row"><span class="endpoint-lbl" data-i="conn.cliLbl">零依赖 CLI</span><code>npx --yes https://leanritual.app/downloads/leanritual-cli.tgz --help</code></div>
+        <div class="conn-tabs-shell" data-conn-tabs>
+          <div class="conn-tablist" role="tablist" aria-label="选择 AI 助手或终端接入方式" data-i-aria="conn.tablistAria">
+            <button type="button" class="conn-tab" role="tab" id="conn-tab-web" aria-selected="true" aria-controls="conn-panel-web" tabindex="0">Claude Web / ChatGPT</button>
+            <button type="button" class="conn-tab" role="tab" id="conn-tab-code" aria-selected="false" aria-controls="conn-panel-code" tabindex="-1">Claude Code / Desktop</button>
+            <button type="button" class="conn-tab" role="tab" id="conn-tab-cli" aria-selected="false" aria-controls="conn-panel-cli" tabindex="-1">CLI</button>
+          </div>
+
+          <div class="conn-panel" role="tabpanel" id="conn-panel-web" aria-labelledby="conn-tab-web">
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.web.s1">第 1 步 — 免终端直连</p>
+              <div class="conn-options">
+                <div class="conn-row" data-copy-row>
+                  <div class="conn-row-head">
+                    <span class="conn-badge">Claude Web / Mobile</span>
+                    <span class="conn-note" data-i="conn.web.mcpNote">在 Claude → 设置 → Connectors 添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号</span>
+                  </div>
+                  <div class="conn-code-bar">
+                    <code data-copy-src tabindex="0">https://leanritual.app/mcp</code>
+                    <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                  </div>
+                </div>
+                <div class="conn-row" data-copy-row>
+                  <div class="conn-row-head">
+                    <span class="conn-badge">ChatGPT</span>
+                    <span class="conn-note" data-i="conn.web.oaNote">在 Custom GPT / Actions 导入 OpenAPI 规范</span>
+                  </div>
+                  <div class="conn-code-bar">
+                    <code data-copy-src tabindex="0">https://leanritual.app/openapi.json</code>
+                    <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.s2">第 2 步 — 复制一句话直接开记</p>
+              <div class="conn-prompts">
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p1">帮我在薄肌日课记录午餐：鸡胸肉饭 520 千卡、蛋白质 42g，并发我回执链接。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p2">帮我在薄肌日课记录上斜哑铃卧推 3 组（24kg×8、24kg×8、22kg×9），并发我回执链接。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p3">查看我在薄肌日课最近 7 天的移动平均体重趋势和蛋白质达标情况。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="conn-panel" role="tabpanel" id="conn-panel-code" aria-labelledby="conn-tab-code" hidden>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.code.s1">第 1 步 — 添加远程 MCP</p>
+              <div class="conn-row" data-copy-row>
+                <div class="conn-code-bar">
+                  <code data-copy-src tabindex="0">claude mcp add --transport http leanritual https://leanritual.app/mcp</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <p class="conn-subnote" data-i="conn.code.note">首次调用工具会自动打开浏览器 OAuth 2.1 授权（支持免邮箱访客开记或登录）；任意 Streamable HTTP MCP 客户端均可直接连接 https://leanritual.app/mcp。</p>
+              </div>
+            </div>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.s2">第 2 步 — 复制一句话直接开记</p>
+              <div class="conn-prompts">
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p1">帮我在薄肌日课记录午餐：鸡胸肉饭 520 千卡、蛋白质 42g，并发我回执链接。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p2">帮我在薄肌日课记录上斜哑铃卧推 3 组（24kg×8、24kg×8、22kg×9），并发我回执链接。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-prompt-row" data-copy-row>
+                  <p class="conn-prompt-text" data-copy-src data-i="conn.p3">查看我在薄肌日课最近 7 天的移动平均体重趋势和蛋白质达标情况。</p>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="conn-panel" role="tabpanel" id="conn-panel-cli" aria-labelledby="conn-tab-cli" hidden>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.cli.s1">全局安装并登录（推荐）</p>
+              <div class="conn-options">
+                <div class="conn-row" data-copy-row>
+                  <div class="conn-row-head"><span class="conn-badge" data-i="conn.cli.npmLbl">安装后立即可用 leanritual 命令</span></div>
+                  <div class="conn-code-bar">
+                    <code data-copy-src tabindex="0">npm i -g https://leanritual.app/downloads/leanritual-cli.tgz &amp;&amp; leanritual auth login</code>
+                    <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                  </div>
+                </div>
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">leanritual checkin 73.2 --unit kg --steps 9000</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">leanritual meal --slot lunch --name "Chicken rice bowl" --kcal 520 --protein 42</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">leanritual progress --days 7</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+              </div>
+            </div>
+            <div class="conn-step">
+              <p class="conn-step-title" data-i="conn.cli.s2">或免安装直接用 npx 运行</p>
+              <div class="conn-options">
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz auth login</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+                <div class="conn-code-bar" data-copy-row>
+                  <code data-copy-src tabindex="0">npx --yes https://leanritual.app/downloads/leanritual-cli.tgz progress --days 7</code>
+                  <button type="button" class="conn-copy" data-i="conn.copy">复制</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="conn-copy-status" role="status" aria-live="polite" hidden></p>
         </div>
       </div>
     </div>
