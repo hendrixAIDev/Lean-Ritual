@@ -1386,6 +1386,8 @@ const I18N = {
     "billing.payMethods":"通过 Stripe 安全结账 · 支持银行卡、Apple Pay 与 Stripe Link。",
     "billing.comingSoon":"线上充值即将开放，目前核心手动功能永久免费。",
     "billing.shadowHint":"购买额度前请先绑定邮箱、Google 账号或手机号，避免清理浏览器后丢失已购额度。",
+    "billing.proActivePortalHint":"你当前已是有效 Pro 会员。如需切换月付/年付或取消订阅，请点下方「管理账单与发票」，避免重复订阅。",
+    "billing.plan.pro_active.cta":"当前已是 Pro · 请在账单管理切换",
     "billing.redirecting":"正在前往 Stripe…",
     "billing.portalOpening":"正在打开账单门户…",
     "billing.plan.pack_600.title":"超值额度包",
@@ -2262,6 +2264,8 @@ const I18N = {
     "billing.payMethods":"Secure Stripe Checkout · Card, Apple Pay, and Stripe Link supported.",
     "billing.comingSoon":"Billing is coming soon. Core manual tracking remains free forever.",
     "billing.shadowHint":"Bind an email, Google account, or phone number before purchasing so your credits stay linked to your account.",
+    "billing.proActivePortalHint":"You already have an active Pro subscription. Use Manage Billing & Receipts below to switch monthly/yearly plans or cancel without double-billing.",
+    "billing.plan.pro_active.cta":"Active Pro · Manage in Billing Portal",
     "billing.redirecting":"Opening Stripe Checkout…",
     "billing.portalOpening":"Opening Billing Portal…",
     "billing.plan.pack_600.title":"Value Pack",
@@ -2738,6 +2742,7 @@ const API_ERR_EN = {
   shadow_account_no_credits:"This account needs a verified sign-in before using free AI credits. Manual tracking stays free forever.",
   shadow_account_billing_blocked:"Bind an email, Google account, or phone number before purchasing credits so your balance stays linked to your account.",
   billing_not_configured:"Billing is coming soon.",
+  already_pro_subscriber:"You already have an active Pro subscription. Use Manage Billing & Receipts to switch plans or manage your subscription.",
   no_billing_customer:"No Stripe billing history found for this account yet.",
   stripe_checkout_failed:"Unable to start checkout right now. Please try again.",
   stripe_portal_failed:"Unable to open Billing Portal right now. Please try again.",
@@ -2820,6 +2825,7 @@ const API_ERR_ZH = {
   shadow_account_no_credits:"当前账号需先完成身份验证才能使用免费 AI 额度，手动记录永久免费。",
   shadow_account_billing_blocked:"购买额度前请先绑定邮箱、Google 账号或手机号，避免清理浏览器后丢失已购额度。",
   billing_not_configured:"充值功能即将开放。",
+  already_pro_subscriber:"你当前已是有效 Pro 会员，如需切换月付/年付或管理订阅，请前往「管理账单与发票」。",
   no_billing_customer:"当前账号尚未产生 Stripe 账单记录。",
   stripe_checkout_failed:"暂时无法创建支付会话，请稍后再试。",
   stripe_portal_failed:"暂时无法打开账单管理页面，请稍后再试。",
@@ -3689,7 +3695,7 @@ function formatSaveErr(e){
   const msg = e?.message || (code && hasOwn(API_ERR_ZH, code) ? API_ERR_ZH[code] : "");
   return msg ? "保存失败：" + msg : "保存失败（" + (code || "网络问题") + "），请稍后再试";
 }
-const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "free_credit_daily_cap", "credits_verification_required", "insufficient_credits", "shadow_account_no_credits", "shadow_account_billing_blocked", "billing_not_configured", "no_billing_customer", "doc_quota", "doc_rate_limited"]);
+const EXPECTED_FLOW_ERRS = new Set(["cancelled", "session_expired", "network", "sampling_disabled", "not_granted", "rate_limited", "ai_busy", "ai_user_monthly_cap", "ai_global_monthly_cap", "free_credit_daily_cap", "credits_verification_required", "insufficient_credits", "shadow_account_no_credits", "shadow_account_billing_blocked", "billing_not_configured", "already_pro_subscriber", "no_billing_customer", "doc_quota", "doc_rate_limited"]);
 function reportFlowErr(name, e){
   try {
     const code = typeof e?.code === "string" ? e.code.trim() : "";
@@ -9407,18 +9413,25 @@ function billingModalHtml(){
   const billingEnabled = cfg ? Boolean(cfg.billing_enabled) : true;
   const cr = S.aiCredits || S.hostUser?.aiCredits || null;
   const isShadow = Boolean(cr?.isShadow || S.hostUser?.isShadow);
+  const isProActive = Boolean(cr?.proActive);
   const busyPlan = bm.busyPlan || null;
   const portalBusy = Boolean(bm.portalBusy);
   const balanceText = billingCreditSummaryText(cr);
   const canCheckout = billingEnabled && !isShadow && !busyPlan && !portalBusy;
   const planCards = plans.map(p => {
     const isRec = Boolean(p.defaultSelected || p.id === "pack_600");
+    const isSubBlocked = isProActive && p.mode === "subscription";
     const priceLabel = fmtUsdCents(p.amountCents);
     const title = t(`billing.plan.${p.id}.title`);
     const badge = t(`billing.plan.${p.id}.badge`);
     const sub = t(`billing.plan.${p.id}.sub`);
     const desc = t(`billing.plan.${p.id}.desc`);
-    const cta = busyPlan === p.id ? t("billing.redirecting") : t(`billing.plan.${p.id}.cta`);
+    const cta = busyPlan === p.id
+      ? t("billing.redirecting")
+      : isSubBlocked
+        ? t("billing.plan.pro_active.cta")
+        : t(`billing.plan.${p.id}.cta`);
+    const btnDisabled = !canCheckout || isSubBlocked;
     return `<div class="billing-plan${isRec ? " is-recommended" : ""}" data-billing-plan="${esc(p.id)}"${isRec ? ' data-default-selected="true"' : ""}>
       <div class="billing-plan-top">
         <div class="billing-plan-head">
@@ -9431,10 +9444,10 @@ function billingModalHtml(){
         </div>
         <p class="small muted">${esc(desc)}</p>
       </div>
-      <button type="button" id="billing-buy-${esc(p.id)}" class="btn ${isRec ? "primary" : ""} block" data-act="billing-checkout" data-v="${esc(p.id)}" ${canCheckout ? "" : "disabled"}>${esc(cta)}</button>
+      <button type="button" id="billing-buy-${esc(p.id)}" class="btn ${isRec && !isProActive ? "primary" : ""} block" data-act="billing-checkout" data-v="${esc(p.id)}" ${btnDisabled ? "disabled" : ""}>${esc(cta)}</button>
     </div>`;
   }).join("");
-  const showPortal = Boolean(cr?.hasBillingPortal || cr?.proActive);
+  const showPortal = Boolean(cr?.hasBillingPortal || isProActive);
   return `<div class="modal-backdrop billing-modal-backdrop" id="billing-modal-backdrop" data-act="billing-backdrop">
     <div class="modal-dialog billing-modal-dialog" id="billing-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-modal-title">
       <div class="billing-modal-head">
@@ -9444,11 +9457,12 @@ function billingModalHtml(){
       ${balanceText ? `<p class="small muted" id="billing-modal-balance">${esc(t("billing.balanceSummary", { val: balanceText }))}</p>` : ""}
       <p class="small muted">${esc(t("billing.freeCoreNote"))}</p>
       ${isShadow ? `<p class="tip warn small" role="alert">${esc(t("billing.shadowHint"))}</p>` : ""}
+      ${isProActive ? `<p class="tip small" id="billing-pro-active-note" role="status">${esc(t("billing.proActivePortalHint"))}</p>` : ""}
       ${!billingEnabled ? `<p class="tip small" id="billing-coming-soon" role="status">${esc(t("billing.comingSoon"))}</p>` : ""}
       ${bm.err ? `<p class="tip bad small" id="billing-modal-err" role="alert">${esc(bm.err)}</p>` : ""}
       <div class="billing-plan-grid">${planCards}</div>
       <p class="small muted">${esc(t("billing.payMethods"))}</p>
-      ${showPortal ? `<button type="button" class="btn block" id="billing-modal-portal-btn" data-act="billing-portal" ${!billingEnabled || busyPlan || portalBusy ? "disabled" : ""}>${esc(portalBusy ? t("billing.portalOpening") : t("account.billingPortal"))}</button>` : ""}
+      ${showPortal ? `<button type="button" class="btn ${isProActive ? "primary " : ""}block" id="billing-modal-portal-btn" data-act="billing-portal" ${!billingEnabled || busyPlan || portalBusy ? "disabled" : ""}>${esc(portalBusy ? t("billing.portalOpening") : t("account.billingPortal"))}</button>` : ""}
     </div>
   </div>`;
 }
@@ -17228,6 +17242,16 @@ function clearUserLocal(id = S.uid || storageUser){
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) keys.add(k); }
     }
     keys.forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem(BILLING_SYNC_KEY);
+  } catch {}
+  try {
+    if (typeof sessionStorage !== "undefined" && sessionStorage) {
+      const prefix = `bj-user:${id}:`, skeys = new Set(Object.keys(sessionStorage).filter(k => k.startsWith(prefix)));
+      if (typeof sessionStorage.length === "number" && typeof sessionStorage.key === "function") {
+        for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith(prefix)) skeys.add(k); }
+      }
+      skeys.forEach(k => sessionStorage.removeItem(k));
+    }
   } catch {}
 }
 function draftPayload(d, key = d?.key || ""){
@@ -18076,6 +18100,7 @@ async function finishBootAfterConsent(){
     try {
       billingBroadcastChannel = billingBroadcastChannel || new BroadcastChannel("lean-ritual-billing");
       billingBroadcastChannel.onmessage = ev => {
+        if (S.signingOut) return;
         if (ev?.data?.type === "entitlement_updated" && (!ev.data.uid || ev.data.uid === S.uid)) {
           refreshBillingEntitlement({ force: true });
         }
@@ -18084,6 +18109,7 @@ async function finishBootAfterConsent(){
   }
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("storage", ev => {
+      if (S.signingOut) return;
       if (ev.key !== BILLING_SYNC_KEY || !ev.newValue) return;
       try {
         const msg = JSON.parse(ev.newValue);
@@ -18137,14 +18163,15 @@ async function finishBootAfterConsent(){
         try { rec = await window.ritual.reconcileBillingSession(checkoutSessionId); } catch {}
       }
       await refreshBillingEntitlement({ force: true });
-      broadcastBillingSync();
+      const isFulfilled = Boolean(rec && rec.status === "fulfilled");
+      if (isFulfilled) broadcastBillingSync();
       const planId = rec?.planId || null;
-      if (planId === "pro_monthly" || planId === "pro_yearly" || S.aiCredits?.proActive) {
+      if (!isFulfilled) {
+        S.billingBanner = { kind: "muted", text: t("billing.returnPending") };
+      } else if (planId === "pro_monthly" || planId === "pro_yearly") {
         S.billingBanner = { kind: "success", text: t("billing.returnSuccessPro") };
       } else if (planId === "pack_600" || planId === "starter_100") {
         S.billingBanner = { kind: "success", text: t("billing.returnSuccessPack", { credits: planId === "pack_600" ? 600 : 100 }) };
-      } else if (rec?.status === "pending") {
-        S.billingBanner = { kind: "muted", text: t("billing.returnPending") };
       } else {
         S.billingBanner = { kind: "success", text: t("billing.returnSuccessGeneric") };
       }

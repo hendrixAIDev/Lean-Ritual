@@ -96,6 +96,7 @@ function createMockStripeServer() {
   const subscriptions = new Map();
   let rejectLink = false;
   let rejectBranding = false;
+  let failSubLookupStatus = 0;
   let sessionSeq = 0;
 
   const server = http.createServer((req, res) => {
@@ -201,6 +202,11 @@ function createMockStripeServer() {
 
       const getSub = u.pathname.match(/^\/v1\/subscriptions\/([^/]+)$/);
       if (getSub && req.method === "GET") {
+        if (failSubLookupStatus) {
+          res.writeHead(failSubLookupStatus, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { type: "api_error", message: "Simulated Stripe outage" } }));
+          return;
+        }
         const sub = subscriptions.get(decodeURIComponent(getSub[1]));
         if (!sub) {
           res.writeHead(404, { "Content-Type": "application/json" });
@@ -238,6 +244,7 @@ function createMockStripeServer() {
     subscriptions,
     setRejectLink(v) { rejectLink = Boolean(v); },
     setRejectBranding(v) { rejectBranding = Boolean(v); },
+    setFailSubLookupStatus(code) { failSubLookupStatus = Number(code) || 0; },
     async start() {
       await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
       return `http://127.0.0.1:${server.address().port}`;
@@ -1052,8 +1059,40 @@ test("Playwright E2E + axe-core (HM-1, HM-5, HM-7, HM-8): bilingual light/dark p
   await page.click("#billing-banner-close");
   assert.equal(await page.locator("#billing-return-banner").count(), 0);
 
-  // HM-1 (Routine Import Draft): Verify Me -> Import routine with AI draft also survives checkout cancel/return!
+  // Finding 4 (P1): Honest pending checkout return banner when /api/billing/reconcile returns pending (never falsely claims credits unlocked!)
+  await page.route("**/api/billing/reconcile", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, status: "pending", grantedNow: false, planId: "pack_600" }),
+    });
+  });
+  await page.goto(`${srv.base}/?checkout=success&session_id=cs_test_pending_only`, { waitUntil: "networkidle" });
+  await page.waitForSelector("#billing-return-banner.is-muted");
+  const pendingBannerText = await page.textContent("#billing-return-banner");
+  assert.match(pendingBannerText, /confirming|正在确认/i, "Finding 4: pending reconcile shows honest confirming notice");
+  assert.doesNotMatch(pendingBannerText, /600.*added|已到账/i, "Finding 4: must not falsely claim credits granted when pending");
+  await page.unroute("**/api/billing/reconcile");
+
+  // Finding 2 (P1 UI): When user has active Pro, billing modal disables Pro subscription buttons and highlights Billing Portal
+  const proDb = new DatabaseSync(path.join(srv.dir, "bojin.db"));
+  proDb.prepare(
+    "UPDATE user_credits SET pro_tier = 'pro', pro_plan = 'pro_monthly', pro_status = 'active', pro_expires_at = ? WHERE uid = ?"
+  ).run(Date.now() + 30 * 86400 * 1000, u.uid);
+  proDb.close();
+  await page.goto(srv.base + "/", { waitUntil: "networkidle" });
   await page.click('button[data-act="tab"][data-v="me"]');
+  await page.click("#account-billing-open-btn");
+  await page.waitForSelector("#billing-pro-active-note");
+  assert.equal(await page.isDisabled("#billing-buy-pro_monthly"), true, "Finding 2: pro_monthly disabled for active Pro");
+  assert.equal(await page.isDisabled("#billing-buy-pro_yearly"), true, "Finding 2: pro_yearly disabled for active Pro");
+  assert.equal(await page.isDisabled("#billing-buy-pack_600"), false, "Active Pro can still buy one-time packs");
+  assert.ok(await page.isVisible("#billing-modal-portal-btn.primary"), "Billing Portal promoted to primary CTA for active Pro");
+  await assertNoHorizontalOverflow(page, "active Pro billing modal 390x844");
+  await assertAxeClean(context, page, axeSource, "active Pro billing modal 390x844");
+  await page.click("#billing-modal-close");
+
+  // HM-1 (Routine Import Draft): Verify Me -> Import routine with AI draft also survives checkout cancel/return!
   await page.click("#me-import-toggle-btn");
   await page.waitForSelector("#me-rt-text");
   const rtDraft = "Mon Push: Incline Bench 3x6, Lateral Raise 3x12";
@@ -1074,5 +1113,284 @@ test("Playwright E2E + axe-core (HM-1, HM-5, HM-7, HM-8): bilingual light/dark p
   await page.waitForSelector("#me-rt-text");
   assert.equal(await page.inputValue("#me-rt-text"), rtDraft, "HM-1: routine import draft survived checkout redirect");
 
+  // Finding 3 (P1): Logout purges user-scoped sessionStorage checkout drafts AND unscoped bj-billing-sync from localStorage!
+  await page.evaluate(uid => {
+    sessionStorage.setItem(`bj-user:${uid}:bj-checkout-draft`, JSON.stringify({ uid, mealText: "secret meal draft" }));
+    localStorage.setItem(`bj-user:${uid}:bj-checkout-draft`, JSON.stringify({ uid, mealText: "secret meal draft" }));
+    localStorage.setItem("bj-billing-sync", JSON.stringify({ type: "entitlement_updated", uid, ts: Date.now() }));
+  }, u.uid);
+  await page.click('button[data-act="logout"]');
+  await page.waitForURL(/\/login\.html/);
+  const leftoverStorage = await page.evaluate(uid => ({
+    sessDraft: sessionStorage.getItem(`bj-user:${uid}:bj-checkout-draft`),
+    lsDraft: localStorage.getItem(`bj-user:${uid}:bj-checkout-draft`),
+    billingSync: localStorage.getItem("bj-billing-sync"),
+  }), u.uid);
+  assert.equal(leftoverStorage.sessDraft, null, "Finding 3: sessionStorage checkout draft purged on logout");
+  assert.equal(leftoverStorage.lsDraft, null, "Finding 3: localStorage checkout draft purged on logout");
+  assert.equal(leftoverStorage.billingSync, null, "Finding 3: bj-billing-sync purged on logout");
+
   assert.deepEqual(consoleErrors, [], `Zero console/page/CSP errors expected, got: ${consoleErrors.join("; ")}`);
+});
+
+test("HTTP E2E (Fix Round 1 regressions): Finding 1 fail-closed subscription verification, Finding 2 409 double-subscribe guard, Finding 5 deleted-user late webhook guard, Finding 6 out-of-order partial refund monotonic status & non-boolean livemode rejection", { timeout: 60000 }, async t => {
+  const mockStripe = createMockStripeServer();
+  const stripeApiBase = await mockStripe.start();
+  t.after(() => mockStripe.close());
+
+  const srv = await startTestServer(t, { stripeApiBase });
+  const sendWebhook = async (eventObj) => {
+    const { rawBody, header } = signStripeWebhook(eventObj, WEBHOOK_SECRET);
+    return fetch(srv.base + "/api/stripe/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Stripe-Signature": header },
+      body: rawBody,
+    });
+  };
+
+  const uSub = await createVerifiedUser(srv, "sub-guard@example.com", "Sub Guard");
+  const uDel = await createVerifiedUser(srv, "del-guard@example.com", "Deleted User");
+
+  // Extra hardening: non-boolean event.livemode rejected with 400
+  const badLivemodeRes = await sendWebhook({
+    id: "evt_nonbool_livemode",
+    type: "checkout.session.completed",
+    livemode: "false",
+    data: { object: { id: "cs_test_nonbool" } },
+  });
+  assert.equal(badLivemodeRes.status, 400);
+  assert.equal((await badLivemodeRes.json()).error, "invalid_webhook_event");
+
+  // Finding 1a: Unpaid subscription checkout with status="complete" MUST NOT activate Pro (neither webhook nor reconcile)!
+  const unpaidSubSession = {
+    id: "cs_test_unpaid_sub_1",
+    object: "checkout.session",
+    livemode: false,
+    mode: "subscription",
+    status: "complete",
+    payment_status: "unpaid",
+    currency: "usd",
+    customer: "cus_unpaid_1",
+    subscription: "sub_missing_in_stripe",
+    metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pro_monthly" },
+  };
+  mockStripe.sessions.set(unpaidSubSession.id, unpaidSubSession);
+  const whUnpaid = await sendWebhook({
+    id: "evt_unpaid_sub_1",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: unpaidSubSession },
+  });
+  assert.equal(whUnpaid.status, 200);
+  const whUnpaidJson = await whUnpaid.json();
+  assert.equal(whUnpaidJson.status, "unpaid");
+  assert.equal(whUnpaidJson.grantedNow, false);
+
+  const recUnpaid = await uSub.req("/api/billing/reconcile", { sessionId: unpaidSubSession.id }, uSub.cookie);
+  assert.equal(recUnpaid.status, 200);
+  const recUnpaidJson = await recUnpaid.json();
+  assert.equal(recUnpaidJson.status, "unpaid");
+  assert.equal(recUnpaidJson.grantedNow, false);
+  assert.equal(recUnpaidJson.aiCredits.proActive, false);
+  assert.equal(recUnpaidJson.aiCredits.hasPaid, false);
+
+  // Finding 1b: Paid subscription checkout whose Stripe subscription status is "incomplete" MUST stay pending, NOT fulfilled!
+  mockStripe.subscriptions.set("sub_incomplete_1", {
+    id: "sub_incomplete_1",
+    object: "subscription",
+    customer: "cus_inc_1",
+    status: "incomplete",
+    livemode: false,
+    current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+    metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pro_monthly" },
+  });
+  const incSubSession = {
+    id: "cs_test_inc_sub_1",
+    object: "checkout.session",
+    livemode: false,
+    mode: "subscription",
+    status: "complete",
+    payment_status: "paid",
+    currency: "usd",
+    customer: "cus_inc_1",
+    subscription: "sub_incomplete_1",
+    metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pro_monthly" },
+  };
+  mockStripe.sessions.set(incSubSession.id, incSubSession);
+  const whInc = await sendWebhook({
+    id: "evt_inc_sub_1",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: incSubSession },
+  });
+  assert.equal(whInc.status, 200);
+  const whIncJson = await whInc.json();
+  assert.equal(whIncJson.status, "pending");
+  assert.equal(whIncJson.grantedNow, false);
+  assert.equal((await (await uSub.req("/api/me", undefined, uSub.cookie)).json()).aiCredits.proActive, false);
+
+  // Finding 1c: Transient Stripe 500 during subscription lookup fails closed (503 on webhook for retry, pending on reconcile), NEVER defaults to active!
+  const transientSubSession = {
+    id: "cs_test_transient_sub_1",
+    object: "checkout.session",
+    livemode: false,
+    mode: "subscription",
+    status: "complete",
+    payment_status: "paid",
+    currency: "usd",
+    customer: "cus_trans_1",
+    subscription: "sub_transient_500",
+    metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pro_monthly" },
+  };
+  mockStripe.sessions.set(transientSubSession.id, transientSubSession);
+  mockStripe.setFailSubLookupStatus(500);
+  const whTrans = await sendWebhook({
+    id: "evt_trans_sub_1",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: transientSubSession },
+  });
+  assert.equal(whTrans.status, 503, "webhook returns 503 so Stripe retries on transient subscription lookup outage");
+  assert.equal((await whTrans.json()).error, "stripe_subscription_lookup_retry");
+  const recTrans = await uSub.req("/api/billing/reconcile", { sessionId: transientSubSession.id }, uSub.cookie);
+  assert.equal(recTrans.status, 200);
+  assert.equal((await recTrans.json()).status, "pending");
+  assert.equal((await (await uSub.req("/api/me", undefined, uSub.cookie)).json()).aiCredits.proActive, false);
+  mockStripe.setFailSubLookupStatus(0);
+
+  // Finding 2: Active Pro subscriber cannot create a duplicate Pro subscription checkout (409 already_pro_subscriber), but can still buy one-time packs!
+  const realProCo = await (await uSub.req("/api/billing/checkout", { plan: "pro_monthly", lang: "en" }, uSub.cookie)).json();
+  assert.equal((await sendWebhook({
+    id: "evt_real_pro_start",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: mockStripe.sessions.get(realProCo.sessionId) },
+  })).status, 200);
+  const stripeReqBeforeDup = mockStripe.requests.length;
+  const dupYearly = await uSub.req("/api/billing/checkout", { plan: "pro_yearly", lang: "en" }, uSub.cookie);
+  assert.equal(dupYearly.status, 409);
+  const dupJson = await dupYearly.json();
+  assert.equal(dupJson.error, "already_pro_subscriber");
+  assert.equal(dupJson.portal_endpoint, "/api/billing/portal");
+  assert.equal(mockStripe.requests.length, stripeReqBeforeDup, "zero Stripe checkout sessions created for duplicate Pro attempt");
+  // One-time pack still allowed for active Pro
+  const packForPro = await uSub.req("/api/billing/checkout", { plan: "pack_600", lang: "en" }, uSub.cookie);
+  assert.equal(packForPro.status, 200);
+  const packForProJson = await packForPro.json();
+  const packForProSession = mockStripe.sessions.get(packForProJson.sessionId);
+  assert.equal((await sendWebhook({
+    id: "evt_pack_for_pro",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: { object: packForProSession },
+  })).status, 200);
+
+  // Finding 6: Out-of-order partial refund webhook arriving AFTER full refund MUST NOT downgrade status or restore credits!
+  assert.equal((await sendWebhook({
+    id: "evt_full_refund_first",
+    type: "charge.refunded",
+    livemode: false,
+    data: {
+      object: {
+        id: "ch_pack_for_pro",
+        livemode: false,
+        payment_intent: packForProSession.payment_intent,
+        amount: 490,
+        amount_refunded: 490,
+        refunded: true,
+        metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pack_600" },
+      },
+    },
+  })).status, 200);
+  const delayedPartial = await sendWebhook({
+    id: "evt_delayed_partial_after_full",
+    type: "charge.refunded",
+    livemode: false,
+    data: {
+      object: {
+        id: "ch_pack_for_pro",
+        livemode: false,
+        payment_intent: packForProSession.payment_intent,
+        amount: 490,
+        amount_refunded: 245,
+        refunded: false,
+        metadata: { product: "lean-ritual", user_id: uSub.uid, plan_id: "pack_600" },
+      },
+    },
+  });
+  assert.equal(delayedPartial.status, 200);
+  const delayedJson = await delayedPartial.json();
+  assert.equal(delayedJson.status, "refunded", "Finding 6: delayed partial refund never downgrades refunded status");
+  assert.equal(delayedJson.reclaimed, 0);
+
+  const dbCheck = new DatabaseSync(path.join(srv.dir, "bojin.db"));
+  const grantRow = dbCheck.prepare("SELECT status, amount_refunded, credits_reclaimed FROM stripe_credit_grants WHERE checkout_session_id = ?").get(packForProSession.id);
+  assert.equal(grantRow.status, "refunded");
+  assert.equal(grantRow.amount_refunded, 490);
+  assert.equal(grantRow.credits_reclaimed, 600);
+
+  // Finding 5: Deleted user (delete-user + deletion_jobs tombstone) ignores late webhooks with 0 resurrected rows!
+  const delRes = await uDel.req("/api/auth/delete-user", { password: "billing-test-password-123" }, uDel.cookie);
+  assert.equal(delRes.status, 200, await delRes.clone().text());
+
+  const lateSubUpdate = await sendWebhook({
+    id: "evt_late_sub_upd_deleted",
+    type: "customer.subscription.updated",
+    livemode: false,
+    data: {
+      object: {
+        id: "sub_deleted_user_late",
+        livemode: false,
+        customer: "cus_deleted_user_late",
+        status: "active",
+        current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+        metadata: { product: "lean-ritual", user_id: uDel.uid, plan_id: "pro_monthly" },
+      },
+    },
+  });
+  assert.equal(lateSubUpdate.status, 200);
+  assert.equal((await lateSubUpdate.json()).ignored, "deleted_user");
+
+  const lateInvFail = await sendWebhook({
+    id: "evt_late_inv_fail_deleted",
+    type: "invoice.payment_failed",
+    livemode: false,
+    data: {
+      object: {
+        id: "in_deleted_user_late",
+        livemode: false,
+        customer: "cus_deleted_user_late",
+        subscription: "sub_deleted_user_late",
+        metadata: { product: "lean-ritual", user_id: uDel.uid, plan_id: "pro_monthly" },
+      },
+    },
+  });
+  assert.equal(lateInvFail.status, 200);
+  assert.equal((await lateInvFail.json()).ignored, "deleted_user");
+
+  const latePack = await sendWebhook({
+    id: "evt_late_pack_deleted",
+    type: "checkout.session.completed",
+    livemode: false,
+    data: {
+      object: {
+        id: "cs_test_deleted_late",
+        livemode: false,
+        mode: "payment",
+        payment_status: "paid",
+        currency: "usd",
+        customer: "cus_deleted_user_late",
+        payment_intent: "pi_deleted_late",
+        metadata: { product: "lean-ritual", user_id: uDel.uid, plan_id: "starter_100" },
+      },
+    },
+  });
+  assert.equal(latePack.status, 200);
+  assert.equal((await latePack.json()).ignored, "deleted_user");
+
+  for (const tbl of ["user_credits", "stripe_customers", "stripe_subscriptions", "stripe_credit_grants", "stripe_invoice_grants"]) {
+    const cnt = dbCheck.prepare(`SELECT COUNT(*) AS n FROM ${tbl} WHERE uid = ?`).get(uDel.uid).n;
+    assert.equal(cnt, 0, `Finding 5: zero rows resurrected in ${tbl} for deleted user`);
+  }
+  dbCheck.close();
 });

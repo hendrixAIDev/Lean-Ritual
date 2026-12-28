@@ -160,6 +160,7 @@ const stripeBilling = require("./lib/stripe-billing").createStripeBilling(db, {
   stripeApiBase: CFG.stripeApiBase,
   publicOrigin: CFG.authBaseURL,
   aiCredits,
+  isUserPresent: uid => (authentication ? authentication.isUserPresent(uid) : true),
 });
 const getCreditsStatus = user => ({ ...aiCredits.getStatus(user), hasBillingPortal: stripeBilling.hasCustomerForUser(user.id) });
 const aiProxy = require("./lib/ai").createAIProxy(db, { ...CFG, getUserLang, aiCredits });
