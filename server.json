@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hendrixAIDev/lean-ritual",
+  "title": "Lean Ritual",
+  "description": "Formula-first BLS strength logging, remaining-macro meals & 7-day weight trends ($0 AI cost).",
+  "repository": {
+    "url": "https://github.com/hendrixAIDev/Lean-Ritual",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://leanritual.app/mcp"
+    }
+  ]
+}

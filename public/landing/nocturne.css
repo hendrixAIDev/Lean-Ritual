@@ -178,6 +178,25 @@ main{counter-reset:sec;overflow-x:clip}
 .x svg{width:30px;height:30px;color:var(--emerald-hi)}
 .extras{margin-top:16px}
 
+/* transparent pricing & AI connectors */
+.pricing-grid{display:grid;gap:16px}
+@media (min-width:820px){.pricing-grid{grid-template-columns:repeat(3,1fr)}}
+.price-card{padding:28px;border-radius:var(--r-xl);background:var(--glass);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px;min-width:0}
+.price-card.featured{background:radial-gradient(320px 180px at 100% 0,var(--glow-card),transparent 72%),var(--raised);border-color:rgba(63,191,158,.48)}
+.price-k{margin:0;font:600 14px/1.3 var(--f-num);letter-spacing:.08em;text-transform:uppercase;color:var(--emerald-hi)}
+.price-v{font:600 clamp(36px,6vw,48px)/1.05 var(--f-num);color:var(--ivory)}
+.price-v small{font-size:.45em;font-weight:500;color:var(--muted)}
+.price-d{margin:0;color:var(--muted);font-size:15px;line-height:1.6}
+.connector-callout{margin-top:20px;padding:clamp(22px,4vw,34px);border-radius:var(--r-xl);background:var(--raised);border:1px solid var(--line);display:grid;gap:20px;align-items:center}
+@media (min-width:900px){.connector-callout{grid-template-columns:1.1fr .9fr;gap:32px}}
+.connector-copy{min-width:0}
+.connector-copy h3{margin:10px 0 8px;font-size:clamp(22px,3.2vw,30px);line-height:1.28}
+.connector-copy p:last-child{margin:0;color:var(--muted);font-size:15px;line-height:1.6}
+.connector-endpoints{display:flex;flex-direction:column;gap:10px;min-width:0}
+.endpoint-row{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-md);background:var(--field);border:1px solid var(--line);min-width:0}
+.endpoint-lbl{font:600 12px/1.2 var(--f-num);letter-spacing:.08em;text-transform:uppercase;color:var(--emerald-hi)}
+.endpoint-row code{font:500 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;color:var(--ivory);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+
 /* finale */
 .finale{position:relative;text-align:center;padding:clamp(80px,13vw,180px) 0;overflow:hidden;isolation:isolate}
 .finale .orb{position:absolute;left:50%;top:50%;width:min(900px,150vw);aspect-ratio:1;translate:-50% -50%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,rgba(63,191,158,.28),rgba(12,117,96,.12) 55%,transparent);animation:breathe 8s ease-in-out infinite}

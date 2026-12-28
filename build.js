@@ -41,6 +41,52 @@ for (const asset of ["vendor/heic2any-worker.js", "vendor/heic2any.min.js", "ocr
 fs.writeFileSync(path.join(__dirname, "public", "index.html"), out);
 console.log("已生成 public/index.html");
 
+// Deterministically package the zero-dependency leanritual CLI tarball for cold `npx --yes https://leanritual.app/downloads/leanritual-cli.tgz`.
+function buildDeterministicTarGz(entries) {
+  const zlib = require("node:zlib");
+  const blocks = [];
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name, "utf8");
+    if (nameBuf.length > 100) throw new Error("Tar entry name too long: " + entry.name);
+    const dataBuf = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data, "utf8");
+    const header = Buffer.alloc(512, 0);
+    nameBuf.copy(header, 0);
+    header.write(entry.mode.toString(8).padStart(7, "0") + "\0", 100, 8, "ascii");
+    header.write("0000000\0", 108, 8, "ascii"); // uid 0
+    header.write("0000000\0", 116, 8, "ascii"); // gid 0
+    header.write(dataBuf.length.toString(8).padStart(11, "0") + "\0", 124, 12, "ascii");
+    header.write("00000000000\0", 136, 12, "ascii"); // mtime 0 (deterministic)
+    header.fill(0x20, 148, 156); // checksum placeholder
+    header[156] = 0x30; // regular file '0'
+    header.write("ustar\0", 257, 6, "ascii");
+    header.write("00", 263, 2, "ascii");
+    header.write("root", 265, 4, "ascii");
+    header.write("root", 297, 4, "ascii");
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += header[i];
+    header.write(sum.toString(8).padStart(6, "0") + "\0 ", 148, 8, "ascii");
+    blocks.push(header, dataBuf);
+    const rem = dataBuf.length % 512;
+    if (rem) blocks.push(Buffer.alloc(512 - rem, 0));
+  }
+  blocks.push(Buffer.alloc(1024, 0));
+  const gz = zlib.gzipSync(Buffer.concat(blocks), { level: 9, mtime: 0 });
+  // Normalize OS byte (offset 9) to Unix (3) for cross-platform determinism.
+  gz[9] = 3;
+  return gz;
+}
+const cliDownloadDir = path.join(__dirname, "public", "downloads");
+fs.mkdirSync(cliDownloadDir, { recursive: true });
+const cliPkgJson = fs.readFileSync(path.join(__dirname, "packages", "leanritual-cli", "package.json"));
+const cliReadme = fs.readFileSync(path.join(__dirname, "packages", "leanritual-cli", "README.md"));
+const cliBin = fs.readFileSync(path.join(__dirname, "bin", "leanritual.js"));
+const cliTarGz = buildDeterministicTarGz([
+  { name: "package/README.md", mode: 0o644, data: cliReadme },
+  { name: "package/bin/leanritual.js", mode: 0o755, data: cliBin },
+  { name: "package/package.json", mode: 0o644, data: cliPkgJson },
+]);
+fs.writeFileSync(path.join(cliDownloadDir, "leanritual-cli.tgz"), cliTarGz);
+
 // Bind CSP to the final emitted bytes, including inlined/rewritten assets.
 // Non-executable JSON-LD data blocks (<script type="application/ld+json">) are excluded from script-src hashes.
 const isExecutableInlineScript = attrs => !/\bsrc\s*=/i.test(attrs) && !/\btype\s*=\s*["']?application\/ld\+json["']?/i.test(attrs);

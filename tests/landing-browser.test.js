@@ -148,7 +148,7 @@ test('landing page in a real browser', { skip: playwright ? false : 'Playwright 
       assert.doesNotMatch(await page.locator('body').innerText(), /视频|播放|video|can't play/i);
       // The hero runs straight into the scroll story, and section numbers stay consecutive.
       assert.equal(await page.evaluate(() => Math.round(document.querySelector('#story').getBoundingClientRect().top - document.querySelector('.hero').getBoundingClientRect().bottom)), 0);
-      assert.equal(await page.locator('.sec-head .no').count(), 2);
+      assert.equal(await page.locator('.sec-head .no').count(), 3);
       // The toggle still works without the player.
       await page.getByRole('button', { name: lang === 'zh' ? 'EN' : '中' }).click();
       assert.equal(await page.locator('html').getAttribute('lang'), lang === 'zh' ? 'en' : 'zh-CN');

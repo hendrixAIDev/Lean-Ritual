@@ -42,12 +42,12 @@ jobs:
       - run: npm test
         env:
           REQUIRE_FFMPEG: '1'
-      - name: Public page browser checks (landing, login, privacy, terms, guide)
+      - name: Public page and billing browser checks (landing, login, privacy, terms, guide, toast, stripe)
         # Playwright lives outside the repo's node_modules so it never ships in the release bundle.
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --test --test-concurrency=1 tests/landing-browser.test.js tests/site-browser.test.js tests/phone-rules.test.js tests/invite-requests.test.js
+          REQUIRE_PLAYWRIGHT=1 NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --test --test-concurrency=1 tests/landing-browser.test.js tests/site-browser.test.js tests/phone-rules.test.js tests/invite-requests.test.js tests/stage5-dogfood-fixes.test.js tests/stripe-billing.test.js
       - name: Verify exposure contract
         run: python3 scripts/verify_exposure_contract.py check --repo .
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
@@ -71,6 +71,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      deployed_and_probed: ${{ steps.probe.outcome == 'success' }}
     environment:
       name: production
       url: https://leanritual.app
@@ -129,5 +131,57 @@ jobs:
           curl --fail --silent --show-error --max-time 30 --retry 3 --retry-delay 2 --retry-all-errors https://leanritual.app/api/health > health.json
           python3 -c 'import json,os; h=json.load(open("health.json")); assert h.get("ok") is True and h.get("revision")==os.environ["RELEASE_SHA"], "Public revision does not match"'
       - name: Probe public exposure contract
+        id: probe
         if: steps.current.outputs.deploy == 'true'
         run: python3 scripts/verify_exposure_contract.py probe --repo .
+
+  publish_registry:
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.deploy.result == 'success' && needs.deploy.outputs.deployed_and_probed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Publish server.json to Official MCP Registry via GitHub OIDC
+        run: |
+          set -euo pipefail
+          MCP_PUBLISHER_VERSION="v1.8.45"
+          MCP_PUBLISHER_SHA256="bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83"
+          tmp_dir=$(mktemp -d "$RUNNER_TEMP/mcp-publisher.XXXXXX")
+          trap 'rm -rf "$tmp_dir"' EXIT
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" -o "$tmp_dir/mcp-publisher.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  $tmp_dir/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp_dir/mcp-publisher.tar.gz" -C "$tmp_dir" mcp-publisher
+          "$tmp_dir/mcp-publisher" login github-oidc
+          "$tmp_dir/mcp-publisher" publish --skip-existing
+      - name: Publish leanritual CLI to npm (when NPM_TOKEN is configured)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${NODE_AUTH_TOKEN:-}" ]]; then
+            echo "NPM_TOKEN secret not configured; skipping npm publish (CLI tarball remains served at /downloads/leanritual-cli.tgz)."
+            exit 0
+          fi
+          tmp_npmrc=$(mktemp "$RUNNER_TEMP/npmrc.XXXXXX")
+          trap 'rm -f "$tmp_npmrc"' EXIT
+          chmod 600 "$tmp_npmrc"
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$tmp_npmrc"
+          cd packages/leanritual-cli
+          mkdir -p bin
+          cp ../../bin/leanritual.js ./bin/leanritual.js
+          chmod 755 ./bin/leanritual.js
+          pkg_ver=$(node -p "require('./package.json').version")
+          if npm view "leanritual@${pkg_ver}" version --userconfig "$tmp_npmrc" >/dev/null 2>&1; then
+            echo "leanritual@${pkg_ver} already published on npm; skipping."
+          else
+            npm publish --access public --provenance=false --userconfig "$tmp_npmrc"
+          fi

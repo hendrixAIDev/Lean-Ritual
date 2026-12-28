@@ -48,7 +48,7 @@ test('landing markup is CSP-safe: no inline script, handlers, style attributes o
   assert.doesNotMatch(HTML, /<style\b/i);
   const htmlWithoutJsonLd = HTML.replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/gi, '');
   for (const [name, text] of [['html', htmlWithoutJsonLd], ['css', CSS], ['js', JS], ['boot', BOOT]]) {
-    const external = text.match(/(?:https?:)?\/\/(?!www\.w3\.org\/2000\/svg)[a-z0-9.-]+\.[a-z]{2,}/gi) || [];
+    const external = text.match(/(?:https?:)?\/\/(?!www\.w3\.org\/2000\/svg|leanritual\.app(?:\/|$))[a-z0-9.-]+\.[a-z]{2,}/gi) || [];
     assert.deepEqual(external, [], name + ' must not reference third-party hosts');
   }
   for (const [, url] of CSS.matchAll(/url\(([^)]+)\)/g)) {
@@ -117,7 +117,30 @@ test('every number on the page is backed by the app or is sample data', () => {
   assert.equal(MAX_NAME_LEN, 80);
   assert.equal(MAX_GOAL_LEN, 500);
   assert.equal(MAX_NOTE_LEN, 500);
-  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|day average|day avg|day weight)/g, /100 (次|non-expiring|AI credits)/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
+  const { BILLING_PLANS } = require('../lib/stripe-billing');
+  assert.equal(BILLING_PLANS.starter_100.amountCents, 100);
+  assert.equal(BILLING_PLANS.starter_100.credits, 100);
+  assert.equal(BILLING_PLANS.pack_600.amountCents, 490);
+  assert.equal(BILLING_PLANS.pack_600.credits, 600);
+  assert.equal(BILLING_PLANS.pro_monthly.amountCents, 499);
+  assert.equal(BILLING_PLANS.pro_yearly.amountCents, 3900);
+  // Assert exact visible .price-v headline values in landing.html fallback markup AND per-locale labels/descriptions in nocturne.js.
+  const priceVMatches = [...HTML.matchAll(/<div class="price-v">([\s\S]*?)<\/div>/g)].map(m => m[1].trim());
+  assert.deepEqual(priceVMatches, [
+    '$0',
+    '$1 <small data-i="price.c2.or">/ $4.90</small>',
+    '$4.99<small data-i="price.c3.mo">/月</small>',
+  ], 'landing.html .price-v headlines must match BILLING_PLANS exactly');
+  for (const [lang, copy] of Object.entries({ zh, en })) {
+    assert.equal(copy['price.c2.or'], '/ $4.90', `${lang}.price.c2.or must match pack_600 ($4.90)`);
+    assert.equal(copy['price.c3.mo'], lang === 'zh' ? '/月' : '/mo', `${lang}.price.c3.mo must match monthly period label`);
+    assert.match(copy['price.c1.d'], /100/, `${lang}.price.c1.d must mention 100 free starter credits`);
+    assert.match(copy['price.c2.d'], /\$1\b.*100.*\$4\.90\b.*600/, `${lang}.price.c2.d must match starter_100 and pack_600`);
+    assert.match(copy['price.c3.d'], /\$4\.99.*\$39\b/, `${lang}.price.c3.d must match pro_monthly ($4.99) and pro_yearly ($39)`);
+  }
+  const { TOOL_SPECS } = require('../lib/mcp');
+  assert.equal(TOOL_SPECS.length, 8);
+  const allowed = [/1 分钟/g, /1 minute\b/g, /(最近 )?14 (天|days)/g, /7[- ]?(天平均|日均线|日体重均线|day average|day avg|day weight|day trend|day curve)/g, /100 (次|non-expiring|AI credits|credits)/g, /600 (次|never-expiring)/g, /12(\/day| 次)/g, /\$0\b/g, /\$1\b/g, /\$4\.90\b/g, /\$4\.99\b/g, /\$39\b/g, /\+?20%/g, /OAuth 2\.1/g, /8 个/g, /最多推荐 3 个/g, /up to 3 options/g, /© 2026/g,
     /60 kg/g, /72\.7 kg/g, /540 kcal/g, /46\.5 g/g,
     /最多 80 字/g, /80 characters/g, /最多 500 字/g, /500 characters/g, /中国大陆 11 位/g];
   for (const [lang, copy] of Object.entries({ zh, en })) for (const [key, value] of Object.entries(copy)) {

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "product_slug": "lean-ritual",
-  "archetype": "C",
+  "archetype": "C+MCP",
   "deployment_doc": "DEPLOYMENT.md",
   "workflows": [
     ".github/workflows/release.yml"
@@ -36,12 +36,171 @@
     "ignored_pages_assets": [],
     "ignored_scripts": []
   },
+  "content_assertions": [
+    {
+      "file": "README.md",
+      "must_contain": [
+        "https://leanritual.app/mcp",
+        "https://leanritual.app/openapi.json",
+        "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "$1.00",
+        "$4.90",
+        "$4.99",
+        "log_checkin",
+        "log_meal_macros",
+        "get_today_workout",
+        "log_workout_sets",
+        "get_progress_summary",
+        "get_14d_review_context",
+        "apply_plan_adjustment",
+        "submit_feedback"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "受邀用户通过",
+        "Invitation-Only Free Trial",
+        "invitation-only beta",
+        "invitation-only free trial"
+      ]
+    },
+    {
+      "file": "public/llms.txt",
+      "must_contain": [
+        "https://leanritual.app/mcp",
+        "https://leanritual.app/openapi.json",
+        "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "$1",
+        "$4.90",
+        "$4.99",
+        "log_checkin",
+        "log_meal_macros",
+        "get_today_workout",
+        "log_workout_sets",
+        "get_progress_summary",
+        "get_14d_review_context",
+        "apply_plan_adjustment",
+        "submit_feedback"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "受邀用户通过",
+        "Invitation-Only Free Trial",
+        "invitation-only beta",
+        "invitation-only free trial"
+      ]
+    },
+    {
+      "file": "public/landing.html",
+      "must_contain": [
+        "<p class=\"price-k\" data-i=\"price.c1.k\">核心永久免费</p>",
+        "<div class=\"price-v\">$0</div>",
+        "<p class=\"price-k\" data-i=\"price.c2.k\">永久有效额度包（推荐）</p>",
+        "<div class=\"price-v\">$1 <small data-i=\"price.c2.or\">/ $4.90</small></div>",
+        "<p class=\"price-k\" data-i=\"price.c3.k\">无限 Pro 订阅</p>",
+        "<div class=\"price-v\">$4.99<small data-i=\"price.c3.mo\">/月</small></div>",
+        "$1 买 100 次，或 $4.90 买 600 次",
+        "月付 $4.99 或年付 $39",
+        "https://leanritual.app/mcp",
+        "https://leanritual.app/openapi.json",
+        "https://leanritual.app/downloads/leanritual-cli.tgz"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "Invitation-Only Free Trial",
+        "invitation-only beta"
+      ]
+    },
+    {
+      "file": "public/landing/nocturne.js",
+      "must_contain": [
+        "\"price.c1.k\": \"核心永久免费\"",
+        "\"price.c2.k\": \"永久有效额度包（推荐）\",\n      \"price.c2.or\": \"/ $4.90\",",
+        "$1 买 100 次，或 $4.90 买 600 次",
+        "\"price.c3.k\": \"无限 Pro 订阅\",\n      \"price.c3.mo\": \"/月\",",
+        "月付 $4.99 或年付 $39",
+        "用 Claude 与 ChatGPT 记训练与饮食 (/mcp)",
+        "\"price.c1.k\": \"Free Forever Core\"",
+        "\"price.c2.k\": \"Non-Expiring Packs (Recommended)\",\n      \"price.c2.or\": \"/ $4.90\",",
+        "$1 for 100 credits or $4.90 for 600 never-expiring AI credits",
+        "\"price.c3.k\": \"Unlimited Pro\",\n      \"price.c3.mo\": \"/mo\",",
+        "$4.99/mo or $39/yr for unlimited in-app AI",
+        "Works with Claude & ChatGPT (/mcp)"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "Invitation-Only Free Trial",
+        "invitation-only beta"
+      ]
+    },
+    {
+      "file": "public/guide.html",
+      "must_contain": [
+        "/mcp",
+        "/openapi.json",
+        "https://leanritual.app/downloads/leanritual-cli.tgz"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀测试",
+        "Invitation-Only Free Trial",
+        "invitation-only beta"
+      ]
+    },
+    {
+      "file": "public/privacy.html",
+      "must_contain": [
+        "Stripe",
+        "PCI-DSS Level 1",
+        "stripe_customer_id",
+        "https://leanritual.app/mcp",
+        "https://leanritual.app/openapi.json",
+        "SHA-256",
+        "1-Tap Shadow",
+        "一键访客账号"
+      ],
+      "must_not_contain": [
+        "尚未开放公测",
+        "受邀免费试用",
+        "受邀测试",
+        "Invitation-Only Free Trial",
+        "invitation-only free trial",
+        "invitation-only beta"
+      ]
+    },
+    {
+      "file": "public/terms.html",
+      "must_contain": [
+        "$1.00",
+        "$4.90",
+        "$4.99",
+        "$39.00",
+        "Manage Billing &amp; Receipts",
+        "hendrix.ai.dev@gmail.com",
+        "12 free AI calls per day",
+        "每天最多 12 次"
+      ],
+      "must_not_contain": [
+        "仅限受邀的免费试用",
+        "受邀免费试用",
+        "不收取任何费用",
+        "Invitation-Only Free Trial",
+        "invitation-only free trial",
+        "invitation-only beta",
+        "no paid subscription is offered"
+      ]
+    }
+  ],
   "surfaces": [
     {
       "id": "web_landing",
       "route_or_artifact": "/",
       "source_of_truth": [
         "public/landing.html",
+        "public/landing/nocturne.js",
         "app/index.html",
         "server.js"
       ],
@@ -52,7 +211,7 @@
         "method": "GET",
         "expected_status": [200],
         "expected_content_type": "text/html",
-        "must_contain": ["薄肌日课", "application/ld+json"]
+        "must_contain": ["薄肌日课", "application/ld+json", "https://leanritual.app/mcp"]
       }
     },
     {
@@ -101,7 +260,25 @@
         "url": "https://leanritual.app/privacy.html",
         "method": "GET",
         "expected_status": [200],
-        "expected_content_type": "text/html"
+        "expected_content_type": "text/html",
+        "must_contain": ["Stripe", "SHA-256"]
+      }
+    },
+    {
+      "id": "privacy_policy_clean",
+      "route_or_artifact": "/privacy",
+      "source_of_truth": [
+        "public/privacy.html",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/privacy",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html",
+        "must_contain": ["Stripe", "SHA-256"]
       }
     },
     {
@@ -117,7 +294,61 @@
         "url": "https://leanritual.app/terms.html",
         "method": "GET",
         "expected_status": [200],
-        "expected_content_type": "text/html"
+        "expected_content_type": "text/html",
+        "must_contain": ["$4.99", "Manage Billing"]
+      }
+    },
+    {
+      "id": "terms_of_use_clean",
+      "route_or_artifact": "/terms",
+      "source_of_truth": [
+        "public/terms.html",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/terms",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "text/html",
+        "must_contain": ["$4.99", "Manage Billing"]
+      }
+    },
+    {
+      "id": "app_icon_512",
+      "route_or_artifact": "/icon-512.png",
+      "source_of_truth": [
+        "public/icons/icon-512.png",
+        "server.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/icon-512.png",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "image/png",
+        "forbidden_content_types": ["text/html"]
+      }
+    },
+    {
+      "id": "cli_tarball",
+      "route_or_artifact": "/downloads/leanritual-cli.tgz",
+      "source_of_truth": [
+        "bin/leanritual.js",
+        "packages/leanritual-cli/package.json",
+        "packages/leanritual-cli/README.md",
+        "build.js"
+      ],
+      "deploy_target": "deploy",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": {
+        "url": "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "method": "GET",
+        "expected_status": [200],
+        "expected_content_type": "application/gzip",
+        "forbidden_content_types": ["text/html"]
       }
     },
     {
@@ -285,11 +516,23 @@
       "route_or_artifact": "cli:leanritual",
       "source_of_truth": [
         "bin/leanritual.js",
+        "packages/leanritual-cli/package.json",
         "package.json"
       ],
       "deploy_target": "test",
       "trigger_on": ["push:main"],
       "post_deploy_probe": "node bin/leanritual.js --version && node bin/leanritual.js --help"
+    },
+    {
+      "id": "mcp_registry_manifest",
+      "route_or_artifact": "server.json",
+      "source_of_truth": [
+        "server.json",
+        "package.json"
+      ],
+      "deploy_target": "publish_registry",
+      "trigger_on": ["push:main"],
+      "post_deploy_probe": "Official MCP Registry (io.github.hendrixAIDev/lean-ritual)"
     }
   ]
 }

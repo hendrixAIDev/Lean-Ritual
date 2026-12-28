@@ -1,0 +1,30 @@
+{
+  "name": "leanritual",
+  "version": "1.0.0",
+  "description": "Lightweight zero-dependency CLI & stdio MCP bridge for Lean Ritual (leanritual.app)",
+  "license": "MIT",
+  "bin": {
+    "leanritual": "./bin/leanritual.js"
+  },
+  "files": [
+    "bin/leanritual.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://leanritual.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hendrixAIDev/Lean-Ritual.git",
+    "directory": "packages/leanritual-cli"
+  },
+  "keywords": [
+    "lean-ritual",
+    "fitness",
+    "workout",
+    "macros",
+    "mcp",
+    "cli"
+  ]
+}
