@@ -43,6 +43,9 @@
         "https://leanritual.app/mcp",
         "https://leanritual.app/openapi.json",
         "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "Claude Web / ChatGPT",
+        "Claude Code / Desktop",
+        "claude mcp add --transport http leanritual https://leanritual.app/mcp",
         "$1.00",
         "$4.90",
         "$4.99",
@@ -104,7 +107,10 @@
         "月付 $4.99 或年付 $39",
         "https://leanritual.app/mcp",
         "https://leanritual.app/openapi.json",
-        "https://leanritual.app/downloads/leanritual-cli.tgz"
+        "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "Claude Web / ChatGPT",
+        "Claude Code / Desktop",
+        "claude mcp add --transport http leanritual https://leanritual.app/mcp"
       ],
       "must_not_contain": [
         "尚未开放公测",
@@ -141,7 +147,10 @@
       "must_contain": [
         "/mcp",
         "/openapi.json",
-        "https://leanritual.app/downloads/leanritual-cli.tgz"
+        "https://leanritual.app/downloads/leanritual-cli.tgz",
+        "Claude Web / ChatGPT",
+        "Claude Code / Desktop",
+        "claude mcp add --transport http leanritual https://leanritual.app/mcp"
       ],
       "must_not_contain": [
         "尚未开放公测",
@@ -160,7 +169,10 @@
         "https://leanritual.app/openapi.json",
         "SHA-256",
         "1-Tap Shadow",
-        "一键访客账号"
+        "一键访客账号",
+        "Google Gemini AI models operated by Google",
+        "OpenRouter operated by OpenRouter, Inc.",
+        "Zero Server-Side AI Model Calls"
       ],
       "must_not_contain": [
         "尚未开放公测",

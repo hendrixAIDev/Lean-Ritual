@@ -52,6 +52,36 @@ code{font-family:var(--f-mono);overflow-wrap:anywhere;word-break:break-word}
 .formula-sub{margin-top:4px;color:var(--text-read);font-size:var(--fs-sm)}
 .tw:focus-visible,pre:focus-visible,.formula:focus-visible{outline-offset:2px}
 
+/* guide: single-row agent-first connector onboarding tabs (tokens from theme.css only) */
+.conn-tabs-shell{display:flex;flex-direction:column;gap:var(--sp-4);margin:var(--sp-4) 0 var(--sp-5);padding:var(--sp-4);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--raised);min-width:0;max-width:100%}
+.conn-tabs-shell p{max-width:none;margin:0}
+.conn-tablist{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;padding:5px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--field);overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.conn-tab{flex:0 0 auto;min-height:var(--tap);padding:0 16px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--muted);font:600 var(--fs-sm)/1.2 var(--f-body);white-space:nowrap;cursor:pointer;transition:background-color .2s,color .2s,border-color .2s}
+.conn-tab:hover{color:var(--ivory)}
+.conn-tab[aria-selected="true"]{background:var(--selected);border-color:var(--selected-line);color:var(--ivory)}
+.conn-tab:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:-2px}
+.conn-panel{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.conn-step{display:flex;flex-direction:column;gap:10px;min-width:0}
+.conn-step-title{font:600 var(--fs-xs)/1.3 var(--f-num);letter-spacing:.1em;text-transform:uppercase;color:var(--emerald-hi)}
+.conn-options,.conn-prompts{display:flex;flex-direction:column;gap:10px;min-width:0}
+.conn-row{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:var(--r-md);background:var(--solid);border:1px solid var(--line);min-width:0}
+.conn-row-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;min-width:0}
+.conn-badge{display:inline-flex;align-items:center;font:600 var(--fs-xs)/1.2 var(--f-body);color:var(--emerald-hi);white-space:nowrap}
+.conn-note,.conn-subnote{font-size:var(--fs-sm);line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.conn-code-bar{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:var(--r-sm);background:var(--field);border:1px solid var(--line);min-width:0;max-width:100%}
+.conn-code-bar code{flex:1 1 auto;min-width:0;font:500 var(--fs-xs)/1.45 var(--f-mono);color:var(--ivory);white-space:nowrap;word-break:normal;overflow-wrap:normal;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:4px 0;border-radius:4px}
+.conn-code-bar code:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:2px}
+.conn-prompt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 14px;border-radius:var(--r-md);background:var(--field);border:1px solid var(--line);min-width:0}
+.conn-prompt-text{flex:1 1 auto;min-width:0;font-size:var(--fs-sm);line-height:1.55;color:var(--ivory);overflow-wrap:anywhere}
+.conn-copy{flex:0 0 auto;min-height:var(--tap);min-width:64px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--solid);color:var(--ivory);font:600 var(--fs-xs)/1 var(--f-body);white-space:nowrap;cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
+.conn-copy:hover{background:var(--solid-hi);border-color:var(--field-line)}
+.conn-copy[data-copied="1"]{background:var(--selected);border-color:var(--selected-line);color:var(--emerald-hi)}
+.conn-copy:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:2px}
+@media (max-width:440px){
+  .conn-tab{padding:0 12px;font-size:var(--fs-xs)}
+  .conn-prompt-row{align-items:flex-start}
+}
+
 /* Printed dark on white whatever the screen theme (the landing page keeps its own print look). */
 @media print{
   html{color-scheme:light}
@@ -60,13 +90,13 @@ code{font-family:var(--f-mono);overflow-wrap:anywhere;word-break:break-word}
   body{font-size:11pt;line-height:1.6}
   main{max-width:none;padding:0}
   .top-row{display:none}
-  .guide-toc{display:none}
-  h1,h2,h3,strong,em,.summary,.notice,.notice strong,.meta,th,pre,.formula,.formula-main,.formula-sub{color:var(--print-ink)!important}
+  .guide-toc,.conn-copy{display:none}
+  h1,h2,h3,strong,em,.summary,.notice,.notice strong,.meta,th,pre,.formula,.formula-main,.formula-sub,.conn-step-title,.conn-badge,.conn-note,.conn-subnote,.conn-prompt-text,.conn-tab,.conn-code-bar code{color:var(--print-ink)!important}
   h1::after{display:none}
   h2{border-top-color:var(--print-rule)}
   h2,h3{break-after:avoid}
   a,.guide-toc a{color:var(--print-ink);text-decoration-color:var(--print-ink)}
-  .summary,.notice,.tw,pre,.formula{background:none!important;border-color:var(--print-line)}
+  .summary,.notice,.tw,pre,.formula,.conn-tabs-shell,.conn-tablist,.conn-row,.conn-code-bar,.conn-prompt-row{background:none!important;border-color:var(--print-line)}
   th{background:var(--print-fill)!important}
   tbody tr:nth-child(even) td{background:none}
   th,td{border-bottom-color:var(--print-rule)}

@@ -1218,3 +1218,72 @@ test("Phase 2 x Phase 3 security & integration: handoff and OAuth Bearer blocked
   assert.ok(typeof afterProCr.proExpiresAt === "string" && afterProCr.proExpiresAt.length >= 10);
   assert.equal(afterProCr.totalCredits, 700, "Stacked non-expiring credits preserved while Pro active");
 });
+
+test("Anthropic Connectors Directory automated scanner compliance for /mcp (Rules 1 & 2)", async t => {
+  const srv = await startServer(t);
+  const flow = await doOAuthFlow(srv.base, { action: "shadow" });
+  const tok = flow.tokens.access_token;
+
+  const initRes = await mcpCall(srv.base, tok, "initialize", { protocolVersion: "2025-03-26", capabilities: {} });
+  assert.equal(initRes.status, 200);
+  const listRes = await mcpCall(srv.base, tok, "tools/list", {});
+  assert.equal(listRes.status, 200);
+  const tools = listRes.body.result.tools;
+  assert.equal(tools.length, 8, "Expected all 8 /mcp tools");
+
+  const UNDECLARED_SERVER_RE = /\b(npx|npm\s+i|npm\s+install|uvx|pip\s+install|claude\s+mcp\s+add|leanritual\s+mcp|stdio)\b/i;
+
+  // Rule 1: Every /mcp tool executes deterministically on SQLite and explicitly states no server-side AI model writes or generates the output.
+  for (const tool of tools) {
+    assert.match(
+      tool.description,
+      /Deterministic SQLite/i,
+      `Tool ${tool.name} description must explicitly state deterministic SQLite execution`
+    );
+    assert.match(
+      tool.description,
+      /no server-side AI model writes or generates/i,
+      `Tool ${tool.name} description must explicitly state no server-side AI model writes or generates the output`
+    );
+    // Rule 2: No tool description or inputSchema property description may instruct installing an undeclared local server/CLI.
+    assert.doesNotMatch(tool.description, UNDECLARED_SERVER_RE, `Tool ${tool.name} description must not mention undeclared local server install commands`);
+    assert.doesNotMatch(JSON.stringify(tool.inputSchema || {}), UNDECLARED_SERVER_RE, `Tool ${tool.name} inputSchema must not mention undeclared local server install commands`);
+  }
+
+  // Rule 2 across initialize response, /openapi.json, /.well-known/*, and server.json
+  assert.doesNotMatch(JSON.stringify(initRes.body.result), UNDECLARED_SERVER_RE, "initialize response must not mention undeclared local server commands");
+
+  for (const metaPath of ["/openapi.json", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"]) {
+    const r = await fetch(srv.base + metaPath);
+    assert.equal(r.status, 200, `${metaPath} must return 200`);
+    const txt = await r.text();
+    assert.doesNotMatch(txt, UNDECLARED_SERVER_RE, `${metaPath} must not mention undeclared local server commands`);
+    if (metaPath === "/openapi.json") {
+      assert.match(txt, /no server-side AI model writes or generates/i, "/openapi.json must state deterministic execution without server-side AI generation");
+    }
+  }
+
+  const serverJson = fs.readFileSync(path.join(ROOT, "server.json"), "utf8");
+  assert.doesNotMatch(serverJson, UNDECLARED_SERVER_RE, "server.json must not mention undeclared local server commands");
+
+  // Confirm zero .claude-plugin manifests exist with undeclared servers
+  const pluginFiles = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.name.includes(".claude-plugin")) pluginFiles.push(full);
+      else if (entry.isDirectory()) walk(full);
+    }
+  }
+  walk(ROOT);
+  assert.deepEqual(pluginFiles, [], "No undeclared .claude-plugin manifests should exist");
+
+  // Confirm privacy.html names exact in-app model family + operator AND states zero server-side AI model calls for /mcp tools (EN & ZH)
+  const privacy = fs.readFileSync(path.join(ROOT, "public/privacy.html"), "utf8");
+  assert.match(privacy, /Google Gemini AI models operated by Google/);
+  assert.match(privacy, /OpenRouter operated by OpenRouter, Inc\./);
+  assert.match(privacy, /No server-side AI model writes or generates tool output/);
+  assert.match(privacy, /由\s*(?:<strong>)?Google 运营的 Google Gemini AI 模型/);
+  assert.match(privacy, /没有任何服务端 AI 模型生成或改写工具返回结果/);
+});

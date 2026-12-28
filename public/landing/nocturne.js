@@ -41,9 +41,22 @@
       "conn.eyebrow": "MCP · OpenAPI · CLI（$0 额外服务器 AI 额度）",
       "conn.t": "用 Claude 与 ChatGPT 记训练与饮食 (/mcp)",
       "conn.d": "支持 OAuth 2.1 免邮箱访客开记，直接用你自己的 Claude、ChatGPT 或终端调用 8 个确定性记录工具并打开 7 日均线回执链接。",
-      "conn.mcpLbl": "Claude Remote MCP",
-      "conn.oaLbl": "ChatGPT OpenAPI",
-      "conn.cliLbl": "零依赖 CLI",
+      "conn.tablistAria": "选择 AI 助手或终端接入方式",
+      "conn.copy": "复制",
+      "conn.copied": "已复制",
+      "conn.web.s1": "第 1 步 — 免终端直连",
+      "conn.web.mcpNote": "添加自定义连接器，OAuth 2.1 免邮箱访客开记，随时可绑定账号",
+      "conn.web.oaNote": "在 Custom GPT / Actions 导入 OpenAPI 规范",
+      "conn.s2": "第 2 步 — 复制一句话直接开记",
+      "conn.p1": "帮我在薄肌日课记录午餐：鸡胸肉饭 520 千卡、蛋白质 42g，并发我回执链接。",
+      "conn.p2": "帮我在薄肌日课记录上斜哑铃卧推 3 组（24kg×8、24kg×8、22kg×9），并发我回执链接。",
+      "conn.p3": "查看我在薄肌日课最近 7 天的移动平均体重趋势和蛋白质达标情况。",
+      "conn.code.s1": "第 1 步 — 添加远程 MCP",
+      "conn.code.note": "首次调用工具会自动打开浏览器 OAuth 2.1 授权（支持免邮箱访客开记或登录）；任意 Streamable HTTP MCP 客户端均可直接连接 https://leanritual.app/mcp。",
+      "conn.cli.s1": "连接方式（免安装或全局安装）",
+      "conn.cli.npxLbl": "免安装直接登录",
+      "conn.cli.npmLbl": "或全局安装",
+      "conn.cli.s2": "日常记录示例",
       "end.t": "更瘦、更强、更好，\n从这里开始", "end.d": "支持 Google、邮箱或手机号即刻注册。核心训练、饮食与 7 日均线体重永久免费，验证账号即赠 100 次永久有效 AI 额度。",
       "foot.aria": "页脚", "foot.privacy": "隐私说明", "foot.terms": "使用条款", "foot.guide": "训练与饮食纲领", "foot.contact": "联系我们", "foot.op": "© 2026 杰瑞智能技术服务部",
       mailSubject: "薄肌日课咨询与联系", mailBody: "你好，我想咨询薄肌日课相关事宜：\n\n",
@@ -107,9 +120,22 @@
       "conn.eyebrow": "MCP · OpenAPI · CLI ($0 Extra Server AI Cost)",
       "conn.t": "Works with Claude & ChatGPT (/mcp)",
       "conn.d": "Connect with OAuth 2.1 guest start to log check-ins, meals, and workouts from Claude, ChatGPT, or your terminal with single-use 7-day curve receipts.",
-      "conn.mcpLbl": "Claude Remote MCP",
-      "conn.oaLbl": "ChatGPT OpenAPI",
-      "conn.cliLbl": "Zero-dep CLI",
+      "conn.tablistAria": "Choose AI assistant or CLI setup",
+      "conn.copy": "Copy",
+      "conn.copied": "Copied",
+      "conn.web.s1": "Step 1 — Connect without a terminal",
+      "conn.web.mcpNote": "Add custom connector with OAuth 2.1 guest start — no prior signup needed, claim anytime",
+      "conn.web.oaNote": "Import OpenAPI schema in Custom GPT / Actions",
+      "conn.s2": "Step 2 — Try a prompt",
+      "conn.p1": "Log a 520 kcal chicken rice bowl with 42g protein for lunch in Lean Ritual and give me the receipt link.",
+      "conn.p2": "Log 3 sets of incline dumbbell press (24kg x 8, 24kg x 8, 22kg x 9) in Lean Ritual and send the receipt link.",
+      "conn.p3": "Check my 7-day moving-average weight trend and protein adherence in Lean Ritual.",
+      "conn.code.s1": "Step 1 — Add Remote MCP",
+      "conn.code.note": "First tool use opens browser OAuth 2.1 (guest start or sign in). Any Streamable HTTP MCP client can connect directly to https://leanritual.app/mcp.",
+      "conn.cli.s1": "Connect (zero-install or global)",
+      "conn.cli.npxLbl": "Zero-install auth",
+      "conn.cli.npmLbl": "Or install globally",
+      "conn.cli.s2": "Daily commands",
       "end.t": "Leaner, stronger, better\nstarts here", "end.d": "Sign up right away with Google, email, or phone. Core workout, macro & 7-day weight tracking stay free forever, plus 100 non-expiring AI credits on verified accounts.",
       "foot.aria": "Footer", "foot.privacy": "Privacy", "foot.terms": "Terms", "foot.guide": "Training guide", "foot.contact": "Contact", "foot.op": "© 2026 Jierui Intelligent Technology Service Department",
       mailSubject: "Lean Ritual inquiry", mailBody: "Hi, I have a question about Lean Ritual:\n\n",
@@ -537,6 +563,72 @@
     });
   }
 
+  function resetCopiedButtons() {
+    for (const btn of document.querySelectorAll(".conn-copy[data-copied]")) {
+      btn.removeAttribute("data-copied");
+      btn.textContent = I18N[lang]["conn.copy"];
+    }
+  }
+
+  for (const shell of document.querySelectorAll("[data-conn-tabs]")) {
+    const tablist = shell.querySelector('[role="tablist"]');
+    const tabs = [...shell.querySelectorAll('[role="tab"]')];
+    const panels = [...shell.querySelectorAll('[role="tabpanel"]')];
+    const activateTab = (tab, moveFocus) => {
+      if (!tab) return;
+      const targetId = tab.getAttribute("aria-controls");
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute("aria-selected", String(on));
+        t.setAttribute("tabindex", on ? "0" : "-1");
+      }
+      for (const p of panels) {
+        p.hidden = p.id !== targetId;
+      }
+      resetCopiedButtons();
+      if (moveFocus) tab.focus();
+    };
+    if (tablist && tabs.length) {
+      tablist.addEventListener("click", e => {
+        const tab = e.target.closest('[role="tab"]');
+        if (tab && tabs.includes(tab)) activateTab(tab, false);
+      });
+      tablist.addEventListener("keydown", e => {
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx < 0) return;
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          activateTab(tabs[nextIdx], true);
+        }
+      });
+    }
+    shell.addEventListener("click", e => {
+      const btn = e.target.closest(".conn-copy");
+      if (!btn) return;
+      const row = btn.closest("[data-copy-row]");
+      const src = row ? row.querySelector("[data-copy-src]") : null;
+      const value = src ? src.textContent.trim() : "";
+      if (!value) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(value).catch(() => {});
+      }
+      resetCopiedButtons();
+      btn.setAttribute("data-copied", "1");
+      btn.textContent = I18N[lang]["conn.copied"];
+    });
+    shell.addEventListener("focusout", e => {
+      if (e.target && e.target.matches && e.target.matches('.conn-copy[data-copied="1"]')) {
+        e.target.removeAttribute("data-copied");
+        e.target.textContent = I18N[lang]["conn.copy"];
+      }
+    });
+  }
+
   function apply(next) {
     const prevLang = lang;
     if (PC && !countryManuallySelected) {
@@ -552,6 +644,7 @@
     root.setAttribute("data-lang", next);
     document.title = d.title;
     for (const el of document.querySelectorAll("[data-i]")) { const v = d[el.dataset.i]; if (v != null) el.textContent = v; }
+    resetCopiedButtons();
     for (const el of document.querySelectorAll("[data-i-aria]")) { const v = d[el.dataset.iAria]; if (v) el.setAttribute("aria-label", v); }
     for (const el of document.querySelectorAll("[data-i-placeholder]")) { const v = d[el.dataset.iPlaceholder]; if (v != null) el.placeholder = v; }
     for (const img of document.querySelectorAll("img[data-shot]")) {
