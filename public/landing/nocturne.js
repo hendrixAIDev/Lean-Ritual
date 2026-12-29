@@ -1,7 +1,7 @@
 // Landing page behaviour: zh/en copy swap without reload, the intro video when the
 // server includes it (fetched only on play), scroll reveals and count-ups, the
-// scroll story, and the on-page invite-request modal. Navigation links are left
-// alone, and everything reads fine without this file.
+// scroll story, and the connector tabs. Navigation links are left alone, and
+// everything reads fine without this file.
 // boot.js has already chosen the language and set html.js.
 (() => {
   "use strict";
@@ -61,32 +61,7 @@
       "end.t": "更瘦、更强、更好，\n从这里开始", "end.d": "支持 Google、邮箱或手机号即刻注册。核心训练、饮食与 7 日均线体重永久免费，验证账号即赠 100 次永久有效 AI 额度。",
       "foot.aria": "页脚", "foot.privacy": "隐私说明", "foot.terms": "使用条款", "foot.guide": "训练与饮食纲领", "foot.contact": "联系我们", "foot.op": "© 2026 杰瑞智能技术服务部",
       mailSubject: "薄肌日课咨询与联系", mailBody: "你好，我想咨询薄肌日课相关事宜：\n\n",
-      "alt.workout": "训练页：按上次记录建议今天的重量",
-      "apply.title": "申请内测", "apply.close": "关闭",
-      "apply.intro": "留下联系方式和目标，内测名额分批开放，有名额时我们会联系你。",
-      "apply.name": "称呼", "apply.namePh": "怎么称呼你",
-      "apply.contact": "联系方式", "apply.phone": "手机号", "apply.email": "邮箱",
-      "apply.ccAria": "国家或地区代码", "apply.ccCommon": "常用", "apply.ccAll": "全部国家和地区",
-      "apply.phoneFallbackPh": "手机号（含国家代码）", "apply.phoneNationalPh": "手机号（不含国家代码）",
-      "apply.emailPh": "name@example.com",
-      "apply.goal": "想达成的目标", "apply.goalPh": "例如：减脂、增肌或保持规律训练",
-      "apply.note": "补充说明（选填）", "apply.notePh": "选填：微信号、方便联系的时间或其他说明",
-      "apply.submit": "提交申请", "apply.submitting": "提交中…",
-      "apply.privPre": "提交即同意按", "apply.privLink": "《隐私说明》", "apply.privPost": "处理申请信息",
-      "apply.doneTitle": "收到申请",
-      "apply.doneMsg": "已收到你的内测申请！内测名额分批开放，有名额时会通过你留下的联系方式联系你。",
-      "apply.doneBtn": "完成",
-      "apply.err.name_required": "请填写你的称呼",
-      "apply.err.name_too_long": "称呼最多 80 字",
-      "apply.err.invalid_contact_kind": "请选择手机号或邮箱",
-      "apply.err.invalid_phone": "请填写有效的手机号（中国大陆 11 位或含国家代码）",
-      "apply.err.invalid_email": "请填写有效的邮箱地址",
-      "apply.err.goal_required": "请填写你想达成的目标",
-      "apply.err.goal_too_long": "目标最多 500 字",
-      "apply.err.note_too_long": "补充说明最多 500 字",
-      "apply.err.rate_limited": "提交太频繁了，请稍后再试",
-      "apply.err.network": "网络暂时无法连接，请稍后重试",
-      "apply.err.fallback": "提交失败，请稍后再试"
+      "alt.workout": "训练页：按上次记录建议今天的重量"
     },
     en: {
       title: "Lean Ritual · One app to get leaner, stronger, better", brand: "Lean Ritual", "lang.aria": "Language",
@@ -141,32 +116,7 @@
       "end.t": "Leaner, stronger, better\nstarts here", "end.d": "Sign up right away with Google, email, or phone. Core workout, macro & 7-day weight tracking stay free forever, plus 100 non-expiring AI credits on verified accounts.",
       "foot.aria": "Footer", "foot.privacy": "Privacy", "foot.terms": "Terms", "foot.guide": "Training guide", "foot.contact": "Contact", "foot.op": "© 2026 Jierui Intelligent Technology Service Department",
       mailSubject: "Lean Ritual inquiry", mailBody: "Hi, I have a question about Lean Ritual:\n\n",
-      "alt.workout": "Workout screen suggesting today's weight from the last session",
-      "apply.title": "Request an invite", "apply.close": "Close",
-      "apply.intro": "Share your contact and goal — beta spots open in small batches, and we'll reach out when a spot opens up.",
-      "apply.name": "Name or nickname", "apply.namePh": "What should we call you?",
-      "apply.contact": "Contact", "apply.phone": "Phone", "apply.email": "Email",
-      "apply.ccAria": "Country or region code", "apply.ccCommon": "Common", "apply.ccAll": "All countries and regions",
-      "apply.phoneFallbackPh": "Phone number with country code", "apply.phoneNationalPh": "Phone number",
-      "apply.emailPh": "name@example.com",
-      "apply.goal": "Your goal", "apply.goalPh": "e.g. lose fat, build muscle, or stay consistent",
-      "apply.note": "Note (optional)", "apply.notePh": "Optional: WeChat ID, preferred time, or extra context",
-      "apply.submit": "Submit request", "apply.submitting": "Sending…",
-      "apply.privPre": "Submitting agrees to processing your request under our ", "apply.privLink": "Privacy Notice", "apply.privPost": ".",
-      "apply.doneTitle": "Request received",
-      "apply.doneMsg": "Request received! Beta spots open in small batches — we'll reach out via your contact info when a spot opens up.",
-      "apply.doneBtn": "Done",
-      "apply.err.name_required": "Please enter your name or nickname.",
-      "apply.err.name_too_long": "Name must be 80 characters or fewer.",
-      "apply.err.invalid_contact_kind": "Please choose phone or email.",
-      "apply.err.invalid_phone": "Please enter a valid phone number.",
-      "apply.err.invalid_email": "Please enter a valid email address.",
-      "apply.err.goal_required": "Please tell us your goal.",
-      "apply.err.goal_too_long": "Goal must be 500 characters or fewer.",
-      "apply.err.note_too_long": "Note must be 500 characters or fewer.",
-      "apply.err.rate_limited": "Too many requests. Please try again later.",
-      "apply.err.network": "Cannot reach the server. Please try again.",
-      "apply.err.fallback": "Could not submit your request. Please try again."
+      "alt.workout": "Workout screen suggesting today's weight from the last session"
     }
   };
   const root = document.documentElement;
@@ -206,363 +156,6 @@
     film.addEventListener("error", () => { if (film.getAttribute("src")) { note.textContent = I18N[lang]["video.error"]; resetFilm(); } });
     film.addEventListener("ended", () => { film.controls = false; play.hidden = false; });
     wide.addEventListener("change", () => { if (film.paused) resetFilm(); });
-  }
-
-  /* ---------- Invite-request modal ---------- */
-  const PC = window.ritualPhone || null;
-  const applyModal = document.getElementById("apply-modal");
-  const applyDialog = applyModal ? applyModal.querySelector(".apply-dialog") : null;
-  const applyForm = document.getElementById("apply-form");
-  const applyFields = document.getElementById("apply-fields");
-  const applyDone = document.getElementById("apply-done");
-  const applyDoneTitle = document.getElementById("apply-done-title");
-  const applyName = document.getElementById("apply-name");
-  const applyMethod = document.getElementById("apply-method");
-  const applyPhoneWrap = document.getElementById("apply-phone-wrap");
-  const applyEmailWrap = document.getElementById("apply-email-wrap");
-  const applyCcWrap = document.getElementById("apply-cc-wrap");
-  const applyCc = document.getElementById("apply-cc");
-  const applyPhone = document.getElementById("apply-phone");
-  const applyEmail = document.getElementById("apply-email");
-  const applyGoal = document.getElementById("apply-goal");
-  const applyNote = document.getElementById("apply-note");
-  const applyWebsite = document.getElementById("apply-website");
-  const applyErr = document.getElementById("apply-err");
-  const applySubmit = document.getElementById("apply-submit");
-
-  function defaultContactModeForLang(code) {
-    return code === "en" ? "email" : "phone";
-  }
-
-  function hasActiveContactInput() {
-    const activeInput = contactKind === "phone" ? applyPhone : applyEmail;
-    return Boolean(activeInput && activeInput.value.trim());
-  }
-
-  let contactKind = defaultContactModeForLang(lang);
-  let contactModeTouched = false;
-  let resettingApplyForm = false;
-  let countryManuallySelected = false;
-  let manualCountry = null;
-  let phoneDraftCountry = null;
-  let applyErrKey = null;
-  let applySubmitting = false;
-  let applySubmitted = false;
-  let lastTrigger = null;
-
-  function applyPhonePlaceholder() {
-    const d = I18N[lang];
-    return PC && applyCc ? (PC.example(applyCc.value) || d["apply.phoneNationalPh"]) : d["apply.phoneFallbackPh"];
-  }
-
-  function effectiveApplyCountry(code) {
-    if (!PC) return null;
-    if (countryManuallySelected && manualCountry) return manualCountry;
-    if (applyPhone && applyPhone.value.trim()) {
-      return phoneDraftCountry || (applyCc && applyCc.value) || PC.defaultFor(code);
-    }
-    return PC.defaultFor(code);
-  }
-
-  function renderApplyCountryCodes() {
-    if (!PC || !applyCc || !applyCcWrap) return;
-    const d = I18N[lang];
-    const groups = PC.options(lang);
-    const makeGroup = (label, items) => {
-      const g = document.createElement("optgroup");
-      g.label = label;
-      for (const o of items) g.appendChild(new Option(o.label, o.iso));
-      return g;
-    };
-    const nextCountry = effectiveApplyCountry(lang);
-    applyCc.replaceChildren(
-      makeGroup(d["apply.ccCommon"], groups.common),
-      makeGroup(d["apply.ccAll"], groups.rest)
-    );
-    applyCc.value = nextCountry;
-    applyCcWrap.hidden = contactKind !== "phone";
-    if (applyPhone) {
-      applyPhone.autocomplete = "tel-national";
-      applyPhone.placeholder = applyPhonePlaceholder();
-    }
-  }
-
-  function syncContactKind() {
-    const isPhone = contactKind === "phone";
-    if (applyPhoneWrap) applyPhoneWrap.hidden = !isPhone;
-    if (applyEmailWrap) applyEmailWrap.hidden = isPhone;
-    if (applyCcWrap) applyCcWrap.hidden = !(isPhone && Boolean(PC && applyCc));
-    if (applyPhone) applyPhone.required = isPhone;
-    if (applyEmail) applyEmail.required = !isPhone;
-    if (applyMethod) {
-      for (const btn of applyMethod.querySelectorAll("button[data-kind]")) {
-        btn.setAttribute("aria-pressed", String(btn.dataset.kind === contactKind));
-      }
-    }
-    if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
-    if (applyEmail) applyEmail.placeholder = I18N[lang]["apply.emailPh"];
-  }
-
-  function clearInvalidMarks() {
-    for (const el of [applyName, applyPhone, applyEmail, applyGoal, applyNote]) {
-      if (el) el.removeAttribute("aria-invalid");
-    }
-  }
-
-  function setApplyError(key, fieldEl) {
-    applyErrKey = key || null;
-    if (applyErr) applyErr.textContent = applyErrKey ? (I18N[lang][applyErrKey] || I18N[lang]["apply.err.fallback"]) : "";
-    clearInvalidMarks();
-    if (fieldEl) {
-      fieldEl.setAttribute("aria-invalid", "true");
-      fieldEl.focus();
-    }
-  }
-
-  function resetApplyContactState() {
-    contactModeTouched = false;
-    contactKind = defaultContactModeForLang(lang);
-    countryManuallySelected = false;
-    manualCountry = null;
-    phoneDraftCountry = null;
-    renderApplyCountryCodes();
-    syncContactKind();
-  }
-
-  function resetApplyFormValues() {
-    if (!applyForm) return;
-    resettingApplyForm = true;
-    try {
-      applyForm.reset();
-    } finally {
-      resettingApplyForm = false;
-    }
-  }
-
-  function resetApplyAfterSuccess() {
-    if (!applyForm) return;
-    resetApplyFormValues();
-    applySubmitted = false;
-    applyErrKey = null;
-    if (applyErr) applyErr.textContent = "";
-    clearInvalidMarks();
-    if (applyFields) applyFields.hidden = false;
-    if (applyDone) applyDone.hidden = true;
-    resetApplyContactState();
-  }
-
-  function openApply(triggerEl) {
-    if (!applyModal) return;
-    if (applyModal.hidden) lastTrigger = triggerEl || document.activeElement;
-    if (applySubmitted) resetApplyAfterSuccess();
-    applyModal.hidden = false;
-    document.body.classList.add("apply-open");
-    if (applyName) applyName.focus();
-  }
-
-  function closeApply() {
-    if (!applyModal || applyModal.hidden) return;
-    applyModal.hidden = true;
-    document.body.classList.remove("apply-open");
-    const target = lastTrigger;
-    lastTrigger = null;
-    if (target && typeof target.focus === "function" && document.contains(target)) {
-      target.focus();
-    }
-  }
-
-  function applyFocusable() {
-    if (!applyDialog) return [];
-    return [...applyDialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-      .filter(el => !el.closest("[hidden]") && !el.closest('[aria-hidden="true"]'));
-  }
-
-  if (applyModal && applyForm) {
-    for (const btn of document.querySelectorAll("[data-open-apply]")) {
-      btn.addEventListener("click", () => openApply(btn));
-    }
-    for (const el of applyModal.querySelectorAll("[data-close-apply]")) {
-      el.addEventListener("click", closeApply);
-    }
-    if (applyMethod) {
-      applyMethod.addEventListener("click", e => {
-        const btn = e.target.closest("button[data-kind]");
-        if (!btn) return;
-        const nextKind = btn.dataset.kind === "email" ? "email" : "phone";
-        contactModeTouched = true;
-        if (nextKind !== contactKind) {
-          contactKind = nextKind;
-          syncContactKind();
-          setApplyError(null);
-        }
-      });
-    }
-    if (PC && applyCc) {
-      applyCc.addEventListener("change", () => {
-        countryManuallySelected = true;
-        manualCountry = applyCc.value;
-        phoneDraftCountry = null;
-        contactModeTouched = true;
-        if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
-      });
-    }
-    if (applyPhone) {
-      applyPhone.addEventListener("input", () => {
-        if (!PC || !applyCc || countryManuallySelected) return;
-        const raw = applyPhone.value.trim();
-        if (!raw) {
-          phoneDraftCountry = null;
-          const fallbackIso = PC.defaultFor(lang);
-          if (applyCc.value !== fallbackIso) {
-            applyCc.value = fallbackIso;
-            applyPhone.placeholder = applyPhonePlaceholder();
-          }
-          return;
-        }
-        const parts = PC.split(applyPhone.value, applyCc.value);
-        if (parts) {
-          phoneDraftCountry = parts.iso;
-          if (parts.iso !== applyCc.value) {
-            applyCc.value = parts.iso;
-            applyPhone.placeholder = applyPhonePlaceholder();
-          }
-        } else if (!phoneDraftCountry) {
-          phoneDraftCountry = applyCc.value || PC.defaultFor(lang);
-        }
-      });
-    }
-    applyForm.addEventListener("reset", () => {
-      if (resettingApplyForm) return;
-      setApplyError(null);
-      resetApplyContactState();
-      queueMicrotask(() => {
-        if (!countryManuallySelected && !phoneDraftCountry && PC && applyCc) {
-          applyCc.value = PC.defaultFor(lang);
-          if (applyPhone) applyPhone.placeholder = applyPhonePlaceholder();
-        }
-      });
-    });
-
-    document.addEventListener("keydown", e => {
-      if (applyModal.hidden) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeApply();
-        return;
-      }
-      if (e.key === "Tab") {
-        const items = applyFocusable();
-        if (!items.length) return;
-        const first = items[0], last = items[items.length - 1];
-        if (e.shiftKey && (document.activeElement === first || !applyDialog.contains(document.activeElement))) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
-
-    const CODE_TO_ERR = {
-      name_required: "apply.err.name_required",
-      name_too_long: "apply.err.name_too_long",
-      invalid_contact_kind: "apply.err.invalid_contact_kind",
-      invalid_phone: "apply.err.invalid_phone",
-      invalid_email: "apply.err.invalid_email",
-      goal_required: "apply.err.goal_required",
-      goal_too_long: "apply.err.goal_too_long",
-      note_too_long: "apply.err.note_too_long",
-      rate_limited: "apply.err.rate_limited"
-    };
-
-    applyForm.addEventListener("submit", async e => {
-      e.preventDefault();
-      if (applySubmitting) return;
-      setApplyError(null);
-
-      const nameVal = applyName ? applyName.value.trim() : "";
-      const goalVal = applyGoal ? applyGoal.value.trim() : "";
-      const noteVal = applyNote ? applyNote.value.trim() : "";
-      const websiteVal = applyWebsite ? applyWebsite.value : "";
-
-      if (!nameVal) { setApplyError("apply.err.name_required", applyName); return; }
-      if (Array.from(nameVal).length > 80) { setApplyError("apply.err.name_too_long", applyName); return; }
-
-      let contactVal = "";
-      if (contactKind === "phone") {
-        const rawPhone = applyPhone ? applyPhone.value.trim() : "";
-        contactVal = PC && applyCc ? PC.toE164(applyCc.value, rawPhone) : rawPhone;
-        const validPhone = PC ? Boolean(PC.normalizePhone(contactVal)) : /^\+?[0-9\s\-().]{7,20}$/.test(contactVal);
-        if (!contactVal || !validPhone) { setApplyError("apply.err.invalid_phone", applyPhone); return; }
-      } else {
-        contactVal = applyEmail ? applyEmail.value.trim().toLowerCase() : "";
-        if (!contactVal || contactVal.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactVal)) {
-          setApplyError("apply.err.invalid_email", applyEmail);
-          return;
-        }
-      }
-
-      if (!goalVal) { setApplyError("apply.err.goal_required", applyGoal); return; }
-      if (Array.from(goalVal).length > 500) { setApplyError("apply.err.goal_too_long", applyGoal); return; }
-      if (Array.from(noteVal).length > 500) { setApplyError("apply.err.note_too_long", applyNote); return; }
-
-      applySubmitting = true;
-      if (applySubmit) {
-        applySubmit.disabled = true;
-        applySubmit.textContent = I18N[lang]["apply.submitting"];
-      }
-      try {
-        let res;
-        try {
-          res = await fetch("/api/invite-requests", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Bojin": "1",
-              "X-Ritual-Lang": lang
-            },
-            body: JSON.stringify({
-              name: nameVal,
-              contactKind,
-              contactValue: contactVal,
-              goal: goalVal,
-              note: noteVal,
-              website: websiteVal,
-              lang
-            })
-          });
-        } catch {
-          setApplyError("apply.err.network");
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          if (res.status === 429) { setApplyError("apply.err.rate_limited"); return; }
-          const mapped = data && typeof data.error === "string" && Object.prototype.hasOwnProperty.call(CODE_TO_ERR, data.error)
-            ? CODE_TO_ERR[data.error]
-            : "apply.err.fallback";
-          setApplyError(mapped);
-          return;
-        }
-        resetApplyFormValues();
-        applySubmitted = true;
-        setApplyError(null);
-        resetApplyContactState();
-        if (applyFields) applyFields.hidden = true;
-        if (applyDone) applyDone.hidden = false;
-        if (applyDoneTitle) applyDoneTitle.focus();
-      } catch {
-        setApplyError("apply.err.fallback");
-      } finally {
-        applySubmitting = false;
-        if (applySubmit) {
-          applySubmit.disabled = false;
-          applySubmit.textContent = I18N[lang]["apply.submit"];
-        }
-      }
-    });
   }
 
   let copySeq = 0;
@@ -672,14 +265,6 @@
   }
 
   function apply(next) {
-    const prevLang = lang;
-    if (PC && !countryManuallySelected) {
-      if (applyPhone && applyPhone.value.trim()) {
-        if (!phoneDraftCountry) phoneDraftCountry = (applyCc && applyCc.value) || PC.defaultFor(prevLang);
-      } else {
-        phoneDraftCountry = null;
-      }
-    }
     lang = next;
     const d = I18N[next];
     root.lang = next === "zh" ? "zh-CN" : "en";
@@ -696,15 +281,6 @@
     const mailto = "mailto:" + CONTACT + "?subject=" + encodeURIComponent(d.mailSubject) + "&body=" + encodeURIComponent(d.mailBody);
     for (const a of document.querySelectorAll("a[data-ask]")) a.href = mailto;
     for (const b of document.querySelectorAll("button[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === next));
-    const prevKind = contactKind;
-    if (!contactModeTouched && !hasActiveContactInput()) contactKind = defaultContactModeForLang(next);
-    renderApplyCountryCodes();
-    syncContactKind();
-    if (contactKind !== prevKind && (applyErrKey === "apply.err.invalid_phone" || applyErrKey === "apply.err.invalid_email")) {
-      setApplyError(null);
-    }
-    if (applySubmit && applySubmitting) applySubmit.textContent = d["apply.submitting"];
-    if (applyErrKey && applyErr) applyErr.textContent = d[applyErrKey] || d["apply.err.fallback"];
     if (film && film.getAttribute("src") && !film.paused) film.pause();
     resetFilm();
     if (note) note.textContent = "";
@@ -719,15 +295,6 @@
     });
   }
   apply(lang);
-
-  // Auto-open the invite-request modal when linked via #apply or ?apply=1.
-  function wantsApply() {
-    try {
-      return window.location.hash === "#apply" || new URLSearchParams(window.location.search).get("apply") === "1";
-    } catch { return false; }
-  }
-  if (wantsApply()) openApply();
-  window.addEventListener("hashchange", () => { if (window.location.hash === "#apply") openApply(); });
 
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function countUp(el) {

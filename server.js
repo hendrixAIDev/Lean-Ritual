@@ -214,13 +214,25 @@ function streamFile(file, res, headers){
 }
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8", ".tgz": "application/gzip" };
 function serveStatic(req, res, user){
-  let p;
-  try { p = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch { throw httpErr(400, "bad_path"); }
+  let p, parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, "http://x");
+    p = decodeURIComponent(parsedUrl.pathname);
+  } catch { throw httpErr(400, "bad_path"); }
+  const applyRedirectLocation = () => {
+    const langParam = String(parsedUrl.searchParams.get("lang") || "").trim().toLowerCase();
+    const langSuffix = (langParam === "zh" || langParam === "en") ? `&lang=${langParam}` : "";
+    return `/login.html?mode=register${langSuffix}`;
+  };
   // "/" is the landing page for visitors and the app for signed-in users, so it varies by cookie.
   if (p === "/") {
     res.setHeader("Vary", "Cookie");
-    if (!user && new URL(req.url, "http://x").searchParams.get("verified") === "1") {
+    if (!user && parsedUrl.searchParams.get("verified") === "1") {
       res.writeHead(302, { Location: "/login.html?verified=1" });
+      return res.end();
+    }
+    if (!user && parsedUrl.searchParams.get("apply") === "1") {
+      res.writeHead(302, { Location: applyRedirectLocation() });
       return res.end();
     }
     p = user ? "/index.html" : "/landing.html";
@@ -239,7 +251,13 @@ function serveStatic(req, res, user){
     res.setHeader("Vary", "Cookie");
     if (!user) { res.writeHead(302, { Location: "/login.html" }); return res.end(); }
   }
-  if (rel === "/landing.html") return sendLanding(res, req.method === "HEAD");
+  if (rel === "/landing.html") {
+    if (parsedUrl.searchParams.get("apply") === "1") {
+      res.writeHead(302, { Location: applyRedirectLocation() });
+      return res.end();
+    }
+    return sendLanding(res, req.method === "HEAD");
+  }
   // Media assets are public only through the media route, however the path is spelled.
   if (rel.toLowerCase().startsWith("/media/")) { res.writeHead(404, { "Cache-Control": "no-cache" }); return res.end(); }
   fs.stat(f, (err, st) => {

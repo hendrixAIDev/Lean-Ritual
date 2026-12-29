@@ -58,6 +58,8 @@ function hydrateRow(row, dataDir) {
     id: row.id,
     uid: row.uid,
     type: row.type,
+    category: row.category || "",
+    lane: row.lane || "user_feedback",
     surface: row.surface || "pwa",
     message: row.message,
     screenshotBlobId: blobId,
@@ -143,10 +145,11 @@ function main() {
       return;
     }
 
-    const hasSurface = db.prepare("PRAGMA table_info(feedback)").all().some(c => c.name === "surface");
-    const cols = hasSurface
-      ? "id, uid, type, surface, message, screenshot_blob_id, device_info, created"
-      : "id, uid, type, 'pwa' AS surface, message, screenshot_blob_id, device_info, created";
+    const colNames = new Set(db.prepare("PRAGMA table_info(feedback)").all().map(c => c.name));
+    const surfaceCol = colNames.has("surface") ? "surface" : "'pwa' AS surface";
+    const categoryCol = colNames.has("category") ? "category" : "'' AS category";
+    const laneCol = colNames.has("lane") ? "lane" : "'user_feedback' AS lane";
+    const cols = `id, uid, type, ${surfaceCol}, ${categoryCol}, ${laneCol}, message, screenshot_blob_id, device_info, created`;
 
     if (opts.command === "show") {
       const row = db.prepare(

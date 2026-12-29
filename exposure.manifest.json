@@ -115,6 +115,9 @@
       "must_not_contain": [
         "尚未开放公测",
         "受邀测试",
+        "申请内测",
+        "Request an invite",
+        "apply-modal",
         "Invitation-Only Free Trial",
         "invitation-only beta"
       ]
@@ -138,6 +141,9 @@
       "must_not_contain": [
         "尚未开放公测",
         "受邀测试",
+        "申请内测",
+        "Request an invite",
+        "apply-modal",
         "Invitation-Only Free Trial",
         "invitation-only beta"
       ]
@@ -223,7 +229,8 @@
         "method": "GET",
         "expected_status": [200],
         "expected_content_type": "text/html",
-        "must_contain": ["薄肌日课", "application/ld+json", "https://leanritual.app/mcp"]
+        "must_contain": ["薄肌日课", "application/ld+json", "https://leanritual.app/mcp"],
+        "must_not_contain": ["申请内测", "Request an invite", "apply-modal"]
       }
     },
     {

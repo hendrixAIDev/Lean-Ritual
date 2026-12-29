@@ -174,7 +174,7 @@ test("feedback screenshot reuses upload validation, quotas, and cleans up on DB 
   await assert.rejects(
     () => feedback.submit(user, {
       type: "bug",
-      message: "bad svg",
+      message: "bad svg screenshot upload",
       screenshot: { contentType: "image/svg+xml", dataBase64: Buffer.from("<svg/>").toString("base64") }
     }),
     e => e.status === 415 && e.code === "bad_type"
@@ -504,8 +504,8 @@ test("feedback concurrency bound, pre-body daily quota check, and UTC day reset"
   relB();
 
   // After releasing, slots are reusable
-  await feedback.submit({ id: "u_a" }, { type: "bug", message: "a1" });
-  await feedback.submit({ id: "u_a" }, { type: "bug", message: "a2" });
+  await feedback.submit({ id: "u_a" }, { type: "bug", message: "first bug report item" });
+  await feedback.submit({ id: "u_a" }, { type: "bug", message: "second bug report item" });
 
   // Pre-body quota check rejects immediately in begin() before any body is read
   assert.throws(() => feedback.begin("u_a"), e => e.status === 429 && e.code === "feedback_rate_limited");
@@ -513,20 +513,20 @@ test("feedback concurrency bound, pre-body daily quota check, and UTC day reset"
   await assert.rejects(
     () => feedback.submit({ id: "u_a" }, {
       type: "bug",
-      message: "a3",
+      message: "third bug report item",
       screenshot: { contentType: "image/svg+xml", dataBase64: "!!!" }
     }),
     e => e.status === 429 && e.code === "feedback_rate_limited"
   );
 
   // User B submits 1 (reaches globalDaily = 3), then blocked globally in begin()
-  await feedback.submit({ id: "u_b" }, { type: "idea", message: "b1" });
+  await feedback.submit({ id: "u_b" }, { type: "idea", message: "user b feature idea" });
   assert.throws(() => feedback.begin("u_b"), e => e.status === 429 && e.code === "feedback_rate_limited");
   assert.throws(() => feedback.begin("u_c"), e => e.status === 429 && e.code === "feedback_rate_limited");
 
   // Next UTC day resets limits
   clock = Date.parse("2026-11-21T00:01:00Z");
-  const nextDay = await feedback.submit({ id: "u_a" }, { type: "other", message: "next day" });
+  const nextDay = await feedback.submit({ id: "u_a" }, { type: "other", message: "next day feedback note" });
   assert.equal(nextDay.ok, true);
 });
 

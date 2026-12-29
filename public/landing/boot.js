@@ -11,9 +11,20 @@
   try {
     if (window.matchMedia && matchMedia("(display-mode: standalone)").matches) { location.replace("/login.html"); return; }
   } catch (e) { /* matchMedia unsupported: stay on the landing page */ }
+  var params = null;
   var query = null;
-  try { query = valid(new URLSearchParams(location.search).get("lang")); } catch (e) { query = null; }
+  try {
+    params = new URLSearchParams(location.search);
+    query = valid(params.get("lang"));
+  } catch (e) { params = null; query = null; }
   if (query) { write("bj-lang", query); write("bj-lang-set-at", String(Date.now())); write("bj-lang-pending", query); }
+  // Legacy #apply / ?apply=1 bookmarks land directly on open free registration.
+  try {
+    if (location.hash === "#apply" || (params && params.get("apply") === "1")) {
+      location.replace("/login.html?mode=register" + (query ? "&lang=" + query : ""));
+      return;
+    }
+  } catch (e) { /* ignore redirect failure */ }
   var browser = function () {
     var nav = window.navigator || {};
     var list = nav.languages && nav.languages.length ? nav.languages : (typeof nav.language === "string" && nav.language.trim() ? [nav.language] : []);

@@ -449,6 +449,80 @@ const VALID_UNITS = new Set(["kg", "lb"]);
 const VALID_SLOTS = new Set(["breakfast", "lunch", "dinner", "snack", "pre-workout", "post-workout"]);
 const VALID_FEEDBACK_KINDS = new Set(["bug", "ux", "feature", "praise", "error_report"]);
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const FEEDBACK_ASCII_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
+const FEEDBACK_CJK_RE = /[\u4e00-\u9fff]/g;
+const FEEDBACK_ALPHA_CJK_RE = /[A-Za-z\u4e00-\u9fff]/g;
+const FEEDBACK_REPEATED_10_RE = /(.)\1{9,}/su;
+const FEEDBACK_PRINTF_N_RE = /(?<!\d)%(?:\d+\$)?(?:hh|ll|[hlLzjt])?n(?![A-Za-z])/;
+const FEEDBACK_PRINTF_MULTI_RE = /(?:%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:hh|ll|[hlLzjt])?[sdxXupf]){2,}/;
+const FEEDBACK_BARE_LITERALS = new Set([
+  "0", "1", "true", "false", "null", "undefined", "nan",
+  "[]", "{}", "[object object]",
+  "test", "testing", "ping", "pong", "probe", "fuzz", "fuzzer", "health", "healthcheck"
+]);
+const FEEDBACK_PROBE_MARKERS = [
+  "/tmp/pp-fuzz",
+  "__proto__",
+  "constructor.prototype",
+  "${jndi:",
+  "<script",
+  "../../etc/",
+  "/etc/passwd",
+  "[smoke-test]",
+  "stage7-smoke",
+  "solodesk-smoke",
+  "[e2e-smoke]"
+];
+
+function stripMatchingQuotes(raw) {
+  let s = String(raw || "").trim();
+  while (
+    s.length >= 2 &&
+    ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function validateFeedbackAntiFuzzLocal(rawMessage, metadata = {}) {
+  for (const val of Object.values(metadata)) {
+    if (typeof val !== "string" || !val) continue;
+    if (FEEDBACK_ASCII_CONTROL_RE.test(val)) {
+      throw new Error("Invalid feedback message: disallowed control characters.");
+    }
+    const lowerVal = val.toLowerCase();
+    if (FEEDBACK_PROBE_MARKERS.some(m => lowerVal.includes(m)) || FEEDBACK_PRINTF_N_RE.test(val) || FEEDBACK_PRINTF_MULTI_RE.test(val)) {
+      throw new Error("Invalid feedback message: rejected probe or synthetic marker.");
+    }
+  }
+  if (FEEDBACK_ASCII_CONTROL_RE.test(rawMessage)) {
+    throw new Error("Invalid feedback message: disallowed control characters.");
+  }
+  const trimmed = rawMessage.trim();
+  const lowerRaw = rawMessage.toLowerCase();
+  if (FEEDBACK_PROBE_MARKERS.some(m => lowerRaw.includes(m))) {
+    throw new Error("Invalid feedback message: rejected probe or synthetic marker.");
+  }
+  const unquoted = stripMatchingQuotes(trimmed).toLowerCase();
+  if (FEEDBACK_BARE_LITERALS.has(unquoted)) {
+    throw new Error("Invalid feedback message: please provide descriptive feedback.");
+  }
+  const cjkCount = (trimmed.match(FEEDBACK_CJK_RE) || []).length;
+  if (Array.from(trimmed).length < 8 && cjkCount < 4) {
+    throw new Error("Invalid feedback message: message is too short (need at least 8 characters or 4 CJK characters).");
+  }
+  const alphaCjkCount = (trimmed.match(FEEDBACK_ALPHA_CJK_RE) || []).length;
+  if (alphaCjkCount < 2) {
+    throw new Error("Invalid feedback message: must include at least 2 letters or CJK characters.");
+  }
+  if (FEEDBACK_REPEATED_10_RE.test(trimmed)) {
+    throw new Error("Invalid feedback message: excessive repeated characters.");
+  }
+  if (FEEDBACK_PRINTF_N_RE.test(trimmed) || FEEDBACK_PRINTF_MULTI_RE.test(trimmed)) {
+    throw new Error("Invalid feedback message: disallowed format-string probe.");
+  }
+}
 
 function toKg4(val, unit) {
   const n = Number(val);
@@ -923,7 +997,8 @@ async function main() {
   }
 
   if (cmd === "feedback") {
-    const message = positionals.slice(1).join(" ").trim();
+    const rawMessage = positionals.slice(1).join(" ");
+    const message = rawMessage.trim();
     if (!message) throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report]");
     if (Array.from(message).length > 2000) {
       throw new Error("Invalid feedback message: maximum 2000 characters.");
@@ -932,10 +1007,16 @@ async function main() {
     if (!VALID_FEEDBACK_KINDS.has(kind)) {
       throw new Error(`Invalid --kind "${kind}". Use bug, ux, feature, praise, or error_report.`);
     }
+    validateFeedbackAntiFuzzLocal(rawMessage, {
+      kind: flags.kind,
+      page: flags.page,
+      context: flags.context
+    });
     const body = {
       kind,
       message,
       ...(flags.page ? { page: String(flags.page) } : {}),
+      ...(flags.context ? { context: String(flags.context) } : {}),
     };
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/feedback", body });
     printResult(data, flags.jsonOut, d => `Feedback submitted (#${d.id}, surface=${d.surface}).`);

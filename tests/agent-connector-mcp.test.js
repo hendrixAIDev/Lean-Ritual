@@ -858,16 +858,16 @@ test("MCP 8 tools, OpenAPI 3.1 parity, feedback surface tagging, milestone-only 
   assert.equal(revRes.status, 200);
 
   // Tool 8: feedback surface tagging
-  const fbMcp = await mcpCall(srv.base, tok, "tools/call", { name: "submit_feedback", arguments: { kind: "feature", message: "MCP fb" } });
+  const fbMcp = await mcpCall(srv.base, tok, "tools/call", { name: "submit_feedback", arguments: { kind: "feature", message: "MCP feedback works great" } });
   const fbConn = await (await fetch(`${srv.base}/api/connector/v1/feedback`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "ux", message: "Connector fb" }),
+    body: JSON.stringify({ kind: "ux", message: "Connector feedback works great" }),
   })).json();
   const fbCli = await (await fetch(`${srv.base}/api/connector/v1/feedback`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json", "X-LeanRitual-Client": "cli" },
-    body: JSON.stringify({ kind: "praise", message: "CLI fb" }),
+    body: JSON.stringify({ kind: "praise", message: "CLI feedback works great" }),
   })).json();
   assert.equal(fbMcp.body.result.structuredContent.surface, "mcp");
   assert.equal(fbConn.surface, "connector");
