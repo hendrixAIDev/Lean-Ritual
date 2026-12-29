@@ -1179,11 +1179,20 @@ async function main() {
   if (cmd === "feedback") {
     assertAllowedFlags("feedback", flags, ["kind", "page", "context"]);
     const rawMessage = positionals.slice(1).join(" ");
-    const trimmed = rawMessage.trim();
-    if (!trimmed) throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report] [--page TEXT] [--context TEXT]");
-    const kind = String(flags.kind || "feature").trim().toLowerCase();
+    if (!rawMessage) {
+      throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report] [--page TEXT] [--context TEXT]");
+    }
+    if (flags.kind !== undefined) {
+      if (typeof flags.kind !== "string" || flags.kind.length > FEEDBACK_META_LIMITS.kind) {
+        throw new Error("Invalid --kind: must be at most 32 characters and one of bug, ux, feature, praise, or error_report.");
+      }
+      if (!isWellFormedUnicode(flags.kind) || FEEDBACK_ASCII_CONTROL_RE.test(flags.kind)) {
+        throw new Error("Invalid --kind: disallowed characters. Use bug, ux, feature, praise, or error_report.");
+      }
+    }
+    const kind = String(flags.kind ?? "feature").trim().toLowerCase();
     if (!VALID_FEEDBACK_KINDS.has(kind)) {
-      throw new Error(`Invalid --kind "${kind}". Use bug, ux, feature, praise, or error_report.`);
+      throw new Error("Invalid --kind: must be one of bug, ux, feature, praise, or error_report.");
     }
     const message = validateFeedbackAntiFuzzLocal(rawMessage, {
       kind: flags.kind,

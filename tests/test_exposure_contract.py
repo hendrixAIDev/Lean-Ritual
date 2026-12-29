@@ -263,6 +263,13 @@ class ExposureContractTests(unittest.TestCase):
             def log_message(self, format, *args):
                 pass
 
+            def do_HEAD(self):
+                data = current_body["html"].encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+
             def do_GET(self):
                 data = current_body["html"].encode("utf-8")
                 self.send_response(200)
@@ -309,6 +316,15 @@ class ExposureContractTests(unittest.TestCase):
                 self.assertFalse(res_late[0]["ok"], "Probe must detect forbidden marker past 300,000 bytes")
                 self.assertTrue(any("申请内测" in e for e in errs_late), f"Expected late marker error: {errs_late}")
 
+                # Exact 2 MiB response MUST still pass
+                raw_base = base_html.encode("utf-8")
+                exact_2m = 2 * 1024 * 1024
+                pad_exact_len = exact_2m - len(raw_base) - len("<!--  -->")
+                current_body["html"] = base_html.replace("</body>", f"<!-- {'z' * pad_exact_len} --></body>")
+                self.assertEqual(len(current_body["html"].encode("utf-8")), exact_2m)
+                res_2m, errs_2m = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                self.assertTrue(res_2m[0]["ok"], f"Exact 2 MiB response must pass probe: {errs_2m}")
+
                 # Response exceeding the 2 MiB probe cap MUST fail closed rather than passing a partial prefix
                 pad_over_2m = "<!-- " + ("y" * (2 * 1024 * 1024 + 4096)) + " -->"
                 current_body["html"] = base_html.replace("</body>", f"{pad_over_2m}</body>")
@@ -318,9 +334,92 @@ class ExposureContractTests(unittest.TestCase):
                     any("truncated" in e.lower() or "inspection cap" in e.lower() for e in errs_trunc),
                     f"Expected truncation error: {errs_trunc}",
                 )
+
+                # HEAD probe with non-zero Content-Length and 0 body bytes MUST pass
+                head_manifest = json.loads(m_path.read_text(encoding="utf-8"))
+                head_manifest["surfaces"][0]["post_deploy_probe"]["method"] = "HEAD"
+                head_manifest["surfaces"][0]["post_deploy_probe"].pop("must_contain", None)
+                head_manifest["surfaces"][0]["post_deploy_probe"].pop("must_not_contain", None)
+                m_path.write_text(json.dumps(head_manifest, indent=2), encoding="utf-8")
+                current_body["html"] = base_html
+                res_head, errs_head = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                self.assertTrue(res_head[0]["ok"], f"HEAD probe with non-zero Content-Length must pass: {errs_head}")
         finally:
             srv.shutdown()
             srv.server_close()
+
+        # Raw TCP premature-EOF fixtures: Content-Length short read AND chunked early close MUST fail closed
+        import socket
+
+        real_landing = (ROOT / "public" / "landing.html").read_bytes()
+        prefix_len = min(16467, max(len(real_landing) - 512, 1024))
+        self.assertLess(prefix_len, len(real_landing))
+        landing_bytes = real_landing
+
+        def _run_raw_tcp_probe(raw_wire_response: bytes):
+            listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(5)
+            tcp_port = listener.getsockname()[1]
+
+            def _serve_once():
+                try:
+                    conn, _ = listener.accept()
+                    with conn:
+                        conn.settimeout(2.0)
+                        try:
+                            conn.recv(4096)
+                        except OSError:
+                            pass
+                        conn.sendall(raw_wire_response)
+                finally:
+                    listener.close()
+
+            th = threading.Thread(target=_serve_once, daemon=True)
+            th.start()
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp)
+                _copy_minimal_repo(repo)
+                m_path = repo / "exposure.manifest.json"
+                manifest = json.loads(m_path.read_text(encoding="utf-8"))
+                manifest["surfaces"] = [s for s in manifest["surfaces"] if s["id"] == "web_landing"]
+                m_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+                res, errs = mod.run_probes(repo, base_url_overrides={"*": f"http://127.0.0.1:{tcp_port}"})
+            th.join(timeout=3.0)
+            return res, errs
+
+        # Case 1: Declared Content-Length = full landing size, closes socket after prefix_len bytes
+        short_cl_wire = (
+            f"HTTP/1.1 200 OK\r\n"
+            f"Content-Type: text/html; charset=utf-8\r\n"
+            f"Content-Length: {len(landing_bytes)}\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("ascii") + landing_bytes[:prefix_len]
+        res_short, errs_short = _run_raw_tcp_probe(short_cl_wire)
+        self.assertFalse(res_short[0]["ok"], f"Short Content-Length EOF must fail closed: {res_short}")
+        self.assertTrue(
+            any("incomplete http body" in e.lower() for e in errs_short),
+            f"Expected incomplete HTTP body error, got: {errs_short}",
+        )
+
+        # Case 2: Transfer-Encoding: chunked closes before terminating 0\r\n\r\n chunk
+        first_chunk = landing_bytes[:prefix_len]
+        chunked_eof_wire = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n"
+            b"Transfer-Encoding: chunked\r\n"
+            b"Connection: close\r\n\r\n"
+            + f"{len(first_chunk):x}\r\n".encode("ascii")
+            + first_chunk
+            + b"\r\n"
+        )
+        res_chunk, errs_chunk = _run_raw_tcp_probe(chunked_eof_wire)
+        self.assertFalse(res_chunk[0]["ok"], f"Premature chunked EOF must fail closed: {res_chunk}")
+        self.assertTrue(
+            any("incomplete http body" in e.lower() for e in errs_chunk),
+            f"Expected incomplete HTTP body error on chunked EOF, got: {errs_chunk}",
+        )
 
 
 if __name__ == "__main__":

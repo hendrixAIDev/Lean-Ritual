@@ -166,6 +166,9 @@ test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero fa
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "bad\ud83dpage" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { deviceClientTime: "x".repeat(6000) }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { type: " ".repeat(40) + "bug" }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { " page ": "a".repeat(257) }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { "clientTime ": "a".repeat(65) }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { nested: { " page ": "a".repeat(257) } }));
 
   // UTF-16 length parity with solo-desk (2,000 code units max: 1998 + 2 emoji = 2002 units -> rejected)
   assert.equal(detectFeedbackFuzzReason("a".repeat(1998) + "💪💪"), "message_too_long");
@@ -539,6 +542,51 @@ test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with
     });
     assert.equal(res.status, 1, `CLI must reject unsupported flags: ${badArgs.join(" ")}`);
     assert.match(res.stderr, /Unsupported flag/i, `Expected Unsupported flag stderr, got: ${res.stderr}`);
+  }
+  // Round 3: CLI raw length bounds BEFORE trimming/lowercasing & never echo untrusted invalid --kind (source + tarball)
+  const cliTargets = [cliPath];
+  const tgzPath = path.join(ROOT, "public", "downloads", "leanritual-cli.tgz");
+  if (fs.existsSync(tgzPath)) {
+    const unpackDir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-cli-r3-"));
+    t.after(() => fs.rmSync(unpackDir, { recursive: true, force: true }));
+    const untar = spawnSync("tar", ["-xzf", tgzPath, "-C", unpackDir], { encoding: "utf8" });
+    assert.equal(untar.status, 0, untar.stderr);
+    cliTargets.push(path.join(unpackDir, "package", "bin", "leanritual.js"));
+  }
+  const longBadKind = "z".repeat(40);
+  const paddedKind = "   feature" + " ".repeat(25);
+  for (const binFile of cliTargets) {
+    const rLong = spawnSync(process.execPath, [binFile, "feedback", "Valid feedback text here", "--kind", longBadKind], {
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy", LEANRITUAL_BASE_URL: trapBase },
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    assert.equal(rLong.status, 1, `40-char --kind must exit 1 locally (${binFile})`);
+    assert.match(rLong.stderr, /at most 32 characters/i, `Expected 32-char bound error, got: ${rLong.stderr}`);
+    assert.ok(!rLong.stderr.includes(longBadKind) && !rLong.stdout.includes(longBadKind), "CLI must never echo untrusted invalid --kind");
+
+    const rPad = spawnSync(process.execPath, [binFile, "feedback", "Valid feedback text here", "--kind", paddedKind], {
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy", LEANRITUAL_BASE_URL: trapBase },
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    assert.equal(rPad.status, 1, `35-char padded --kind must hit raw 32-char bound before trim (${binFile})`);
+    assert.match(rPad.stderr, /at most 32 characters/i, `Expected 32-char bound error, got: ${rPad.stderr}`);
+
+    const rShortBad = spawnSync(process.execPath, [binFile, "feedback", "Valid feedback text here", "--kind", "secret_bad_kind"], {
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy", LEANRITUAL_BASE_URL: trapBase },
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    assert.equal(rShortBad.status, 1);
+    assert.ok(!rShortBad.stderr.includes("secret_bad_kind"), "CLI must never echo invalid --kind");
+
+    const rPadMsg = spawnSync(process.execPath, [binFile, "feedback", " ".repeat(4100) + "Valid feedback text"], {
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy", LEANRITUAL_BASE_URL: trapBase },
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    assert.equal(rPadMsg.status, 1, `4100-char padded message must hit raw 4096 cap before trim (${binFile})`);
   }
   assert.equal(trapHits, 0, "CLI anti-fuzz and flag validation must make 0 HTTP requests");
 
