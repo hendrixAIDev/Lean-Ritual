@@ -18000,7 +18000,7 @@ document.addEventListener("input", ev => {
     syncDraftBar();
   } else if (el.id === "m-text") setMealTextDraft(S.date, el.value);
   else if (el.id === "fb-text") lsSet("bj-fbtext", el.value);
-  else if (el.id === "ufb-msg" && S.ufb) { S.ufb.message = el.value; const c = $("#ufb-count"); if (c) c.textContent = `${Array.from(el.value).length} / 2000`; }
+  else if (el.id === "ufb-msg" && S.ufb) { S.ufb.message = el.value; const c = $("#ufb-count"); if (c) c.textContent = `${el.value.length} / 2000`; }
   else if (el.dataset.mf) { S.mfill = {...(S.mfill || {}), [el.dataset.mf]: el.value}; }
   else if (el.dataset.cardio) {
     const dr = S.cardioDraft?.[S.date];

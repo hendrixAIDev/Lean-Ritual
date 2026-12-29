@@ -676,16 +676,28 @@ def run_probes(
         status_code = 0
         content_type = ""
         body_bytes = b""
+        body_truncated = False
+        max_probe_body_bytes = 2 * 1024 * 1024
         req_error: Optional[str] = None
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 status_code = int(resp.status)
                 content_type = str(resp.headers.get("Content-Type", "")).lower()
-                body_bytes = resp.read(262144)
+                raw_chunk = resp.read(max_probe_body_bytes + 1)
+                if len(raw_chunk) > max_probe_body_bytes:
+                    body_truncated = True
+                    body_bytes = raw_chunk[:max_probe_body_bytes]
+                else:
+                    body_bytes = raw_chunk
         except urllib.error.HTTPError as exc:
             status_code = int(exc.code)
             content_type = str(exc.headers.get("Content-Type", "")).lower() if exc.headers else ""
-            body_bytes = exc.read(65536)
+            raw_chunk = exc.read(max_probe_body_bytes + 1)
+            if len(raw_chunk) > max_probe_body_bytes:
+                body_truncated = True
+                body_bytes = raw_chunk[:max_probe_body_bytes]
+            else:
+                body_bytes = raw_chunk
         except Exception as exc:
             req_error = str(exc)
 
@@ -702,14 +714,20 @@ def run_probes(
                     probe_errs.append(
                         f"Content-Type {content_type!r} matched forbidden {fct!r} (possible SPA HTML fallback!)"
                     )
+            must_contain = normalize_list(probe.get("must_contain"))
+            must_not_contain = normalize_list(probe.get("must_not_contain"))
+            json_keys = normalize_list(probe.get("json_keys"))
+            if body_truncated and (must_contain or must_not_contain or json_keys):
+                probe_errs.append(
+                    f"response body exceeded {max_probe_body_bytes}-byte inspection cap (truncated; cannot verify full response)"
+                )
             body_text = body_bytes.decode("utf-8", errors="replace")
-            for needle in normalize_list(probe.get("must_contain")):
+            for needle in must_contain:
                 if needle not in body_text:
                     probe_errs.append(f"response body missing required substring {needle!r}")
-            for forbidden in normalize_list(probe.get("must_not_contain")):
+            for forbidden in must_not_contain:
                 if forbidden in body_text:
                     probe_errs.append(f"response body contains forbidden substring {forbidden!r}")
-            json_keys = normalize_list(probe.get("json_keys"))
             if json_keys:
                 try:
                     parsed = json.loads(body_text)

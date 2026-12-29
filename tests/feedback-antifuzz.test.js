@@ -72,6 +72,10 @@ const FUZZ_VECTORS = [
   ["bare_neg_one", "-1"],
   ["probe_wp_admin", "scan /wp-admin/login.php"],
   ["probe_sqlmap", "sqlmap automated probe"],
+  ["printf_wildcard_width", "The display shows %*s%*s"],
+  ["printf_adjacent_letters", "I see %s%sagain here"],
+  ["printf_positional_wildcard", "%1$*2$s%3$.*4$d"],
+  ["printf_xx", "dump %x%x now"],
 ];
 
 function freePort() {
@@ -85,6 +89,68 @@ function freePort() {
   });
 }
 
+async function startLocalServer(t, { rootDir, dataDir, extraEnv = {} }) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const env = {
+      ...process.env,
+      DATA_DIR: dataDir,
+      MEDIA_DIR: "",
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      AUTH_BASE_URL: base,
+      COOKIE_SECURE: "0",
+      TRUST_PROXY: "0",
+      MAIL_MODE: "file",
+      OPENROUTER_API_KEY: "",
+      GEMINI_API_KEY: "",
+      ALERT_URL: "",
+      ...extraEnv,
+    };
+    const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", d => { stdout += d.toString("utf8"); });
+    child.stderr.on("data", d => { stderr += d.toString("utf8"); });
+
+    const started = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`startup timeout (${base}): ${stderr}`)), 15000);
+      const onOut = () => {
+        if (stdout.includes(`http://127.0.0.1:${port}`)) {
+          clearTimeout(timer);
+          child.stdout.off("data", onOut);
+          resolve(true);
+        }
+      };
+      child.stdout.on("data", onOut);
+      child.once("exit", code => {
+        clearTimeout(timer);
+        child.stdout.off("data", onOut);
+        if (stderr.includes("EADDRINUSE") && attempt < 2) {
+          resolve(false);
+        } else {
+          reject(new Error(`server exited early (${code}): ${stderr}`));
+        }
+      });
+    });
+
+    if (!started) continue;
+    t.after(async () => {
+      if (child.exitCode === null) {
+        const stopped = new Promise(r => child.once("exit", r));
+        child.kill();
+        await stopped;
+      }
+      if (rootDir) fs.rmSync(rootDir, { recursive: true, force: true });
+    });
+    const health = await fetch(`${base}/api/health`);
+    assert.equal(health.status, 200);
+    return { base, port, child };
+  }
+  throw new Error("Unable to bind local test server after retries");
+}
+
 test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero false positives on valid CJK & percentage messages", () => {
   for (const [label, vec] of FUZZ_VECTORS) {
     assert.ok(
@@ -92,12 +158,14 @@ test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero fa
       `Expected anti-fuzz to reject ${label} (${JSON.stringify(vec)})`
     );
   }
-  // Metadata probe checks & pre-regex field caps
+  // Metadata probe checks & pre-regex field caps (including deviceClientTime)
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "/tmp/pp-fuzz/probe" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { context: "${jndi:ldap://evil}" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { author_alias: "alice\x00bob" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "a".repeat(300) }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "bad\ud83dpage" }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { deviceClientTime: "x".repeat(6000) }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { type: " ".repeat(40) + "bug" }));
 
   // UTF-16 length parity with solo-desk (2,000 code units max: 1998 + 2 emoji = 2002 units -> rejected)
   assert.equal(detectFeedbackFuzzReason("a".repeat(1998) + "💪💪"), "message_too_long");
@@ -107,9 +175,10 @@ test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero fa
   assert.equal(clipped, "a".repeat(63));
   assert.equal(isWellFormedUnicode(clipped), true);
 
-  // Strictly linear-time O(n) printf matcher: 2,000-char pathological input finishes in < 5ms (Finding #2)
+  // Strictly linear-time O(n) printf matcher: pathological inputs finish in < 5ms (Round 1 & 2)
   const t0 = performance.now();
-  assert.equal(hasPrintfProbe("%" + "0".repeat(1999)), false);
+  assert.equal(hasPrintfProbe("%" + "0".repeat(2000)), false);
+  assert.equal(hasPrintfProbe("%*".repeat(1000)), false);
   assert.equal(detectFeedbackFuzzReason("a%" + "012345678".repeat(220) + "bc"), null);
   const elapsedMs = performance.now() - t0;
   assert.ok(elapsedMs < 5, `Pathological printf validation took ${elapsedMs.toFixed(2)}ms (must be < 5ms)`);
@@ -119,7 +188,10 @@ test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero fa
     "深色模式很好",
     "闪退打不开",
     "体脂率从18%降到15%",
+    "体脂率从18%降到15%了",
     "体脂从 18% 降到 15% 了",
+    "18% to 15% normal",
+    "100% love this app",
     "100% working great",
     "100% love the 7-day trend chart!",
     "Body fat dropped from 18% to 15% normal pace",
@@ -196,6 +268,22 @@ test("unit: classifyFeedbackRouting separates technical hendrix_bug from human u
     classifyFeedbackRouting({ kind: "ux", message: "Workout logging screen issue", context: "at logWorkoutSets (connector.js:88:12)" }),
     { category: "bug", kind: "bug", lane: "hendrix_bug" }
   );
+  // Codex Round 2: anonymous / bare-path and Firefox/Safari @ stack frames under other/idea/ux -> hendrix_bug
+  for (const tag of ["other", "idea", "ux"]) {
+    assert.deepEqual(
+      classifyFeedbackRouting({ type: tag, message: "Error: save failed\n    at /src/view.js:100:44" }),
+      { category: "bug", kind: "bug", lane: "hendrix_bug" },
+      `bare-path stack frame must route to hendrix_bug under ${tag}`
+    );
+    assert.deepEqual(
+      classifyFeedbackRouting({ kind: tag, message: "Unhandled failure at https://leanritual.app/app.js:420:15" }),
+      { category: "bug", kind: "bug", lane: "hendrix_bug" }
+    );
+    assert.deepEqual(
+      classifyFeedbackRouting({ kind: tag, message: "saveWorkout@https://leanritual.app/app.js:420:15" }),
+      { category: "bug", kind: "bug", lane: "hendrix_bug" }
+    );
+  }
 });
 
 test("unit: rejected fuzz payloads write 0 SQLite rows and send 0 ALERT_URL notifications", async t => {
@@ -238,6 +326,30 @@ test("unit: rejected fuzz payloads write 0 SQLite rows and send 0 ALERT_URL noti
       `submitConnector() must reject ${label} with 400 invalid_feedback_message`
     );
   }
+  // Oversized raw deviceInfo.clientTime (6,000 chars) and raw padded type/kind (>32 chars) reject with 400 and 0 writes
+  await assert.rejects(
+    () => feedback.submit(user, {
+      type: "other",
+      message: "Valid feedback message for clientTime cap",
+      includeDeviceInfo: true,
+      deviceInfo: { clientTime: "x".repeat(6000) }
+    }),
+    e => e.status === 400
+  );
+  await assert.rejects(
+    () => feedback.submit(user, {
+      type: " ".repeat(40) + "bug",
+      message: "Valid feedback message for raw type cap"
+    }),
+    e => e.status === 400
+  );
+  await assert.rejects(
+    () => feedback.submitConnector(user, {
+      kind: " ".repeat(40) + "ux",
+      message: "Valid feedback message for raw kind cap"
+    }, { surface: "mcp" }),
+    e => e.status === 400
+  );
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM feedback").get().n, 0, "0 feedback rows written");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM feedback_usage").get().n, 0, "0 usage rows written");
   assert.equal(alertCalls, 0, "0 ALERT_URL calls sent");
@@ -246,50 +358,15 @@ test("unit: rejected fuzz payloads write 0 SQLite rows and send 0 ALERT_URL noti
 test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with 0 rows & 0 network calls, valid feedback routes accurately, and landing HTML is clean", { timeout: 60000 }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lr-fb-fuzz-http-"));
   const dataDir = path.join(root, "data");
-  const port = await freePort();
-  const base = `http://127.0.0.1:${port}`;
-  const env = {
-    ...process.env,
-    DATA_DIR: dataDir,
-    MEDIA_DIR: "",
-    PORT: String(port),
-    HOST: "127.0.0.1",
-    AUTH_BASE_URL: base,
-    AUTH_SECRET: "antifuzz-integration-secret-at-least-32-chars",
-    COOKIE_SECURE: "0",
-    TRUST_PROXY: "0",
-    MAIL_MODE: "file",
-    OPENROUTER_API_KEY: "",
-    GEMINI_API_KEY: "",
-    FEEDBACK_DAILY_LIMIT: "100",
-    FEEDBACK_GLOBAL_DAILY_LIMIT: "200",
-    ALERT_URL: "",
-  };
-
-  const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
-  let stderr = "";
-  child.stderr.on("data", d => { stderr += d; });
-  t.after(async () => {
-    if (child.exitCode === null) {
-      const stopped = new Promise(r => child.once("exit", r));
-      child.kill();
-      await stopped;
-    }
-    fs.rmSync(root, { recursive: true, force: true });
+  const { base } = await startLocalServer(t, {
+    rootDir: root,
+    dataDir,
+    extraEnv: {
+      AUTH_SECRET: "antifuzz-integration-secret-at-least-32-chars",
+      FEEDBACK_DAILY_LIMIT: "100",
+      FEEDBACK_GLOBAL_DAILY_LIMIT: "200",
+    },
   });
-  {
-    const deadline = Date.now() + 15000;
-    let ready = false;
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null) throw new Error(`server exited early (${child.exitCode}): ${stderr}`);
-      try {
-        const res = await fetch(`${base}/api/health`);
-        if (res.ok) { ready = true; break; }
-      } catch {}
-      await new Promise(r => setTimeout(r, 80));
-    }
-    if (!ready) throw new Error("startup timeout waiting for /api/health: " + stderr);
-  }
 
   // 1. Raw pre-hydration HTML check & ?apply=1 redirect
   const landingRes = await fetch(`${base}/`);
@@ -550,47 +627,13 @@ test("Playwright Chromium: same-document / -> /#apply redirect (390x844 & 1440x9
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lr-fb-pw-r1-"));
   const dataDir = path.join(root, "data");
-  const port = await freePort();
-  const base = `http://127.0.0.1:${port}`;
-  const env = {
-    ...process.env,
-    DATA_DIR: dataDir,
-    MEDIA_DIR: "",
-    PORT: String(port),
-    HOST: "127.0.0.1",
-    AUTH_BASE_URL: base,
-    AUTH_SECRET: "pw-antifuzz-round1-secret-at-least-32-chars",
-    COOKIE_SECURE: "0",
-    TRUST_PROXY: "0",
-    MAIL_MODE: "file",
-    OPENROUTER_API_KEY: "",
-    GEMINI_API_KEY: "",
-    ALERT_URL: "",
-  };
-  const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
-  let stderr = "";
-  child.stderr.on("data", d => { stderr += d; });
-  t.after(async () => {
-    if (child.exitCode === null) {
-      const stopped = new Promise(r => child.once("exit", r));
-      child.kill();
-      await stopped;
-    }
-    fs.rmSync(root, { recursive: true, force: true });
+  const { base } = await startLocalServer(t, {
+    rootDir: root,
+    dataDir,
+    extraEnv: {
+      AUTH_SECRET: "pw-antifuzz-round1-secret-at-least-32-chars",
+    },
   });
-  {
-    const deadline = Date.now() + 15000;
-    let ready = false;
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null) throw new Error(`server exited early (${child.exitCode}): ${stderr}`);
-      try {
-        const res = await fetch(`${base}/api/health`);
-        if (res.ok) { ready = true; break; }
-      } catch {}
-      await new Promise(r => setTimeout(r, 80));
-    }
-    if (!ready) throw new Error("startup timeout waiting for /api/health: " + stderr);
-  }
 
   const browser = await playwright.chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -655,7 +698,9 @@ test("Playwright Chromium: same-document / -> /#apply redirect (390x844 & 1440x9
     await page.locator("#ufb-msg").waitFor({ state: "visible" });
     // Default radio should be "idea"
     assert.equal(await page.locator('input[name="ufb-type"][value="idea"]').isChecked(), true);
-    await page.fill("#ufb-msg", "test");
+    // UTF-16 counter consistency: "test🙂" has 6 UTF-16 code units (5 code points) during typing AND after rejection
+    await page.fill("#ufb-msg", "test🙂");
+    assert.equal((await page.locator("#ufb-count").textContent()).trim(), "6 / 2000", `${lang}: live counter must use UTF-16 length while typing`);
     await page.locator('[data-act="ufb-submit"]').click();
     const alertLoc = page.locator('#tester-fb-card [role="alert"]');
     await alertLoc.waitFor({ state: "visible" });
@@ -666,7 +711,8 @@ test("Playwright Chromium: same-document / -> /#apply redirect (390x844 & 1440x9
     } else {
       assert.match(errText, /at least 8 characters/i, `en error expected descriptive detail, got: ${errText}`);
     }
-    assert.equal(await page.locator("#ufb-msg").inputValue(), "test", "draft text must survive rejection");
+    assert.equal(await page.locator("#ufb-msg").inputValue(), "test🙂", "draft text must survive rejection");
+    assert.equal((await page.locator("#ufb-count").textContent()).trim(), "6 / 2000", `${lang}: counter must stay 6 / 2000 after rejection`);
     const active = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id }));
     assert.equal(active.tag, "TEXTAREA", `${lang}: keyboard focus must return to TEXTAREA, got ${JSON.stringify(active)}`);
     assert.equal(active.id, "ufb-msg", `${lang}: keyboard focus must return to #ufb-msg`);

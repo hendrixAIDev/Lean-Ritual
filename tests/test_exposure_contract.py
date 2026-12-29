@@ -301,6 +301,23 @@ class ExposureContractTests(unittest.TestCase):
                             any(forbidden in e for e in errs_f),
                             f"Expected forbidden substring {forbidden!r} in probe errors: {errs_f}",
                         )
+
+                # Forbidden marker placed beyond old 262,144-byte prefix cap MUST still fail closed
+                pad_300k = "<!-- " + ("x" * 300_000) + " -->"
+                current_body["html"] = base_html.replace("</body>", f"{pad_300k}<div>申请内测</div></body>")
+                res_late, errs_late = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                self.assertFalse(res_late[0]["ok"], "Probe must detect forbidden marker past 300,000 bytes")
+                self.assertTrue(any("申请内测" in e for e in errs_late), f"Expected late marker error: {errs_late}")
+
+                # Response exceeding the 2 MiB probe cap MUST fail closed rather than passing a partial prefix
+                pad_over_2m = "<!-- " + ("y" * (2 * 1024 * 1024 + 4096)) + " -->"
+                current_body["html"] = base_html.replace("</body>", f"{pad_over_2m}</body>")
+                res_trunc, errs_trunc = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                self.assertFalse(res_trunc[0]["ok"], "Probe must fail closed when response exceeds inspection cap")
+                self.assertTrue(
+                    any("truncated" in e.lower() or "inspection cap" in e.lower() for e in errs_trunc),
+                    f"Expected truncation error: {errs_trunc}",
+                )
         finally:
             srv.shutdown()
             srv.server_close()

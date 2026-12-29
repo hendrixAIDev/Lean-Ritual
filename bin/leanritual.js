@@ -462,8 +462,6 @@ const FEEDBACK_INLINE_CONTROL_RE = /[\x00-\x1f\x7f-\x9f\u00AD\u034F\u061C\u115F\
 const FEEDBACK_CJK_RE = /[\u4e00-\u9fff]/g;
 const FEEDBACK_ALPHA_CJK_RE = /[A-Za-z\u4e00-\u9fff]/g;
 const FEEDBACK_REPEATED_10_RE = /(.)\1{9,}/su;
-const FEEDBACK_PRINTF_N_RE = /(?<!\d)%(?:[1-9]\d?\$)?(?:hh?|ll?|[Lzjt])?n(?![A-Za-z])/;
-const FEEDBACK_PRINTF_SPEC_G_RE = /%(?:[1-9]\d?\$)?[-+0#]{0,5}\d{0,4}(?:\.\d{0,4})?(?:hh?|ll?|[Lzjt])?[sdxXupf](?![A-Za-z])/g;
 const FEEDBACK_BARE_LITERALS = new Set([
   "0", "1", "-1", "true", "false", "null", "undefined", "nan",
   "[]", "{}", "[object object]",
@@ -508,11 +506,110 @@ function isWellFormedUnicode(str) {
 
 function hasPrintfProbeLocal(str) {
   if (typeof str !== "string" || !str.includes("%")) return false;
-  if (FEEDBACK_PRINTF_N_RE.test(str)) return true;
-  let count = 0;
-  FEEDBACK_PRINTF_SPEC_G_RE.lastIndex = 0;
-  while (FEEDBACK_PRINTF_SPEC_G_RE.exec(str) !== null) {
-    if (++count >= 2) return true;
+  const len = str.length;
+  let i = 0;
+  let consec = 0;
+  while (i < len) {
+    if (str.charCodeAt(i) !== 37) {
+      consec = 0;
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    let onlyDigitsDollar = true;
+    while (j < len) {
+      const ch = str.charCodeAt(j);
+      if ((ch >= 48 && ch <= 57) || ch === 36) {
+        j++;
+      } else if (ch === 46 || ch === 42 || ch === 45) {
+        onlyDigitsDollar = false;
+        j++;
+      } else {
+        break;
+      }
+    }
+    if (j < len) {
+      const spec = str[j];
+      if (spec === "n" && onlyDigitsDollar) {
+        const next = j + 1 < len ? str.charCodeAt(j + 1) : 0;
+        const isWord =
+          (next >= 48 && next <= 57) ||
+          (next >= 65 && next <= 90) ||
+          (next >= 97 && next <= 122) ||
+          next === 95;
+        if (!isWord) return true;
+      }
+      if ("sdnxXpu".includes(spec)) {
+        consec++;
+        if (consec >= 2) return true;
+        i = j + 1;
+        continue;
+      }
+    }
+    consec = 0;
+    i = j;
+  }
+
+  i = 0;
+  let specCount = 0;
+  while (i < len) {
+    if (str.charCodeAt(i) !== 37) {
+      i++;
+      continue;
+    }
+    const prevIsDigit = i > 0 && str.charCodeAt(i - 1) >= 48 && str.charCodeAt(i - 1) <= 57;
+    let j = i + 1;
+    const posStart = j;
+    if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+      let p = j + 1;
+      while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+      if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+    }
+    while (j < len && "-+0#'".includes(str[j])) j++;
+    if (j < len && str.charCodeAt(j) === 42) {
+      j++;
+      if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+        let p = j + 1;
+        while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+        if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+      }
+    } else {
+      while (j < len && str.charCodeAt(j) >= 48 && str.charCodeAt(j) <= 57) j++;
+    }
+    if (j < len && str.charCodeAt(j) === 46) {
+      j++;
+      if (j < len && str.charCodeAt(j) === 42) {
+        j++;
+        if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+          let p = j + 1;
+          while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+          if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+        }
+      } else {
+        while (j < len && str.charCodeAt(j) >= 48 && str.charCodeAt(j) <= 57) j++;
+      }
+    }
+    if (j + 1 < len && ((str[j] === "h" && str[j + 1] === "h") || (str[j] === "l" && str[j + 1] === "l"))) {
+      j += 2;
+    } else if (j < len && "hlLqjzt".includes(str[j])) {
+      j += 1;
+    }
+    if (j < len) {
+      const conv = str[j];
+      const nextCh = j + 1 < len ? str.charCodeAt(j + 1) : 0;
+      const nextIsAlpha = (nextCh >= 65 && nextCh <= 90) || (nextCh >= 97 && nextCh <= 122);
+      if (conv === "n" && !prevIsDigit && !nextIsAlpha) return true;
+      if ("diouxXeEfFgGaAcspCS".includes(conv)) {
+        const nextIsPct = j + 1 < len && str.charCodeAt(j + 1) === 37;
+        if ((!prevIsDigit || nextIsPct) && (!nextIsAlpha || nextIsPct)) {
+          specCount++;
+          if (specCount >= 2) return true;
+        }
+        i = j + 1;
+        continue;
+      }
+    }
+    i = j > posStart ? j : i + 1;
   }
   return false;
 }
