@@ -18,13 +18,22 @@
     query = valid(params.get("lang"));
   } catch (e) { params = null; query = null; }
   if (query) { write("bj-lang", query); write("bj-lang-set-at", String(Date.now())); write("bj-lang-pending", query); }
-  // Legacy #apply / ?apply=1 bookmarks land directly on open free registration.
-  try {
-    if (location.hash === "#apply" || (params && params.get("apply") === "1")) {
-      location.replace("/login.html?mode=register" + (query ? "&lang=" + query : ""));
-      return;
-    }
-  } catch (e) { /* ignore redirect failure */ }
+  // Legacy #apply / ?apply=1 bookmarks (initial load AND same-document hashchange) land on open registration.
+  var redirectIfApply = function () {
+    try {
+      var curParams = new URLSearchParams(location.search);
+      var curLang = valid(curParams.get("lang")) || query;
+      if (location.hash === "#apply" || curParams.get("apply") === "1") {
+        location.replace("/login.html?mode=register" + (curLang ? "&lang=" + curLang : ""));
+        return true;
+      }
+    } catch (e) { /* ignore redirect failure */ }
+    return false;
+  };
+  if (redirectIfApply()) return;
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("hashchange", redirectIfApply);
+  }
   var browser = function () {
     var nav = window.navigator || {};
     var list = nav.languages && nav.languages.length ? nav.languages : (typeof nav.language === "string" && nav.language.trim() ? [nav.language] : []);

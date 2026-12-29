@@ -223,6 +223,88 @@ class ExposureContractTests(unittest.TestCase):
                     self.assertIn("CONTENT_ASSERTION", res.stderr)
                     self.assertIn(expected_err, res.stderr)
 
+    def test_probe_enforces_must_not_contain_and_validates_schema(self) -> None:
+        import http.server
+        import importlib.util
+        import threading
+
+        spec = importlib.util.spec_from_file_location("verify_exposure_contract", VALIDATOR)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(mod)
+
+        # 1. Malformed post_deploy_probe.must_not_contain fails closed in check mode
+        with tempfile.TemporaryDirectory(prefix="lr-bad-probe-") as tmp:
+            repo = Path(tmp)
+            _copy_minimal_repo(repo)
+            m_path = repo / "exposure.manifest.json"
+            manifest = json.loads(m_path.read_text(encoding="utf-8"))
+            for s in manifest["surfaces"]:
+                if s["id"] == "web_landing":
+                    s["post_deploy_probe"]["must_not_contain"] = "申请内测"
+            m_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            bad = subprocess.run(
+                [sys.executable, str(VALIDATOR), "check", "--repo", str(repo)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("PROBE_SCHEMA", bad.stderr)
+
+        # 2. Mocked web_landing HTTP responses containing forbidden substrings MUST fail run_probes()
+        base_html = (
+            "<!doctype html><html><head>"
+            '<script type="application/ld+json">{}</script>'
+            "</head><body>薄肌日课 https://leanritual.app/mcp</body></html>"
+        )
+        current_body = {"html": base_html}
+
+        class LandingHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def do_GET(self):
+                data = current_body["html"].encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LandingHandler)
+        base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="lr-probe-mnc-") as tmp:
+                repo = Path(tmp)
+                _copy_minimal_repo(repo)
+                m_path = repo / "exposure.manifest.json"
+                manifest = json.loads(m_path.read_text(encoding="utf-8"))
+                # Scope surfaces to web_landing for focused live probe test
+                manifest["surfaces"] = [s for s in manifest["surfaces"] if s["id"] == "web_landing"]
+                m_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+                # Clean HTML passes
+                results, errs = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                self.assertEqual(errs, [], f"Clean web_landing should pass probe: {errs}")
+                self.assertEqual(len(results), 1)
+                self.assertTrue(results[0]["ok"])
+
+                # Injecting each forbidden term individually MUST fail closed
+                for forbidden in ("申请内测", "Request an invite", "apply-modal"):
+                    with self.subTest(forbidden=forbidden):
+                        current_body["html"] = base_html.replace("</body>", f"<div>{forbidden}</div></body>")
+                        res_f, errs_f = mod.run_probes(repo, base_url_overrides={"*": base_url})
+                        self.assertFalse(res_f[0]["ok"], f"Probe must fail when response contains {forbidden!r}")
+                        self.assertTrue(
+                            any(forbidden in e for e in errs_f),
+                            f"Expected forbidden substring {forbidden!r} in probe errors: {errs_f}",
+                        )
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

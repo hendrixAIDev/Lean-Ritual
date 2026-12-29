@@ -304,6 +304,7 @@ test('raw pre-hydration landing HTML has zero legacy beta-invite modal or text, 
   const runBoot = ({ search = '', hash = '' }) => {
     const attrs = {};
     let redirectedTo = null;
+    const listeners = {};
     const root = { className: '', lang: 'zh-CN', setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: k => { delete attrs[k]; } };
     const ctx = {
       document: { documentElement: root },
@@ -311,17 +312,27 @@ test('raw pre-hydration landing HTML has zero legacy beta-invite modal or text, 
       localStorage: { getItem: () => null, setItem() {} },
       navigator: { languages: ['zh-CN'] },
       URLSearchParams, setTimeout: () => 0,
-      matchMedia: () => ({ matches: false })
+      matchMedia: () => ({ matches: false }),
+      addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); }
     };
     ctx.window = ctx;
     vm.runInNewContext(BOOT, ctx);
-    return redirectedTo;
+    return {
+      get redirectedTo() { return redirectedTo; },
+      fireHashChange(newHash) {
+        ctx.location.hash = newHash;
+        for (const fn of (listeners.hashchange || [])) fn();
+        return redirectedTo;
+      }
+    };
   };
-  assert.equal(runBoot({ hash: '#apply' }), '/login.html?mode=register');
-  assert.equal(runBoot({ search: '?lang=en', hash: '#apply' }), '/login.html?mode=register&lang=en');
-  assert.equal(runBoot({ search: '?apply=1' }), '/login.html?mode=register');
-  assert.equal(runBoot({ search: '?lang=zh&apply=1' }), '/login.html?mode=register&lang=zh');
-  assert.equal(runBoot({ search: '?lang=en' }), null);
+  assert.equal(runBoot({ hash: '#apply' }).redirectedTo, '/login.html?mode=register');
+  assert.equal(runBoot({ search: '?lang=en', hash: '#apply' }).redirectedTo, '/login.html?mode=register&lang=en');
+  assert.equal(runBoot({ search: '?apply=1' }).redirectedTo, '/login.html?mode=register');
+  assert.equal(runBoot({ search: '?lang=zh&apply=1' }).redirectedTo, '/login.html?mode=register&lang=zh');
+  const live = runBoot({ search: '?lang=en' });
+  assert.equal(live.redirectedTo, null);
+  assert.equal(live.fireHashChange('#apply'), '/login.html?mode=register&lang=en');
 });
 
 test('connector onboarding uses single-axis 3-tab WAI-ARIA tablist in exact simplest-first order', () => {

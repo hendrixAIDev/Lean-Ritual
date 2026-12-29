@@ -1012,11 +1012,11 @@ test("UI: Me tab 意见反馈/Send feedback form, offline guard, privacy isolati
   assert.match(zh.appEl.innerHTML, /离线/);
   assert.match(zh.appEl.innerHTML, /离线时写的反馈/);
 
-  // Reconnect and submit
+  // Reconnect and submit (defaults to idea so product/UX feedback is natural from tap 1)
   zh.nav.onLine = true;
   await zh.listeners.click[0]({ target: { closest: () => ({ dataset: { act: "ufb-submit" } }) } });
   assert.equal(zh.sent.length, 1);
-  assert.equal(zh.sent[0].type, "bug");
+  assert.equal(zh.sent[0].type, "idea");
   assert.equal(zh.sent[0].message, "离线时写的反馈");
   assert.equal(zh.sent[0].includeDeviceInfo, true);
   assert.equal(zh.sent[0].deviceInfo.revision, "abcdef123456");

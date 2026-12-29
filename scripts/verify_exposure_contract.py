@@ -408,6 +408,39 @@ def validate_repo(
         for trig in normalize_list(surface["trigger_on"]):
             all_triggers.add(trig)
 
+        probe_cfg = surface.get("post_deploy_probe")
+        if isinstance(probe_cfg, dict):
+            allowed_probe_keys = {
+                "url",
+                "method",
+                "expected_status",
+                "expected_content_type",
+                "forbidden_content_types",
+                "headers",
+                "must_contain",
+                "must_not_contain",
+                "json_keys",
+            }
+            unknown_probe_keys = sorted(set(probe_cfg.keys()) - allowed_probe_keys)
+            if unknown_probe_keys:
+                errors.append(
+                    f"[PROBE_SCHEMA] Surface {sid!r} post_deploy_probe contains unknown keys: {unknown_probe_keys}"
+                )
+            for list_field in ("must_contain", "must_not_contain"):
+                if list_field not in probe_cfg:
+                    continue
+                raw_list = probe_cfg[list_field]
+                if not isinstance(raw_list, list) or len(raw_list) == 0:
+                    errors.append(
+                        f"[PROBE_SCHEMA] Surface {sid!r} post_deploy_probe.{list_field} must be a non-empty list of non-empty strings"
+                    )
+                else:
+                    for p_idx, item in enumerate(raw_list):
+                        if not isinstance(item, str) or not item.strip():
+                            errors.append(
+                                f"[PROBE_SCHEMA] Surface {sid!r} post_deploy_probe.{list_field}[{p_idx}] must be a non-empty string"
+                            )
+
     # Scan code for undeclared public routes, static exposure assets, and CLI scripts
     scan_cfg = manifest.get("scan") or {}
     if not isinstance(scan_cfg, dict):
@@ -673,6 +706,9 @@ def run_probes(
             for needle in normalize_list(probe.get("must_contain")):
                 if needle not in body_text:
                     probe_errs.append(f"response body missing required substring {needle!r}")
+            for forbidden in normalize_list(probe.get("must_not_contain")):
+                if forbidden in body_text:
+                    probe_errs.append(f"response body contains forbidden substring {forbidden!r}")
             json_keys = normalize_list(probe.get("json_keys"))
             if json_keys:
                 try:

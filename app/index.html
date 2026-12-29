@@ -1567,6 +1567,7 @@ const I18N = {
     "ufb.sending":"提交中…",
     "ufb.toastSent":"已收到你的意见反馈，感谢帮忙内测！",
     "ufb.errEmpty":"请先填写意见反馈内容",
+    "ufb.errInvalid":"请多写几个字说明具体问题或建议（至少 4 个汉字或 8 个字符）。",
     "ufb.errTooLong":"意见反馈内容最多 2000 字",
     "ufb.errOffline":"当前处于离线状态，恢复联网后再试。",
     "ufb.errBadType":"截图格式不支持，请换 JPG、PNG 或 WebP 图片",
@@ -2457,6 +2458,7 @@ const I18N = {
     "ufb.sending":"Sending…",
     "ufb.toastSent":"Feedback sent — thank you!",
     "ufb.errEmpty":"Please write your feedback first.",
+    "ufb.errInvalid":"Please write a bit more detail (at least 8 characters or 4 Chinese characters).",
     "ufb.errTooLong":"Feedback can be at most 2,000 characters.",
     "ufb.errOffline":"You're offline. Reconnect and try again.",
     "ufb.errBadType":"Unsupported image format. Please use JPG, PNG, or WebP.",
@@ -3704,7 +3706,7 @@ function apiErrMsg(e, fallback){
     return fallback;
   }
   if (norm && hasOwn(API_ERR_ZH_BY_MSG, norm)) return API_ERR_ZH_BY_MSG[norm];
-  if (!rawMsg && code && hasOwn(API_ERR_ZH, code)) return API_ERR_ZH[code];
+  if (code && hasOwn(API_ERR_ZH, code) && (!rawMsg || !/[\u3400-\u9fff]/.test(rawMsg))) return API_ERR_ZH[code];
   return rawMsg || fallback;
 }
 function formatSaveErr(e){
@@ -13740,15 +13742,15 @@ async function submitTesterFeedback(){
   f.message = rawMsg;
   const trimmed = rawMsg.trim();
   if (!trimmed) { f.errKey = "ufb.errEmpty"; f.errObj = null; render(); focusEl($("#ufb-msg")); return; }
-  if (Array.from(trimmed).length > 2000) { f.errKey = "ufb.errTooLong"; f.errObj = null; render(); focusEl($("#ufb-msg")); return; }
+  if (trimmed.length > 2000) { f.errKey = "ufb.errTooLong"; f.errObj = null; render(); focusEl($("#ufb-msg")); return; }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    f.errKey = "ufb.errOffline"; f.errObj = null; render(); toast(t("ufb.errOffline"), 4000); return;
+    f.errKey = "ufb.errOffline"; f.errObj = null; render(); toast(t("ufb.errOffline"), 4000); focusEl($("#ufb-msg")); return;
   }
   f.busy = true; f.errKey = null; f.errObj = null; render();
   try {
     const screenshot = f.file ? await prepareFeedbackScreenshot(f.file) : null;
     const payload = {
-      type: f.type || "bug",
+      type: f.type || "idea",
       message: trimmed,
       includeDeviceInfo: !!f.includeDeviceInfo,
       deviceInfo: f.includeDeviceInfo ? collectFeedbackDeviceInfo() : null,
@@ -13774,10 +13776,13 @@ async function submitTesterFeedback(){
       S.ufb.errKey = "photoErr.storage_quota"; S.ufb.errObj = null;
     } else if (code === "message_too_long") {
       S.ufb.errKey = "ufb.errTooLong"; S.ufb.errObj = null;
+    } else if (code === "invalid_feedback_message") {
+      S.ufb.errKey = "ufb.errInvalid"; S.ufb.errObj = null;
     } else {
       S.ufb.errKey = null; S.ufb.errObj = e || {};
     }
     render();
+    focusEl($("#ufb-msg"));
   }
 }
 function viewTesterFeedback(){
@@ -13786,12 +13791,12 @@ function viewTesterFeedback(){
     return `<section class="card" id="tester-fb-card"><div class="row between"><h2>${esc(t("ufb.title"))}</h2><button type="button" class="btn primary" data-act="ufb-open">${esc(t("ufb.openBtn"))}</button></div><p class="small muted">${esc(t("ufb.subtitle"))}</p></section>`;
   }
   const errText = f.errKey ? t(f.errKey) : f.errObj ? apiErrMsg(f.errObj, t("ufb.errFail")) : "";
-  const count = Array.from(f.message || "").length;
+  const count = (f.message || "").length;
   const safePrev = f.previewUrl ? safeImage(f.previewUrl) : "";
   const shotStatus = safePrev ? t("food.photosSelected", {n:1}) : t("food.noPhotoSelected");
   return `<section class="card" id="tester-fb-card">
     <div class="row between"><h2>${esc(t("ufb.title"))}</h2><button type="button" class="btn" data-act="ufb-cancel" ${f.busy?"disabled":""}>${esc(t("common.cancel"))}</button></div>
-    <fieldset class="ufb-group"><legend>${esc(t("ufb.typeLabel"))}</legend><div class="checks">${["bug","idea","other"].map(k => `<label><input type="radio" name="ufb-type" value="${k}" ${(f.type||"bug")===k?"checked":""} ${f.busy?"disabled":""}><span>${esc(t("ufb.type." + k))}</span></label>`).join("")}</div></fieldset>
+    <fieldset class="ufb-group"><legend>${esc(t("ufb.typeLabel"))}</legend><div class="checks">${["idea","bug","other"].map(k => `<label><input type="radio" name="ufb-type" value="${k}" ${(f.type||"idea")===k?"checked":""} ${f.busy?"disabled":""}><span>${esc(t("ufb.type." + k))}</span></label>`).join("")}</div></fieldset>
     <label><span>${esc(t("ufb.msgLabel"))}</span><textarea id="ufb-msg" rows="4" maxlength="2000" placeholder="${esc(t("ufb.msgPlaceholder"))}" ${f.busy?"disabled":""}>${esc(f.message || "")}</textarea></label>
     <div class="row between small muted"><span>${esc(t("ufb.msgHint"))}</span><span id="ufb-count" class="num">${count} / 2000</span></div>
     <div class="ufb-shot file-field" role="group" aria-labelledby="ufb-shot-lbl">
@@ -14673,7 +14678,7 @@ document.addEventListener("click", async ev => {
       inp.value = ""; inp.click();
       break;
     }
-    case "ufb-open": S.ufb = {type:"bug", message:"", includeDeviceInfo:true, file:null, previewUrl:null, busy:false, errKey:null, errObj:null}; render(); focusEl($("#ufb-msg")); break;
+    case "ufb-open": S.ufb = {type:"idea", message:"", includeDeviceInfo:true, file:null, previewUrl:null, busy:false, errKey:null, errObj:null}; render(); focusEl($("#ufb-msg")); break;
     case "ufb-cancel": if (!S.ufb?.busy) closeTesterFeedback(true); break;
     case "ufb-unpick": if (S.ufb && !S.ufb.busy) { if (S.ufb.previewUrl) { try { URL.revokeObjectURL(S.ufb.previewUrl); } catch {} } S.ufb.file = null; S.ufb.previewUrl = null; render(); announce(t("food.noPhotoSelected")); focusEl($("#ufb-file-btn")); } break;
     case "ufb-submit": await submitTesterFeedback(); break;

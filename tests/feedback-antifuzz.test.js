@@ -12,6 +12,9 @@ const { DatabaseSync } = require("node:sqlite");
 
 const {
   createFeedback,
+  isWellFormedUnicode,
+  clipUtf16Safe,
+  hasPrintfProbe,
   detectFeedbackFuzzReason,
   classifyFeedbackRouting,
 } = require("../lib/feedback");
@@ -59,6 +62,16 @@ const FUZZ_VECTORS = [
   ["smoke_stage7", "stage7-smoke probe"],
   ["smoke_solodesk", "solodesk-smoke test"],
   ["smoke_e2e", "[e2e-smoke] automated check"],
+  ["bidi_padded_test", "\u202e\u200etest\u200f\u202c"],
+  ["zwsp_padded_test", "\u200b\u200b\u200btest\u200b\u200b\u200b"],
+  ["crlf_7char", "ab\r\ncd\r\n"],
+  ["lone_surrogate", "Hello \ud83d world feedback"],
+  ["javascript_proto", "See javascript:alert(1) here"],
+  ["bare_hello", "hello"],
+  ["bare_asdf", "asdf"],
+  ["bare_neg_one", "-1"],
+  ["probe_wp_admin", "scan /wp-admin/login.php"],
+  ["probe_sqlmap", "sqlmap automated probe"],
 ];
 
 function freePort() {
@@ -79,10 +92,27 @@ test("unit: anti-fuzz detector blocks all scanner/fuzzer vectors and has zero fa
       `Expected anti-fuzz to reject ${label} (${JSON.stringify(vec)})`
     );
   }
-  // Metadata probe checks
+  // Metadata probe checks & pre-regex field caps
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "/tmp/pp-fuzz/probe" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { context: "${jndi:ldap://evil}" }));
   assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { author_alias: "alice\x00bob" }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "a".repeat(300) }));
+  assert.ok(detectFeedbackFuzzReason("Valid feedback message here", { page: "bad\ud83dpage" }));
+
+  // UTF-16 length parity with solo-desk (2,000 code units max: 1998 + 2 emoji = 2002 units -> rejected)
+  assert.equal(detectFeedbackFuzzReason("a".repeat(1998) + "💪💪"), "message_too_long");
+
+  // Code-point-safe UTF-16 truncation never splits surrogate pairs (Finding #5)
+  const clipped = clipUtf16Safe("a".repeat(63) + "💪", 64);
+  assert.equal(clipped, "a".repeat(63));
+  assert.equal(isWellFormedUnicode(clipped), true);
+
+  // Strictly linear-time O(n) printf matcher: 2,000-char pathological input finishes in < 5ms (Finding #2)
+  const t0 = performance.now();
+  assert.equal(hasPrintfProbe("%" + "0".repeat(1999)), false);
+  assert.equal(detectFeedbackFuzzReason("a%" + "012345678".repeat(220) + "bc"), null);
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 5, `Pathological printf validation took ${elapsedMs.toFixed(2)}ms (must be < 5ms)`);
 
   // Zero false positives on legitimate messages
   const legit = [
@@ -136,6 +166,35 @@ test("unit: classifyFeedbackRouting separates technical hendrix_bug from human u
   assert.deepEqual(
     classifyFeedbackRouting({ kind: "praise", message: "The $4.90 credit pack pricing is super clear" }),
     { category: "ux", kind: "praise", lane: "user_feedback" }
+  );
+  // Codex Round 1 two-direction routing regressions (all 5 exact examples + CJK mixed HTTP500 + connector context)
+  assert.deepEqual(
+    classifyFeedbackRouting({ type: "bug", message: "能不能加一个夜间模式" }),
+    { category: "feature", kind: "feature", lane: "user_feedback" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ type: "bug", message: "The buttons are too small" }),
+    { category: "ux", kind: "ux", lane: "user_feedback" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ kind: "other", message: "App crashes when saving" }),
+    { category: "bug", kind: "bug", lane: "hendrix_bug" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ kind: "ux", message: "Something went wrong at saveWorkout (app.js:42:13)" }),
+    { category: "bug", kind: "bug", lane: "hendrix_bug" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ kind: "other", message: "Login HTTP 404 on mobile" }),
+    { category: "bug", kind: "bug", lane: "hendrix_bug" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ type: "other", message: "保存时出现HTTP500错误" }),
+    { category: "bug", kind: "bug", lane: "hendrix_bug" }
+  );
+  assert.deepEqual(
+    classifyFeedbackRouting({ kind: "ux", message: "Workout logging screen issue", context: "at logWorkoutSets (connector.js:88:12)" }),
+    { category: "bug", kind: "bug", lane: "hendrix_bug" }
   );
 });
 
@@ -218,11 +277,19 @@ test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with
     }
     fs.rmSync(root, { recursive: true, force: true });
   });
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("startup timeout: " + stderr)), 10000);
-    child.stdout.once("data", () => { clearTimeout(timer); resolve(); });
-    child.once("exit", () => { clearTimeout(timer); reject(new Error(stderr)); });
-  });
+  {
+    const deadline = Date.now() + 15000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`server exited early (${child.exitCode}): ${stderr}`);
+      try {
+        const res = await fetch(`${base}/api/health`);
+        if (res.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(r => setTimeout(r, 80));
+    }
+    if (!ready) throw new Error("startup timeout waiting for /api/health: " + stderr);
+  }
 
   // 1. Raw pre-hydration HTML check & ?apply=1 redirect
   const landingRes = await fetch(`${base}/`);
@@ -368,8 +435,8 @@ test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with
   t.after(() => trap.close());
 
   const cliPath = path.join(ROOT, "bin", "leanritual.js");
-  // Filter out NUL byte for OS argv (POSIX execve cannot pass \0 in argv strings)
-  const cliVectors = FUZZ_VECTORS.filter(([, v]) => !v.includes("\u0000"));
+  // Filter out NUL byte & lone surrogate for OS argv (POSIX execve cannot pass \0 or invalid UTF-8 in argv)
+  const cliVectors = FUZZ_VECTORS.filter(([, v]) => !v.includes("\u0000") && isWellFormedUnicode(v));
   for (const [label, vec] of cliVectors) {
     const t0 = Date.now();
     const res = spawnSync(process.execPath, [cliPath, "feedback", vec, "--kind", "bug"], {
@@ -382,14 +449,43 @@ test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with
     assert.match(res.stderr, /Invalid feedback message/i, `CLI stderr for ${label}: ${res.stderr}`);
     assert.ok(elapsed < 2000, `CLI fast-fail for ${label} took ${elapsed}ms`);
   }
-  assert.equal(trapHits, 0, "CLI anti-fuzz must make 0 HTTP requests");
+  // Unsupported CLI flags on `feedback` fail closed locally with exit 1 and 0 network requests (Finding #4)
+  for (const badArgs of [
+    ["feedback", "Valid feedback text here", "--surface", "pwa\x07"],
+    ["feedback", "Valid feedback text here", "--category", "bug"],
+    ["feedback", "--text", "Valid feedback text here", "--surface", "pwa\x07"],
+  ]) {
+    const res = spawnSync(process.execPath, [cliPath, ...badArgs], {
+      env: { PATH: process.env.PATH, LEANRITUAL_TOKEN: "dummy", LEANRITUAL_BASE_URL: trapBase },
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    assert.equal(res.status, 1, `CLI must reject unsupported flags: ${badArgs.join(" ")}`);
+    assert.match(res.stderr, /Unsupported flag/i, `Expected Unsupported flag stderr, got: ${res.stderr}`);
+  }
+  assert.equal(trapHits, 0, "CLI anti-fuzz and flag validation must make 0 HTTP requests");
+
+  // Connector page ending in emoji at 64-unit boundary never persists a lone surrogate (Finding #5)
+  const emojiPageRes = await fetch(`${base}/api/connector/v1/feedback`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "ux", message: "Emoji page boundary test message", page: "a".repeat(63) + "💪" }),
+  });
+  assert.equal(emojiPageRes.status, 200);
+  const emojiPageJson = await emojiPageRes.json();
+  const dbEmoji = new DatabaseSync(path.join(dataDir, "bojin.db"), { readOnly: true });
+  const emojiRow = dbEmoji.prepare("SELECT device_info FROM feedback WHERE id = ?").get(emojiPageJson.id);
+  dbEmoji.close();
+  assert.equal(isWellFormedUnicode(emojiRow.device_info), true, "persisted device_info must never contain lone surrogates");
+  assert.equal(JSON.parse(emojiRow.device_info).page, "a".repeat(63));
 
   // 6. Legitimate edge cases & lane routing via live HTTP + REST + MCP + CLI
   const validChecks = [
     { ep: "/api/feedback", body: { type: "other", message: "深色模式很好" }, expectedLane: "user_feedback", expectedCat: "ux" },
     { ep: "/api/feedback", body: { type: "bug", message: "闪退打不开" }, expectedLane: "hendrix_bug", expectedCat: "bug" },
     { ep: "/api/feedback", body: { type: "other", message: "体脂率从18%降到15%" }, expectedLane: "user_feedback", expectedCat: "ux" },
-    { ep: "/api/feedback", body: { type: "idea", message: "100% love the 7-day trend chart!" }, expectedLane: "user_feedback", expectedCat: "feature" },
+    { ep: "/api/feedback", body: { type: "other", message: "100% love the 7-day trend chart!" }, expectedLane: "user_feedback", expectedCat: "ux" },
+    { ep: "/api/feedback", body: { type: "idea", message: "100% would love a 30-day trend chart!" }, expectedLane: "user_feedback", expectedCat: "feature" },
     { ep: "/api/feedback", body: { type: "other", message: "Body fat dropped from 18% to 15% normal pace" }, expectedLane: "user_feedback", expectedCat: "ux" },
     { ep: "/api/feedback", body: { type: "bug", message: "Clicking Save Workout throws HTTP 500 on iOS Safari" }, expectedLane: "hendrix_bug", expectedCat: "bug" },
     { ep: "/api/feedback", body: { type: "bug", message: "希望能支持导出 CSV 表格" }, expectedLane: "user_feedback", expectedCat: "feature" },
@@ -427,11 +523,153 @@ test("HTTP + MCP + OpenAPI + CLI integration: anti-fuzz rejects all vectors with
   assert.equal(cliOkJson.category, "ux");
   assert.equal(cliOkJson.surface, "cli");
 
-  // Verify persisted DB rows match exact expected count and columns
+  // Verify persisted DB rows match exact expected count and columns (validChecks + 1 CLI + 1 emoji-page)
   const dbCheck1 = new DatabaseSync(path.join(dataDir, "bojin.db"), { readOnly: true });
   const rows = dbCheck1.prepare("SELECT category, lane, message FROM feedback ORDER BY created ASC").all();
   dbCheck1.close();
-  assert.equal(rows.length, validChecks.length + 1);
+  assert.equal(rows.length, validChecks.length + 2);
   assert.equal(rows.filter(r => r.lane === "hendrix_bug").length, 2);
-  assert.equal(rows.filter(r => r.lane === "user_feedback").length, validChecks.length - 1);
+  assert.equal(rows.filter(r => r.lane === "user_feedback").length, validChecks.length);
+});
+
+test("Playwright Chromium: same-document / -> /#apply redirect (390x844 & 1440x900) and Me -> Feedback localized zh/en rejection with textarea refocus", { timeout: 60000 }, async t => {
+  let playwright = null;
+  const candidates = [
+    "playwright",
+    path.join(os.homedir(), ".agents/skills/gstack/node_modules/playwright"),
+    path.join(os.homedir(), ".claude/skills/gstack/node_modules/playwright"),
+  ];
+  for (const cand of candidates) {
+    try { playwright = require(cand); break; } catch {}
+  }
+  if (!playwright) {
+    if (process.env.REQUIRE_PLAYWRIGHT === "1") throw new Error("Playwright required but not found");
+    t.skip("Playwright not installed");
+    return;
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lr-fb-pw-r1-"));
+  const dataDir = path.join(root, "data");
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = {
+    ...process.env,
+    DATA_DIR: dataDir,
+    MEDIA_DIR: "",
+    PORT: String(port),
+    HOST: "127.0.0.1",
+    AUTH_BASE_URL: base,
+    AUTH_SECRET: "pw-antifuzz-round1-secret-at-least-32-chars",
+    COOKIE_SECURE: "0",
+    TRUST_PROXY: "0",
+    MAIL_MODE: "file",
+    OPENROUTER_API_KEY: "",
+    GEMINI_API_KEY: "",
+    ALERT_URL: "",
+  };
+  const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", d => { stderr += d; });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      const stopped = new Promise(r => child.once("exit", r));
+      child.kill();
+      await stopped;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  {
+    const deadline = Date.now() + 15000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`server exited early (${child.exitCode}): ${stderr}`);
+      try {
+        const res = await fetch(`${base}/api/health`);
+        if (res.ok) { ready = true; break; }
+      } catch {}
+      await new Promise(r => setTimeout(r, 80));
+    }
+    if (!ready) throw new Error("startup timeout waiting for /api/health: " + stderr);
+  }
+
+  const browser = await playwright.chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: ["--no-sandbox"],
+  });
+  t.after(() => browser.close());
+
+  // 1. Same-document / -> /#apply redirect at 390x844 and 1440x900
+  for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    const ctx = await browser.newContext({ viewport: vp, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.goto(`${base}/?lang=en`);
+    assert.equal(new URL(page.url()).pathname, "/");
+    await page.evaluate(() => { window.location.hash = "#apply"; });
+    await page.waitForURL("**/login.html?mode=register&lang=en");
+    assert.equal(await page.locator("#apply-modal").count(), 0);
+    await ctx.close();
+  }
+
+  // 2. Me -> Feedback localized error + draft preservation + textarea refocus in zh and en at 390x844
+  const email = "pwfb@example.com";
+  const pw = "strong-pwfb-test-password-123";
+  const signUp = await fetch(`${base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { origin: base, "Content-Type": "application/json", "X-Bojin": "1" },
+    body: JSON.stringify({
+      email,
+      name: "PwTester",
+      password: pw,
+      callbackURL: "/login.html",
+      consentTerms: true,
+      consentSensitiveCrossBorder: true,
+      agreedConsentVersion: "2026-11-25",
+    }),
+  });
+  assert.equal(signUp.status, 200);
+  const mailFile = fs.readdirSync(path.join(dataDir, "mail"))
+    .map(f => JSON.parse(fs.readFileSync(path.join(dataDir, "mail", f), "utf8")))
+    .find(m => m.to === email && m.kind === "verify");
+  assert.equal((await fetch(mailFile.url, { redirect: "manual" })).status, 302);
+
+  for (const lang of ["zh", "en"]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.addInitScript(l => { localStorage.setItem("bj-lang", l); }, lang);
+    await page.goto(`${base}/login.html?lang=${lang}`);
+    await page.fill("#e", email);
+    await page.fill("#p", pw);
+    await page.click("#go");
+    await page.waitForURL(`${base}/`);
+    await page.locator('#setup, nav#tabs').first().waitFor({ state: "visible" });
+    if (await page.locator("#setup").isVisible().catch(() => false)) {
+      await page.locator("#f-age").fill("29");
+      await page.locator("#f-height").fill("176");
+      await page.locator("#f-weight").fill("72");
+      await page.locator("#f-bf").fill("15");
+      await page.locator('#setup button[type="submit"]').click();
+      await page.locator("nav#tabs").waitFor({ state: "visible" });
+    }
+    await page.locator('nav#tabs [data-act="tab"][data-v="me"]').click();
+    await page.locator('[data-act="ufb-open"]').click();
+    await page.locator("#ufb-msg").waitFor({ state: "visible" });
+    // Default radio should be "idea"
+    assert.equal(await page.locator('input[name="ufb-type"][value="idea"]').isChecked(), true);
+    await page.fill("#ufb-msg", "test");
+    await page.locator('[data-act="ufb-submit"]').click();
+    const alertLoc = page.locator('#tester-fb-card [role="alert"]');
+    await alertLoc.waitFor({ state: "visible" });
+    const errText = (await alertLoc.textContent()).trim();
+    if (lang === "zh") {
+      assert.match(errText, /请多写几个字/, `zh error must be localized Chinese, got: ${errText}`);
+      assert.doesNotMatch(errText, /Please enter a meaningful/i, `zh error must not leak English fallback: ${errText}`);
+    } else {
+      assert.match(errText, /at least 8 characters/i, `en error expected descriptive detail, got: ${errText}`);
+    }
+    assert.equal(await page.locator("#ufb-msg").inputValue(), "test", "draft text must survive rejection");
+    const active = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id }));
+    assert.equal(active.tag, "TEXTAREA", `${lang}: keyboard focus must return to TEXTAREA, got ${JSON.stringify(active)}`);
+    assert.equal(active.id, "ufb-msg", `${lang}: keyboard focus must return to #ufb-msg`);
+    await ctx.close();
+  }
 });
