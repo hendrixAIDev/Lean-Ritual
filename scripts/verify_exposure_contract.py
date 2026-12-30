@@ -34,6 +34,8 @@ except ImportError:  # pragma: no cover - Python 3.9/3.10 fallback
 MATRIX_START = "<!-- EXPOSURE-DEPLOY-MATRIX:START -->"
 MATRIX_END = "<!-- EXPOSURE-DEPLOY-MATRIX:END -->"
 ALT_START = "<!-- EXPOSURE-DEPLOY-MATRIX -->"
+MAX_PROBE_BODY_BYTES = 2 * 1024 * 1024
+MAX_PROBE_STREAM_BYTES = 64 * 1024 * 1024
 ALT_END = "<!-- /EXPOSURE-DEPLOY-MATRIX -->"
 
 REQUIRED_SURFACE_FIELDS = (
@@ -677,12 +679,23 @@ def run_probes(
             headers.update({str(k): str(v) for k, v in probe["headers"].items()})
 
         req = urllib.request.Request(url=url, method=method, headers=headers)
+        must_contain = normalize_list(probe.get("must_contain"))
+        must_not_contain = normalize_list(probe.get("must_not_contain"))
+        json_keys = normalize_list(probe.get("json_keys"))
+        has_body_assertions = bool(
+            must_contain
+            or must_not_contain
+            or json_keys
+            or probe.get("json_equals")
+            or probe.get("json_non_empty")
+            or probe.get("json_array_contains")
+        )
+        effective_cap = MAX_PROBE_BODY_BYTES if has_body_assertions else MAX_PROBE_STREAM_BYTES
+
         status_code = 0
         content_type = ""
         body_bytes = b""
-        body_truncated = False
         body_incomplete_err: Optional[str] = None
-        max_probe_body_bytes = 2 * 1024 * 1024
         req_error: Optional[str] = None
 
         def _parse_content_length(hdrs: Any) -> Tuple[Optional[int], Optional[str]]:
@@ -701,63 +714,75 @@ def run_probes(
                 return None, f"invalid Content-Length header: {cleaned[0]!r}"
             return int(cleaned[0]), None
 
-        def _read_resp_body(resp_obj: Any, resp_hdrs: Any) -> Tuple[bytes, bool, Optional[str]]:
+        def _read_resp_body(resp_obj: Any, resp_hdrs: Any) -> Tuple[bytes, Optional[str]]:
             declared_len, cl_err = _parse_content_length(resp_hdrs)
             if cl_err:
-                return b"", False, cl_err
+                return b"", cl_err
             if method == "HEAD":
                 try:
-                    return resp_obj.read(max_probe_body_bytes + 1), False, None
+                    return resp_obj.read(MAX_PROBE_BODY_BYTES + 1), None
                 except http.client.IncompleteRead as inc:
-                    return inc.partial, False, (
+                    return inc.partial, (
                         f"incomplete HTTP body: premature EOF after {len(inc.partial)} bytes"
                     )
-            chunks: List[bytes] = []
-            total = 0
-            cap = max_probe_body_bytes + 1
+            if declared_len is not None and declared_len > effective_cap:
+                return b"", (
+                    f"response body declared Content-Length ({declared_len} bytes) exceeded "
+                    f"{effective_cap}-byte inspection cap (truncated; cannot verify full response)"
+                )
+            retained_chunks: List[bytes] = []
+            retained_len = 0
+            total_bytes_read = 0
+            cap = effective_cap + 1
             try:
-                while total < cap:
-                    chunk = resp_obj.read(min(65536, cap - total))
+                while total_bytes_read < cap:
+                    chunk = resp_obj.read(min(65536, cap - total_bytes_read))
                     if not chunk:
                         break
-                    chunks.append(chunk)
-                    total += len(chunk)
+                    total_bytes_read += len(chunk)
+                    if retained_len < MAX_PROBE_BODY_BYTES:
+                        keep = chunk[: MAX_PROBE_BODY_BYTES - retained_len]
+                        retained_chunks.append(keep)
+                        retained_len += len(keep)
             except http.client.IncompleteRead as inc:
-                received = total + len(inc.partial)
+                received = total_bytes_read + len(inc.partial)
                 expected_more = inc.expected
                 detail = (
                     f" (expected {expected_more} more bytes)"
                     if isinstance(expected_more, int)
                     else ""
                 )
-                return b"".join(chunks) + inc.partial, False, (
+                return b"".join(retained_chunks), (
                     f"incomplete HTTP body: premature EOF after {received} bytes{detail}"
                 )
-            raw_data = b"".join(chunks)
-            if len(raw_data) > max_probe_body_bytes:
-                return raw_data[:max_probe_body_bytes], True, None
-            if declared_len is not None and len(raw_data) != declared_len:
-                return raw_data, False, (
-                    f"incomplete HTTP body: received {len(raw_data)} of {declared_len} Content-Length bytes"
+            retained = b"".join(retained_chunks)
+            if total_bytes_read > effective_cap:
+                return retained, (
+                    f"response body exceeded {effective_cap}-byte inspection cap "
+                    f"(truncated; cannot verify full response)"
+                )
+            if declared_len is not None and total_bytes_read != declared_len:
+                return retained, (
+                    f"incomplete HTTP body: received {total_bytes_read} of {declared_len} Content-Length bytes"
                 )
             rem = getattr(resp_obj, "length", None)
             if rem is None:
                 rem = getattr(getattr(resp_obj, "fp", None), "length", None)
             if isinstance(rem, int) and rem > 0:
-                return raw_data, False, (
+                return retained, (
                     f"incomplete HTTP body: {rem} Content-Length bytes unread at EOF"
                 )
-            return raw_data, False, None
+            return retained, None
 
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 status_code = int(resp.status)
                 content_type = str(resp.headers.get("Content-Type", "")).lower()
-                body_bytes, body_truncated, body_incomplete_err = _read_resp_body(resp, resp.headers)
+                body_bytes, body_incomplete_err = _read_resp_body(resp, resp.headers)
         except urllib.error.HTTPError as exc:
             status_code = int(exc.code)
             content_type = str(exc.headers.get("Content-Type", "")).lower() if exc.headers else ""
-            body_bytes, body_truncated, body_incomplete_err = _read_resp_body(exc, exc.headers)
+            body_bytes, body_incomplete_err = _read_resp_body(exc, exc.headers)
         except Exception as exc:
             req_error = str(exc)
 
@@ -774,15 +799,8 @@ def run_probes(
                     probe_errs.append(
                         f"Content-Type {content_type!r} matched forbidden {fct!r} (possible SPA HTML fallback!)"
                     )
-            must_contain = normalize_list(probe.get("must_contain"))
-            must_not_contain = normalize_list(probe.get("must_not_contain"))
-            json_keys = normalize_list(probe.get("json_keys"))
             if body_incomplete_err:
                 probe_errs.append(body_incomplete_err)
-            if body_truncated and (must_contain or must_not_contain or json_keys):
-                probe_errs.append(
-                    f"response body exceeded {max_probe_body_bytes}-byte inspection cap (truncated; cannot verify full response)"
-                )
             body_text = body_bytes.decode("utf-8", errors="replace")
             for needle in must_contain:
                 if needle not in body_text:

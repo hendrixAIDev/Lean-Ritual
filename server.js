@@ -208,9 +208,11 @@ function streamFile(file, res, headers){
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end();
   });
   stream.once("open", () => {
+    if (res.destroyed || res.writableEnded) { stream.destroy(); return; }
     res.writeHead(200, headers);
     pipeline(stream, res, error => { if (error && error.code !== "ERR_STREAM_PREMATURE_CLOSE") console.error("file stream failed", error.code || "error"); });
   });
+  res.once("close", () => { if (!res.writableEnded) stream.destroy(); });
 }
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain; charset=utf-8", ".tgz": "application/gzip" };
 function serveStatic(req, res, user){

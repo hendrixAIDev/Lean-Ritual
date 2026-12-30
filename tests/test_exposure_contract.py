@@ -276,7 +276,10 @@ class ExposureContractTests(unittest.TestCase):
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
 
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LandingHandler)
         base_url = f"http://127.0.0.1:{srv.server_address[1]}"
@@ -419,6 +422,105 @@ class ExposureContractTests(unittest.TestCase):
         self.assertTrue(
             any("incomplete http body" in e.lower() for e in errs_chunk),
             f"Expected incomplete HTTP body error on chunked EOF, got: {errs_chunk}",
+        )
+
+        # Round 4 regressions: non-HEAD GET probes WITHOUT body assertions (web_login, cli_tarball)
+        def _run_raw_tcp_surface_probe(surface_id: str, raw_wire_response: bytes):
+            listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(5)
+            tcp_port = listener.getsockname()[1]
+
+            def _serve_once():
+                try:
+                    conn, _ = listener.accept()
+                    with conn:
+                        conn.settimeout(5.0)
+                        try:
+                            conn.recv(4096)
+                        except OSError:
+                            pass
+                        conn.sendall(raw_wire_response)
+                finally:
+                    listener.close()
+
+            th = threading.Thread(target=_serve_once, daemon=True)
+            th.start()
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp)
+                _copy_minimal_repo(repo)
+                m_path = repo / "exposure.manifest.json"
+                manifest = json.loads(m_path.read_text(encoding="utf-8"))
+                manifest["surfaces"] = [s for s in manifest["surfaces"] if s["id"] == surface_id]
+                self.assertEqual(len(manifest["surfaces"]), 1, f"Missing surface {surface_id}")
+                m_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+                res, errs = mod.run_probes(repo, base_url_overrides={"*": f"http://127.0.0.1:{tcp_port}"})
+            th.join(timeout=5.0)
+            return res, errs
+
+        three_mib = 3 * 1024 * 1024
+        over_2mib_partial = 2 * 1024 * 1024 + 1
+
+        # 1. Premature close past 2 MiB on web_login & cli_tarball (3 MiB declared, 2 MiB + 1 sent) -> FAIL CLOSED
+        for sid, ct in (
+            ("web_login", "text/html; charset=utf-8"),
+            ("cli_tarball", "application/gzip"),
+        ):
+            with self.subTest(surface=sid, case="short_over_2mib"):
+                wire = (
+                    f"HTTP/1.1 200 OK\r\n"
+                    f"Content-Type: {ct}\r\n"
+                    f"Content-Length: {three_mib}\r\n"
+                    f"Connection: close\r\n\r\n"
+                ).encode("ascii") + (b"A" * over_2mib_partial)
+                res_s, errs_s = _run_raw_tcp_surface_probe(sid, wire)
+                self.assertFalse(res_s[0]["ok"], f"{sid} short >2 MiB body must fail closed: {res_s}")
+                self.assertTrue(
+                    any("incomplete http body" in e.lower() for e in errs_s),
+                    f"Expected incomplete HTTP body error for {sid}, got: {errs_s}",
+                )
+
+        # 2. Premature chunked EOF past 2 MiB on GET probe without body assertions (cli_tarball) -> FAIL CLOSED
+        chunk_body = b"B" * over_2mib_partial
+        chunked_over_2m_wire = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"Content-Type: application/gzip\r\n"
+            b"Transfer-Encoding: chunked\r\n"
+            b"Connection: close\r\n\r\n"
+            + f"{len(chunk_body):x}\r\n".encode("ascii")
+            + chunk_body
+            + b"\r\n"
+        )
+        res_c2, errs_c2 = _run_raw_tcp_surface_probe("cli_tarball", chunked_over_2m_wire)
+        self.assertFalse(res_c2[0]["ok"], f"Chunked premature EOF >2 MiB must fail closed: {res_c2}")
+        self.assertTrue(
+            any("incomplete http body" in e.lower() for e in errs_c2),
+            f"Expected incomplete HTTP body error on >2 MiB chunked EOF, got: {errs_c2}",
+        )
+
+        # 3. Complete 3 MiB GET probe without body assertions (cli_tarball) -> PASS (constant-memory stream count)
+        complete_3m_wire = (
+            f"HTTP/1.1 200 OK\r\n"
+            f"Content-Type: application/gzip\r\n"
+            f"Content-Length: {three_mib}\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("ascii") + (b"C" * three_mib)
+        res_ok3, errs_ok3 = _run_raw_tcp_surface_probe("cli_tarball", complete_3m_wire)
+        self.assertTrue(res_ok3[0]["ok"], f"Complete 3 MiB archive GET must pass: {errs_ok3}")
+
+        # 4. Oversize >64 MiB (declared Content-Length = MAX_PROBE_STREAM_BYTES + 1) -> FAIL CLOSED immediately
+        over_64m_wire = (
+            f"HTTP/1.1 200 OK\r\n"
+            f"Content-Type: application/gzip\r\n"
+            f"Content-Length: {mod.MAX_PROBE_STREAM_BYTES + 1}\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("ascii")
+        res_64, errs_64 = _run_raw_tcp_surface_probe("cli_tarball", over_64m_wire)
+        self.assertFalse(res_64[0]["ok"], f">64 MiB declared Content-Length must fail closed: {res_64}")
+        self.assertTrue(
+            any("inspection cap" in e.lower() or "truncated" in e.lower() for e in errs_64),
+            f"Expected stream cap error, got: {errs_64}",
         )
 
 
