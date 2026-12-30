@@ -662,328 +662,41 @@ test("Playwright Chromium: landing invite-request form (zh/en, 375px & desktop, 
     });
   }
 
-  async function assertContactMode(page, expected, label, { modalOpen = true } = {}) {
-    const isEmail = expected === "email";
-    const state = await page.evaluate(() => ({
-      emailPressed: document.querySelector('#apply-method button[data-kind="email"]').getAttribute("aria-pressed"),
-      phonePressed: document.querySelector('#apply-method button[data-kind="phone"]').getAttribute("aria-pressed"),
-      emailWrapHidden: document.getElementById("apply-email-wrap").hidden,
-      phoneWrapHidden: document.getElementById("apply-phone-wrap").hidden,
-      ccWrapHidden: document.getElementById("apply-cc-wrap").hidden,
-      emailRequired: document.getElementById("apply-email").required,
-      phoneRequired: document.getElementById("apply-phone").required,
-      emailInputMode: document.getElementById("apply-email").getAttribute("inputmode"),
-      phoneInputMode: document.getElementById("apply-phone").getAttribute("inputmode")
-    }));
-    assert.deepEqual(state, {
-      emailPressed: String(isEmail),
-      phonePressed: String(!isEmail),
-      emailWrapHidden: !isEmail,
-      phoneWrapHidden: isEmail,
-      ccWrapHidden: isEmail,
-      emailRequired: isEmail,
-      phoneRequired: !isEmail,
-      emailInputMode: "email",
-      phoneInputMode: "tel"
-    }, label);
-    if (modalOpen) {
-      assert.equal(await page.locator("#apply-email").isVisible(), isEmail, `${label}: #apply-email visibility`);
-      assert.equal(await page.locator("#apply-phone").isVisible(), !isEmail, `${label}: #apply-phone visibility`);
-      assert.equal(await page.locator("#apply-cc").isVisible(), !isEmail, `${label}: #apply-cc visibility`);
-    }
-  }
-
-  // 1. Mobile 375x667 zh flow (legacy ?apply=1 deep link still opens the modal cleanly while visible CTAs are Open Registration)
+  // 1. Mobile 375x667: landing page has zero #apply-modal or invite-only copy, and legacy ?apply=1 / #apply redirect cleanly to open registration
   {
     const { context, page, log } = await openWatched({ viewport: { width: 375, height: 667 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await page.goto(base + "/?lang=zh&apply=1");
-    assert.equal(await page.locator('[data-open-apply][data-i="cta.ask"]').count(), 0, "open registration removes visible invite-waitlist triggers");
+    await page.goto(base + "/?lang=zh");
+    assert.equal(await page.locator("#apply-modal").count(), 0, "landing page must not render legacy #apply-modal");
+    assert.equal(await page.locator("[data-open-apply]").count(), 0, "open registration removes all invite-waitlist triggers");
     assert.match(await page.locator('footer a[data-i="foot.contact"]').getAttribute("href"), /^mailto:hendrix\.ai\.dev@gmail\.com/);
+    assert.deepEqual(await runAxe(page), [], "axe violations on zh 375px landing");
 
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    assert.equal(await page.locator("#apply-cc").inputValue(), "CN");
-    assert.equal(await page.locator('#apply-method button[data-kind="phone"]').getAttribute("aria-pressed"), "true");
+    await page.goto(base + "/?lang=zh&apply=1");
+    await page.waitForURL("**/login.html?mode=register&lang=zh");
+    assert.equal(await page.locator("#apply-modal").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "no overflow on 375px register");
+    assert.deepEqual(await runAxe(page), [], "axe violations on redirected zh 375px register");
 
-    const metrics = await page.evaluate(() => {
-      const controls = [...document.querySelectorAll("#apply-modal input:not(#apply-website), #apply-modal select, #apply-modal textarea")];
-      const fontSizes = controls.map(el => ({ id: el.id, fs: parseFloat(getComputedStyle(el).fontSize) }));
-      const closeBox = document.getElementById("apply-close").getBoundingClientRect();
-      const submitBox = document.getElementById("apply-submit").getBoundingClientRect();
-      const methodBoxes = [...document.querySelectorAll("#apply-method button")].map(b => b.getBoundingClientRect());
-      return {
-        fontSizes,
-        closeW: closeBox.width, closeH: closeBox.height,
-        submitH: submitBox.height,
-        methodMinH: Math.min(...methodBoxes.map(b => b.height)),
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        dialogOverflow: document.querySelector(".apply-dialog").scrollWidth - document.querySelector(".apply-dialog").clientWidth
-      };
-    });
-    for (const item of metrics.fontSizes) {
-      assert.ok(item.fs >= 16, `${item.id} font-size ${item.fs} < 16px`);
-    }
-    assert.ok(metrics.closeW >= 44 && metrics.closeH >= 44, `close tap target ${metrics.closeW}x${metrics.closeH}`);
-    assert.ok(metrics.submitH >= 44, `submit height ${metrics.submitH}`);
-    assert.ok(metrics.methodMinH >= 44, `method toggle height ${metrics.methodMinH}`);
-    assert.equal(metrics.overflow, 0, "no page horizontal overflow on 375px");
-    assert.equal(metrics.dialogOverflow, 0, "no modal horizontal overflow on 375px");
-
-    assert.deepEqual(await runAxe(page), [], "axe violations in zh 375px modal");
-
-    await page.keyboard.press("Escape");
-    await page.locator("#apply-modal").waitFor({ state: "hidden" });
-
-    await page.evaluate(() => { location.hash = "#apply"; });
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    await page.fill("#apply-name", "林小满");
-    await page.fill("#apply-phone", "138 0013 8888");
-    await page.click("#apply-submit");
-    assert.equal(await page.locator("#apply-err").textContent(), "请填写你想达成的目标");
-
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "EN" }).click();
-    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    assert.equal(await page.locator("#apply-name").inputValue(), "林小满");
-    assert.equal(await page.locator("#apply-phone").inputValue(), "138 0013 8888");
-    assert.equal(await page.locator("#apply-err").textContent(), "Please tell us your goal.");
-    assert.equal(await page.locator('#apply-method button[data-kind="phone"]').getAttribute("aria-pressed"), "true");
-
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "中" }).click();
-    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    await page.fill("#apply-goal", "3 个月减脂 4 公斤并规律力量训练");
-    await page.fill("#apply-note", "微信号 lin_test");
-    await page.click("#apply-submit");
-    await page.locator("#apply-done").waitFor({ state: "visible" });
-    assert.equal(
-      await page.locator(".apply-done-msg").textContent(),
-      "已收到你的内测申请！内测名额分批开放，有名额时会通过你留下的联系方式联系你。"
-    );
-
+    await page.goto(base + "/?lang=zh#apply");
+    await page.waitForURL("**/login.html?mode=register&lang=zh");
     assert.deepEqual([log.errors, log.csp, log.external], [[], [], []]);
     await context.close();
   }
 
-  // 2. Desktop 1440x900 en flow + #apply/?apply=1 + language-switch contact mode rules + post-submit/reset
+  // 2. Desktop 1440x900 en flow: legacy ?apply=1 & #apply redirect cleanly to /login.html?mode=register
   {
     const { context, page, log } = await openWatched({ viewport: { width: 1440, height: 900 }, locale: "en-US", reducedMotion: "reduce" });
     await page.goto(base + "/?lang=en&apply=1");
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(page, "email", "en ?apply=1 defaults to email");
-    assert.equal(await page.locator('.apply-privacy a[href="/privacy.html"]').textContent(), "Privacy Notice");
+    await page.waitForURL("**/login.html?mode=register&lang=en");
+    assert.equal(await page.locator("#apply-modal").count(), 0);
+    assert.deepEqual(await runAxe(page), [], "axe violations on redirected en 1440px register");
 
-    assert.deepEqual(await runAxe(page), [], "axe violations in en 1440px modal");
-
-    let sawDisabled = false;
-    await page.route("**/api/invite-requests", async route => {
-      sawDisabled = await page.locator("#apply-submit").isDisabled();
-      await route.continue();
-    });
-    await page.fill("#apply-name", "Taylor");
-    await page.fill("#apply-email", "taylor@example.com");
-    await page.fill("#apply-goal", "Lean out and track protein");
-    await page.click("#apply-submit");
-    await page.locator("#apply-done").waitFor({ state: "visible" });
-    assert.equal(sawDisabled, true, "submit button disabled while in-flight");
-    assert.equal(
-      await page.locator(".apply-done-msg").textContent(),
-      "Request received! Beta spots open in small batches — we'll reach out via your contact info when a spot opens up."
-    );
-    await page.unroute("**/api/invite-requests");
-
-    // Direct load at /?lang=en#apply defaults to Email; switching to Phone submits Phone, then resets back to Email on reopen
-    await page.goto(base + "/?lang=en#apply");
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(page, "email", "en /?lang=en#apply defaults to email");
-    await page.click('#apply-method button[data-kind="phone"]');
-    await assertContactMode(page, "phone", "en manual click switches to phone");
-    assert.equal(await page.locator("#apply-cc").inputValue(), "US");
-    await page.fill("#apply-name", "Jordan");
-    await page.fill("#apply-phone", "(415) 555-2671");
-    await page.fill("#apply-goal", "Consistent 4x/week lifting");
-    await page.click("#apply-submit");
-    await page.locator("#apply-done").waitFor({ state: "visible" });
-
-    // Closing & reopening in en after a Phone submission resets contactModeTouched and defaults back to Email
-    await page.click("#apply-done-close");
-    await page.locator("#apply-modal").waitFor({ state: "hidden" });
-    await assertContactMode(page, "email", "post-submit resets hidden modal back to en email default", { modalOpen: false });
-    await page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(page, "email", "reopen in en after phone submit defaults to email");
-
-    // Native form.reset() also resets contactModeTouched back to defaultContactModeForLang(lang)
-    await page.click('#apply-method button[data-kind="phone"]');
-    await assertContactMode(page, "phone", "manual phone click before form.reset()");
-    await page.evaluate(() => document.getElementById("apply-form").reset());
-    await assertContactMode(page, "email", "form.reset() restores en email default");
-
+    await page.goto(base + "/#apply");
+    await page.waitForURL("**/login.html?mode=register");
+    assert.equal(await page.locator("#apply-modal").count(), 0);
     assert.deepEqual([log.errors, log.csp, log.external], [[], [], []]);
     await context.close();
   }
-
-  // 3. Direct /#apply via English navigator.language (no ?lang=), saved localStorage 'en', zh /#apply, CTA click in en, and zh <-> en toggle rules
-  {
-    // 3a. Direct /#apply with English navigator.language (en-US, no ?lang= or saved bj-lang) -> Email active & email submit succeeds
-    const enNav = await openWatched({ viewport: { width: 375, height: 812 }, locale: "en-US", reducedMotion: "reduce" });
-    await enNav.page.goto(base + "/#apply");
-    await enNav.page.locator("#apply-modal").waitFor({ state: "visible" });
-    assert.equal(await enNav.page.locator("html").getAttribute("data-lang"), "en");
-    await assertContactMode(enNav.page, "email", "en-US navigator.language /#apply defaults to email");
-    assert.deepEqual(await runAxe(enNav.page), [], "axe violations in en 375px modal");
-
-    await enNav.page.fill("#apply-name", "Morgan");
-    await enNav.page.fill("#apply-email", "morgan@example.com");
-    await enNav.page.fill("#apply-goal", "Track meals and stay lean");
-    await enNav.page.click("#apply-submit");
-    await enNav.page.locator("#apply-done").waitFor({ state: "visible" });
-    assert.deepEqual([enNav.log.errors, enNav.log.csp, enNav.log.external], [[], [], []]);
-    await enNav.context.close();
-
-    // 3b. Direct /#apply with saved localStorage bj-lang="en" (even under zh-CN locale) -> Email active
-    const savedEn = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await savedEn.page.addInitScript(() => { localStorage.setItem("bj-lang", "en"); });
-    await savedEn.page.goto(base + "/#apply");
-    await savedEn.page.locator("#apply-modal").waitFor({ state: "visible" });
-    assert.equal(await savedEn.page.locator("html").getAttribute("data-lang"), "en");
-    await assertContactMode(savedEn.page, "email", "saved localStorage en /#apply defaults to email");
-    assert.deepEqual([savedEn.log.errors, savedEn.log.csp, savedEn.log.external], [[], [], []]);
-    await savedEn.context.close();
-
-    // 3c. Opening the legacy #apply modal in en -> initial hidden state and opened modal both default to Email
-    const enCta = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "en-US", reducedMotion: "reduce" });
-    await enCta.page.goto(base + "/");
-    await assertContactMode(enCta.page, "email", "initial hidden modal in en defaults to email", { modalOpen: false });
-    await enCta.page.evaluate(() => { location.hash = "#apply"; });
-    await enCta.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(enCta.page, "email", "opening #apply in en opens in email mode");
-
-    // Typing a value in email preserves Email across en -> zh switch
-    await enCta.page.fill("#apply-email", "keep-me@example.com");
-    await enCta.page.keyboard.press("Escape");
-    await enCta.page.getByRole("button", { name: "中" }).click();
-    await enCta.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(enCta.page, "email", "typed email value preserved across en -> zh switch");
-    assert.equal(await enCta.page.locator("#apply-email").inputValue(), "keep-me@example.com");
-
-    // Clearing the typed value (without clicking a contact tab) lets language switch update to default mode again
-    await enCta.page.fill("#apply-email", "");
-    await enCta.page.evaluate(() => document.querySelector('button[data-lang="en"]').click());
-    await assertContactMode(enCta.page, "email", "cleared input in en stays email");
-    await enCta.page.evaluate(() => document.querySelector('button[data-lang="zh"]').click());
-    await assertContactMode(enCta.page, "phone", "cleared untouched input switches en -> zh to phone while modal open");
-    assert.equal(await enCta.page.locator("#apply-cc").inputValue(), "CN");
-    assert.deepEqual([enCta.log.errors, enCta.log.csp, enCta.log.external], [[], [], []]);
-    await enCta.context.close();
-
-    // 3d. Direct /?lang=zh#apply defaults to Phone (+86/CN); untouched zh <-> en toggling switches Email/Phone; manual click locks choice
-    const zhToggle = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await zhToggle.page.goto(base + "/?lang=zh#apply");
-    await zhToggle.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(zhToggle.page, "phone", "zh /?lang=zh#apply defaults to phone");
-    assert.equal(await zhToggle.page.locator("#apply-cc").inputValue(), "CN");
-
-    // Stale invalid_phone error on empty field clears when untouched zh -> en switches to email
-    await zhToggle.page.fill("#apply-name", "小陈");
-    await zhToggle.page.click("#apply-submit");
-    assert.match(await zhToggle.page.locator("#apply-err").textContent(), /有效的手机号/);
-    await zhToggle.page.keyboard.press("Escape");
-    await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(zhToggle.page, "email", "untouched zh -> en toggle switches active contact mode to email");
-    assert.equal(await zhToggle.page.locator("#apply-err").textContent(), "", "stale invalid_phone error cleared on auto-switch to email");
-
-    // Untouched en -> zh toggle switches back to Phone (+86/CN)
-    await zhToggle.page.keyboard.press("Escape");
-    await zhToggle.page.getByRole("button", { name: "中" }).click();
-    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(zhToggle.page, "phone", "untouched en -> zh toggle switches back to phone");
-    assert.equal(await zhToggle.page.locator("#apply-cc").inputValue(), "CN");
-
-    // Manual click on Phone in en (even with empty inputs) preserves Phone across en -> zh -> en
-    await zhToggle.page.keyboard.press("Escape");
-    await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(zhToggle.page, "email", "back in en untouched is email");
-    await zhToggle.page.click('#apply-method button[data-kind="phone"]');
-    await assertContactMode(zhToggle.page, "phone", "manual phone click in en");
-    await zhToggle.page.keyboard.press("Escape");
-    await zhToggle.page.getByRole("button", { name: "中" }).click();
-    await zhToggle.page.getByRole("button", { name: "EN" }).click();
-    await zhToggle.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(zhToggle.page, "phone", "manual phone choice in en preserved across en -> zh -> en");
-
-    assert.deepEqual([zhToggle.log.errors, zhToggle.log.csp, zhToggle.log.external], [[], [], []]);
-    await zhToggle.context.close();
-
-    // 3e. Codex regression scenarios A, B, and C for phone country state across language switches
-    // Scenario A (P1): zh /?lang=zh&apply=1 -> type 13802228000 (without touching country <select>) -> close -> EN -> reopen -> submit => +8613802228000
-    const draftCountry = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await draftCountry.page.goto(base + "/?lang=zh&apply=1");
-    await draftCountry.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(draftCountry.page, "phone", "scenario A: zh ?apply=1 defaults to phone");
-    assert.equal(await draftCountry.page.locator("#apply-cc").inputValue(), "CN");
-    await draftCountry.page.fill("#apply-name", "Wei");
-    await draftCountry.page.fill("#apply-phone", "13802228000");
-    await draftCountry.page.fill("#apply-goal", "Cut fat steadily");
-    await draftCountry.page.keyboard.press("Escape");
-    await draftCountry.page.locator("#apply-modal").waitFor({ state: "hidden" });
-    await draftCountry.page.getByRole("button", { name: "EN" }).click();
-    await draftCountry.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await draftCountry.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(draftCountry.page, "phone", "scenario A: phone mode kept after zh -> en with draft");
-    assert.equal(await draftCountry.page.locator("#apply-cc").inputValue(), "CN", "scenario A: country stays CN (+86) after zh -> en");
-    await draftCountry.page.click("#apply-submit");
-    await draftCountry.page.locator("#apply-done").waitFor({ state: "visible" });
-    assert.deepEqual([draftCountry.log.errors, draftCountry.log.csp, draftCountry.log.external], [[], [], []]);
-    await draftCountry.context.close();
-
-    // Scenario B (P2): fresh zh modal -> type "+1" (inferred US) -> clear to empty => immediately resets to CN (+86), and zh -> en -> zh stays Phone + CN
-    const clearInferred = await openWatched({ viewport: { width: 1280, height: 800 }, locale: "zh-CN", reducedMotion: "reduce" });
-    await clearInferred.page.goto(base + "/?lang=zh#apply");
-    await clearInferred.page.locator("#apply-modal").waitFor({ state: "visible" });
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN");
-    await clearInferred.page.fill("#apply-phone", "+1");
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario B: +1 infers US");
-    await clearInferred.page.fill("#apply-phone", "");
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario B: clearing +1 immediately resets to CN (+86)");
-    await clearInferred.page.keyboard.press("Escape");
-    await clearInferred.page.getByRole("button", { name: "EN" }).click();
-    await clearInferred.page.getByRole("button", { name: "中" }).click();
-    await clearInferred.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await clearInferred.page.locator("#apply-modal").waitFor({ state: "visible" });
-    await assertContactMode(clearInferred.page, "phone", "scenario B: zh -> en -> zh after clearing +1 returns to phone");
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario B: country stays CN (+86) after zh -> en -> zh");
-
-    // Scenario C: manually selecting US (+1) in zh preserves US across input clear and language switches until form.reset()
-    await clearInferred.page.selectOption("#apply-cc", "US");
-    await clearInferred.page.fill("#apply-phone", "4155550199");
-    await clearInferred.page.fill("#apply-phone", "");
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario C: manual US choice preserved after clearing input");
-    await clearInferred.page.keyboard.press("Escape");
-    await clearInferred.page.getByRole("button", { name: "EN" }).click();
-    await clearInferred.page.getByRole("button", { name: "中" }).click();
-    await clearInferred.page.evaluate(() => { location.hash = ""; location.hash = "#apply"; });
-    await assertContactMode(clearInferred.page, "phone", "scenario C: manual country select locks phone mode across zh -> en -> zh");
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "US", "scenario C: manual US choice preserved across zh -> en -> zh");
-    await clearInferred.page.evaluate(() => document.getElementById("apply-form").reset());
-    assert.equal(await clearInferred.page.locator("#apply-cc").inputValue(), "CN", "scenario C: form.reset() restores zh CN (+86) default");
-    assert.deepEqual([clearInferred.log.errors, clearInferred.log.csp, clearInferred.log.external], [[], [], []]);
-    await clearInferred.context.close();
-  }
-
-  const db = new DatabaseSync(path.join(dataDir, "bojin.db"), { readOnly: true });
-  const saved = db.prepare("SELECT name, contact_kind, contact_value, lang, status FROM invite_requests ORDER BY created ASC").all().map(r => ({ ...r }));
-  db.close();
-  assert.deepEqual(saved, [
-    { name: "林小满", contact_kind: "phone", contact_value: "+8613800138888", lang: "zh", status: "pending" },
-    { name: "Taylor", contact_kind: "email", contact_value: "taylor@example.com", lang: "en", status: "pending" },
-    { name: "Jordan", contact_kind: "phone", contact_value: "+14155552671", lang: "en", status: "pending" },
-    { name: "Morgan", contact_kind: "email", contact_value: "morgan@example.com", lang: "en", status: "pending" },
-    { name: "Wei", contact_kind: "phone", contact_value: "+8613802228000", lang: "en", status: "pending" }
-  ]);
 });
 
 test("privacy.html and docs/OPERATIONS.md accurately cover metadata-only alerts, status note, 90-day live-DB vs backup retention, and ledger-conditional restore replay", () => {

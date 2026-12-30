@@ -449,6 +449,249 @@ const VALID_UNITS = new Set(["kg", "lb"]);
 const VALID_SLOTS = new Set(["breakfast", "lunch", "dinner", "snack", "pre-workout", "post-workout"]);
 const VALID_FEEDBACK_KINDS = new Set(["bug", "ux", "feature", "praise", "error_report"]);
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const FEEDBACK_RAW_MAX_UNITS = 4096;
+const FEEDBACK_MAX_UNITS = 2000;
+const FEEDBACK_META_LIMITS = {
+  kind: 32,
+  page: 256,
+  context: 512
+};
+const FEEDBACK_ASCII_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
+const FEEDBACK_MESSAGE_CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/g;
+const FEEDBACK_INLINE_CONTROL_RE = /[\x00-\x1f\x7f-\x9f\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF\uFFF9-\uFFFB]+/g;
+const FEEDBACK_CJK_RE = /[\u4e00-\u9fff]/g;
+const FEEDBACK_ALPHA_CJK_RE = /[A-Za-z\u4e00-\u9fff]/g;
+const FEEDBACK_REPEATED_10_RE = /(.)\1{9,}/su;
+const FEEDBACK_BARE_LITERALS = new Set([
+  "0", "1", "-1", "true", "false", "null", "undefined", "nan",
+  "[]", "{}", "[object object]",
+  "test", "testing", "ping", "pong", "probe", "fuzz", "fuzzer", "health", "healthcheck",
+  "hello", "asdf"
+]);
+const FEEDBACK_PROBE_MARKERS = [
+  "/tmp/pp-fuzz",
+  "pp-fuzz",
+  "__proto__",
+  "constructor.prototype",
+  "${jndi:",
+  "<script",
+  "javascript:",
+  "../../etc/",
+  "/etc/passwd",
+  "wp-admin",
+  "sqlmap",
+  "[smoke-test]",
+  "stage7-smoke",
+  "solodesk-smoke",
+  "[e2e-smoke]",
+  "e2e-smoke-probe"
+];
+
+const GLOBAL_FLAGS = new Set(["help", "version", "jsonOut", "base-url", "token", "config"]);
+
+function assertAllowedFlags(cmd, flags, allowedList) {
+  const allowed = new Set([...GLOBAL_FLAGS, ...allowedList]);
+  for (const key of Object.keys(flags)) {
+    if (!allowed.has(key)) {
+      throw new Error(`Unsupported flag --${key} for "${cmd}". Run "leanritual --help" for usage.`);
+    }
+  }
+}
+
+function isWellFormedUnicode(str) {
+  if (typeof str !== "string") return false;
+  if (typeof str.isWellFormed === "function") return str.isWellFormed();
+  return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(str);
+}
+
+function hasPrintfProbeLocal(str) {
+  if (typeof str !== "string" || !str.includes("%")) return false;
+  const len = str.length;
+  let i = 0;
+  let consec = 0;
+  while (i < len) {
+    if (str.charCodeAt(i) !== 37) {
+      consec = 0;
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    let onlyDigitsDollar = true;
+    while (j < len) {
+      const ch = str.charCodeAt(j);
+      if ((ch >= 48 && ch <= 57) || ch === 36) {
+        j++;
+      } else if (ch === 46 || ch === 42 || ch === 45) {
+        onlyDigitsDollar = false;
+        j++;
+      } else {
+        break;
+      }
+    }
+    if (j < len) {
+      const spec = str[j];
+      if (spec === "n" && onlyDigitsDollar) {
+        const next = j + 1 < len ? str.charCodeAt(j + 1) : 0;
+        const isWord =
+          (next >= 48 && next <= 57) ||
+          (next >= 65 && next <= 90) ||
+          (next >= 97 && next <= 122) ||
+          next === 95;
+        if (!isWord) return true;
+      }
+      if ("sdnxXpu".includes(spec)) {
+        consec++;
+        if (consec >= 2) return true;
+        i = j + 1;
+        continue;
+      }
+    }
+    consec = 0;
+    i = j;
+  }
+
+  i = 0;
+  let specCount = 0;
+  while (i < len) {
+    if (str.charCodeAt(i) !== 37) {
+      i++;
+      continue;
+    }
+    const prevIsDigit = i > 0 && str.charCodeAt(i - 1) >= 48 && str.charCodeAt(i - 1) <= 57;
+    let j = i + 1;
+    const posStart = j;
+    if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+      let p = j + 1;
+      while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+      if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+    }
+    while (j < len && "-+0#'".includes(str[j])) j++;
+    if (j < len && str.charCodeAt(j) === 42) {
+      j++;
+      if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+        let p = j + 1;
+        while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+        if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+      }
+    } else {
+      while (j < len && str.charCodeAt(j) >= 48 && str.charCodeAt(j) <= 57) j++;
+    }
+    if (j < len && str.charCodeAt(j) === 46) {
+      j++;
+      if (j < len && str.charCodeAt(j) === 42) {
+        j++;
+        if (j < len && str.charCodeAt(j) >= 49 && str.charCodeAt(j) <= 57) {
+          let p = j + 1;
+          while (p < len && str.charCodeAt(p) >= 48 && str.charCodeAt(p) <= 57) p++;
+          if (p < len && str.charCodeAt(p) === 36) j = p + 1;
+        }
+      } else {
+        while (j < len && str.charCodeAt(j) >= 48 && str.charCodeAt(j) <= 57) j++;
+      }
+    }
+    if (j + 1 < len && ((str[j] === "h" && str[j + 1] === "h") || (str[j] === "l" && str[j + 1] === "l"))) {
+      j += 2;
+    } else if (j < len && "hlLqjzt".includes(str[j])) {
+      j += 1;
+    }
+    if (j < len) {
+      const conv = str[j];
+      const nextCh = j + 1 < len ? str.charCodeAt(j + 1) : 0;
+      const nextIsAlpha = (nextCh >= 65 && nextCh <= 90) || (nextCh >= 97 && nextCh <= 122);
+      if (conv === "n" && !prevIsDigit && !nextIsAlpha) return true;
+      if ("diouxXeEfFgGaAcspCS".includes(conv)) {
+        const nextIsPct = j + 1 < len && str.charCodeAt(j + 1) === 37;
+        if ((!prevIsDigit || nextIsPct) && (!nextIsAlpha || nextIsPct)) {
+          specCount++;
+          if (specCount >= 2) return true;
+        }
+        i = j + 1;
+        continue;
+      }
+    }
+    i = j > posStart ? j : i + 1;
+  }
+  return false;
+}
+
+function stripMatchingQuotes(raw) {
+  let s = String(raw || "").trim();
+  while (
+    s.length >= 2 &&
+    ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function validateFeedbackAntiFuzzLocal(rawMessage, metadata = {}) {
+  for (const [key, val] of Object.entries(metadata)) {
+    if (typeof val !== "string" || !val) continue;
+    const limit = Object.prototype.hasOwnProperty.call(FEEDBACK_META_LIMITS, key)
+      ? FEEDBACK_META_LIMITS[key]
+      : 256;
+    if (val.length > limit) {
+      throw new Error(`Invalid feedback metadata --${key}: exceeds maximum length (${limit}).`);
+    }
+    if (!isWellFormedUnicode(val)) {
+      throw new Error("Invalid feedback message: malformed Unicode.");
+    }
+    if (FEEDBACK_ASCII_CONTROL_RE.test(val)) {
+      throw new Error("Invalid feedback message: disallowed control characters.");
+    }
+    const canonicalVal = val.replace(FEEDBACK_INLINE_CONTROL_RE, " ").trim();
+    const lowerVal = val.toLowerCase();
+    const lowerCanon = canonicalVal.toLowerCase();
+    if (
+      FEEDBACK_PROBE_MARKERS.some(m => lowerVal.includes(m) || lowerCanon.includes(m)) ||
+      hasPrintfProbeLocal(val) ||
+      hasPrintfProbeLocal(canonicalVal)
+    ) {
+      throw new Error("Invalid feedback message: rejected probe or synthetic marker.");
+    }
+  }
+  if (rawMessage.length > FEEDBACK_RAW_MAX_UNITS) {
+    throw new Error("Invalid feedback message: maximum 2000 characters.");
+  }
+  if (!isWellFormedUnicode(rawMessage)) {
+    throw new Error("Invalid feedback message: malformed Unicode.");
+  }
+  if (FEEDBACK_ASCII_CONTROL_RE.test(rawMessage)) {
+    throw new Error("Invalid feedback message: disallowed control characters.");
+  }
+  const cleaned = rawMessage.replace(/\r\n?/g, "\n").replace(FEEDBACK_MESSAGE_CONTROL_RE, "").trim();
+  if (!cleaned) {
+    throw new Error("Invalid feedback message: message is empty.");
+  }
+  if (cleaned.length > FEEDBACK_MAX_UNITS) {
+    throw new Error("Invalid feedback message: maximum 2000 characters.");
+  }
+  const lowerRaw = rawMessage.toLowerCase();
+  const lowerClean = cleaned.toLowerCase();
+  if (FEEDBACK_PROBE_MARKERS.some(m => lowerRaw.includes(m) || lowerClean.includes(m))) {
+    throw new Error("Invalid feedback message: rejected probe or synthetic marker.");
+  }
+  const unquoted = stripMatchingQuotes(cleaned).toLowerCase();
+  if (FEEDBACK_BARE_LITERALS.has(unquoted)) {
+    throw new Error("Invalid feedback message: please provide descriptive feedback.");
+  }
+  const cjkCount = (cleaned.match(FEEDBACK_CJK_RE) || []).length;
+  if (Array.from(cleaned).length < 8 && cjkCount < 4) {
+    throw new Error("Invalid feedback message: message is too short (need at least 8 characters or 4 CJK characters).");
+  }
+  const alphaCjkCount = (cleaned.match(FEEDBACK_ALPHA_CJK_RE) || []).length;
+  if (alphaCjkCount < 2) {
+    throw new Error("Invalid feedback message: must include at least 2 letters or CJK characters.");
+  }
+  if (FEEDBACK_REPEATED_10_RE.test(cleaned)) {
+    throw new Error("Invalid feedback message: excessive repeated characters.");
+  }
+  if (hasPrintfProbeLocal(cleaned)) {
+    throw new Error("Invalid feedback message: disallowed format-string probe.");
+  }
+  return cleaned;
+}
 
 function toKg4(val, unit) {
   const n = Number(val);
@@ -629,8 +872,12 @@ async function main() {
 
   if (cmd === "auth") {
     const sub = positionals[1] || "status";
-    if (sub === "login") return runAuthLogin({ flags, cfgPath, baseUrl });
+    if (sub === "login") {
+      assertAllowedFlags("auth login", flags, ["noOpen", "tokenStdin"]);
+      return runAuthLogin({ flags, cfgPath, baseUrl });
+    }
     if (sub === "status") {
+      assertAllowedFlags("auth status", flags, []);
       const creds = readCredentials(cfgPath);
       const hasFlagToken = Boolean(typeof flags.token === "string" && flags.token.trim());
       const hasEnvToken = Boolean(process.env.LEANRITUAL_TOKEN && process.env.LEANRITUAL_TOKEN.trim());
@@ -652,6 +899,7 @@ async function main() {
       return;
     }
     if (sub === "logout") {
+      assertAllowedFlags("auth logout", flags, []);
       assertNoSymlinkPath(cfgPath);
       const hadCredsFile = fs.existsSync(cfgPath);
       const creds = readCredentials(cfgPath);
@@ -745,10 +993,12 @@ async function main() {
   }
 
   if (cmd === "mcp") {
+    assertAllowedFlags("mcp", flags, ["force-stdio"]);
     return runStdioMcpProxy({ flags, cfgPath, baseUrl });
   }
 
   if (cmd === "checkin") {
+    assertAllowedFlags("checkin", flags, ["unit", "steps", "bf", "sleep", "date", "note"]);
     if (positionals[1] === undefined) {
       throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
     }
@@ -798,6 +1048,7 @@ async function main() {
   }
 
   if (cmd === "meal") {
+    assertAllowedFlags("meal", flags, ["slot", "name", "kcal", "protein", "proteinG", "carbs", "fat", "date"]);
     const slot = String(flags.slot || "snack").trim().toLowerCase();
     if (!VALID_SLOTS.has(slot)) {
       throw new Error(`Invalid --slot "${slot}". Use breakfast, lunch, dinner, snack, pre-workout, or post-workout.`);
@@ -842,6 +1093,7 @@ async function main() {
   }
 
   if (cmd === "today") {
+    assertAllowedFlags("today", flags, ["unit", "date", "session"]);
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
     const data = await apiRequest({
@@ -865,6 +1117,7 @@ async function main() {
   }
 
   if (cmd === "log") {
+    assertAllowedFlags("log", flags, ["unit", "date", "note", "logPayloadJson"]);
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
     let body;
@@ -903,6 +1156,7 @@ async function main() {
   }
 
   if (cmd === "progress") {
+    assertAllowedFlags("progress", flags, ["unit", "days"]);
     assertValidUnit(flags.unit);
     if (flags.days !== undefined) {
       const days = parseStrictNum(flags.days, "--days");
@@ -923,19 +1177,33 @@ async function main() {
   }
 
   if (cmd === "feedback") {
-    const message = positionals.slice(1).join(" ").trim();
-    if (!message) throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report]");
-    if (Array.from(message).length > 2000) {
-      throw new Error("Invalid feedback message: maximum 2000 characters.");
+    assertAllowedFlags("feedback", flags, ["kind", "page", "context"]);
+    const rawMessage = positionals.slice(1).join(" ");
+    if (!rawMessage) {
+      throw new Error("Usage: leanritual feedback <message> [--kind bug|ux|feature|praise|error_report] [--page TEXT] [--context TEXT]");
     }
-    const kind = String(flags.kind || "feature").trim().toLowerCase();
+    if (flags.kind !== undefined) {
+      if (typeof flags.kind !== "string" || flags.kind.length > FEEDBACK_META_LIMITS.kind) {
+        throw new Error("Invalid --kind: must be at most 32 characters and one of bug, ux, feature, praise, or error_report.");
+      }
+      if (!isWellFormedUnicode(flags.kind) || FEEDBACK_ASCII_CONTROL_RE.test(flags.kind)) {
+        throw new Error("Invalid --kind: disallowed characters. Use bug, ux, feature, praise, or error_report.");
+      }
+    }
+    const kind = String(flags.kind ?? "feature").trim().toLowerCase();
     if (!VALID_FEEDBACK_KINDS.has(kind)) {
-      throw new Error(`Invalid --kind "${kind}". Use bug, ux, feature, praise, or error_report.`);
+      throw new Error("Invalid --kind: must be one of bug, ux, feature, praise, or error_report.");
     }
+    const message = validateFeedbackAntiFuzzLocal(rawMessage, {
+      kind: flags.kind,
+      page: flags.page,
+      context: flags.context
+    });
     const body = {
       kind,
       message,
       ...(flags.page ? { page: String(flags.page) } : {}),
+      ...(flags.context ? { context: String(flags.context) } : {}),
     };
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/feedback", body });
     printResult(data, flags.jsonOut, d => `Feedback submitted (#${d.id}, surface=${d.surface}).`);

@@ -11,9 +11,29 @@
   try {
     if (window.matchMedia && matchMedia("(display-mode: standalone)").matches) { location.replace("/login.html"); return; }
   } catch (e) { /* matchMedia unsupported: stay on the landing page */ }
+  var params = null;
   var query = null;
-  try { query = valid(new URLSearchParams(location.search).get("lang")); } catch (e) { query = null; }
+  try {
+    params = new URLSearchParams(location.search);
+    query = valid(params.get("lang"));
+  } catch (e) { params = null; query = null; }
   if (query) { write("bj-lang", query); write("bj-lang-set-at", String(Date.now())); write("bj-lang-pending", query); }
+  // Legacy #apply / ?apply=1 bookmarks (initial load AND same-document hashchange) land on open registration.
+  var redirectIfApply = function () {
+    try {
+      var curParams = new URLSearchParams(location.search);
+      var curLang = valid(curParams.get("lang")) || query;
+      if (location.hash === "#apply" || curParams.get("apply") === "1") {
+        location.replace("/login.html?mode=register" + (curLang ? "&lang=" + curLang : ""));
+        return true;
+      }
+    } catch (e) { /* ignore redirect failure */ }
+    return false;
+  };
+  if (redirectIfApply()) return;
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("hashchange", redirectIfApply);
+  }
   var browser = function () {
     var nav = window.navigator || {};
     var list = nav.languages && nav.languages.length ? nav.languages : (typeof nav.language === "string" && nav.language.trim() ? [nav.language] : []);

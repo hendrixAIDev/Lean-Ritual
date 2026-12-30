@@ -504,26 +504,16 @@ test('390x844 headless Chromium + axe-core E2E: all 8 PM quick wins in zh & en, 
     assert.ok(enNutTop >= 0 && enNutTop < 120, `expected #nutrition near top after TOC jump, got ${enNutTop}`);
     await runAxe(page, 'guide en 390x844');
 
-    // #5 landing #apply honest confirmation copy in zh & en
+    // #5 legacy landing #apply redirects directly to open registration (no invite-only modal) in zh & en
     await page.goto(`${srv.base}/?lang=zh#apply`);
-    await page.locator('#apply-modal').waitFor({ state: 'visible' });
-    await page.fill('#apply-name', '小陈');
-    await page.fill('#apply-phone', '13800138000');
-    await page.fill('#apply-goal', '减脂增肌');
-    await page.click('#apply-submit');
-    await page.locator('#apply-done').waitFor({ state: 'visible' });
-    assert.match(await page.locator('.apply-done-msg').textContent(), /内测名额分批开放，有名额时会通过你留下的联系方式联系你/);
-    await runAxe(page, 'landing apply done zh 390x844');
+    await page.waitForURL('**/login.html?mode=register&lang=zh');
+    assert.equal(await page.locator('#apply-modal').count(), 0);
+    await runAxe(page, 'landing apply redirect register zh 390x844');
 
     await page.goto(`${srv.base}/?lang=en#apply`);
-    await page.locator('#apply-modal').waitFor({ state: 'visible' });
-    await page.fill('#apply-name', 'Alex');
-    await page.fill('#apply-email', 'alex-qw@example.com');
-    await page.fill('#apply-goal', 'Cut and track protein');
-    await page.click('#apply-submit');
-    await page.locator('#apply-done').waitFor({ state: 'visible' });
-    assert.equal((await page.locator('.apply-done-msg').textContent()).trim(), "Request received! Beta spots open in small batches — we'll reach out via your contact info when a spot opens up.");
-    await runAxe(page, 'landing apply done en 390x844');
+    await page.waitForURL('**/login.html?mode=register&lang=en');
+    assert.equal(await page.locator('#apply-modal').count(), 0);
+    await runAxe(page, 'landing apply redirect register en 390x844');
 
     // Sign up & verify user for App E2E below
     await page.goto(`${srv.base}/login.html?lang=zh&invite=${encodeURIComponent(invite.token)}&email=${encodeURIComponent(invite.email)}`);
