@@ -47,7 +47,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
-          REQUIRE_PLAYWRIGHT=1 NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --test --test-concurrency=1 tests/landing-browser.test.js tests/site-browser.test.js tests/phone-rules.test.js tests/invite-requests.test.js tests/stage5-dogfood-fixes.test.js tests/stripe-billing.test.js
+          REQUIRE_PLAYWRIGHT=1 NODE_PATH="$RUNNER_TEMP/playwright/node_modules" node --test --test-concurrency=1 tests/landing-browser.test.js tests/site-browser.test.js tests/phone-rules.test.js tests/invite-requests.test.js tests/stage5-dogfood-fixes.test.js tests/stripe-billing.test.js tests/connector-timezone.test.js
       - name: Verify exposure contract
         run: python3 scripts/verify_exposure_contract.py check --repo .
       - run: python3 -m unittest discover -s tests -p 'test_*.py'

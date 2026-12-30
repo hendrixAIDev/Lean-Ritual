@@ -20,12 +20,12 @@ Commands:
   auth login [--token <tok> | --token-stdin] [--no-open]   Sign in via OAuth 2.1 PKCE (127.0.0.1 loopback) or save token
   auth status                                              Show current authentication & config path
   auth logout                                              Revoke token and delete local credentials
-  checkin <weight> [--unit kg|lb] [--steps N] [--bf N] [--sleep N] [--date YYYY-MM-DD] [--note TEXT]
-  meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n> [--carbs <n>] [--fat <n>] [--date YYYY-MM-DD]
-  today [--date YYYY-MM-DD] [--unit kg|lb]                 Show today's workout & double-progression targets
-  log <exercise> <set_spec...> [--unit kg|lb] [--date YYYY-MM-DD] [--note TEXT]
-  log --json <json_payload>                                Log multi-exercise workout or cardio from JSON
-  progress [--days N] [--unit kg|lb]                       Show 7-day weight trend, macro adherence & PRs
+  checkin <weight> [--unit kg|lb] [--steps N] [--bf N] [--sleep N] [--date YYYY-MM-DD] [--timezone IANA] [--note TEXT]
+  meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n> [--carbs <n>] [--fat <n>] [--date YYYY-MM-DD] [--timezone IANA]
+  today [--date YYYY-MM-DD] [--timezone IANA] [--unit kg|lb]   Show today's workout & double-progression targets
+  log <exercise> <set_spec...> [--unit kg|lb] [--date YYYY-MM-DD] [--timezone IANA] [--note TEXT]
+  log --json <json_payload> [--timezone IANA]              Log multi-exercise workout or cardio from JSON
+  progress [--days N] [--unit kg|lb] [--timezone IANA]     Show 7-day weight trend, macro adherence & PRs
   feedback <message> [--kind bug|ux|feature|praise|error_report] [--page TEXT]
   mcp                                                      Run stdio JSON-RPC 2.0 proxy to remote /mcp
 
@@ -36,6 +36,10 @@ Global options:
   --json             Print raw JSON output
   -v, --version      Show version
   -h, --help         Show this help
+
+Timezone:
+  When --date and --timezone are omitted, your local IANA timezone is auto-detected from
+  LEANRITUAL_TIMEZONE or your OS clock so "today" matches your local calendar date.
 `;
 
 function defaultConfigPath(env = process.env) {
@@ -449,6 +453,10 @@ const VALID_UNITS = new Set(["kg", "lb"]);
 const VALID_SLOTS = new Set(["breakfast", "lunch", "dinner", "snack", "pre-workout", "post-workout"]);
 const VALID_FEEDBACK_KINDS = new Set(["bug", "ux", "feature", "praise", "error_report"]);
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIMEZONE_MAX_LEN = 64;
+const TIMEZONE_RE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
+const TIMEZONE_CONTROL_RE = /[\x00-\x1f\x7f]/;
+const TIMEZONE_FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const FEEDBACK_RAW_MAX_UNITS = 4096;
 const FEEDBACK_MAX_UNITS = 2000;
 const FEEDBACK_META_LIMITS = {
@@ -735,11 +743,74 @@ function assertValidDate(date) {
   }
 }
 
+function validateTimezoneLocal(raw, label = "--timezone") {
+  if (typeof raw !== "string") {
+    throw new Error(`Invalid ${label}: expected an IANA timezone string (e.g. America/Los_Angeles).`);
+  }
+  if (raw.length === 0 || raw.length > TIMEZONE_MAX_LEN || TIMEZONE_CONTROL_RE.test(raw)) {
+    throw new Error(`Invalid ${label}: must be 1..64 printable characters (e.g. America/Los_Angeles).`);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > TIMEZONE_MAX_LEN) {
+    throw new Error(`Invalid ${label}: must be 1..64 characters (e.g. America/Los_Angeles).`);
+  }
+  if (TIMEZONE_FORBIDDEN_KEYS.has(trimmed) || trimmed.split("/").some(seg => TIMEZONE_FORBIDDEN_KEYS.has(seg))) {
+    throw new Error(`Invalid ${label}: disallowed timezone value.`);
+  }
+  if (!TIMEZONE_RE.test(trimmed)) {
+    throw new Error(`Invalid ${label} "${raw}". Expected an IANA timezone like America/Los_Angeles or UTC.`);
+  }
+  let resolved;
+  try {
+    const dtf = new Intl.DateTimeFormat("en-US", {
+      timeZone: trimmed,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    resolved = dtf.resolvedOptions().timeZone;
+  } catch {
+    throw new Error(`Invalid ${label} "${raw}". Expected a valid IANA timezone like America/Los_Angeles or UTC.`);
+  }
+  if (!resolved || resolved.length > TIMEZONE_MAX_LEN || !TIMEZONE_RE.test(resolved)) {
+    throw new Error(`Invalid ${label} "${raw}". Expected a valid IANA timezone like America/Los_Angeles or UTC.`);
+  }
+  return resolved;
+}
+
+function tryDetectLocalTimezone(env = process.env) {
+  const candidates = [];
+  if (typeof env.LEANRITUAL_TIMEZONE === "string" && env.LEANRITUAL_TIMEZONE.trim()) {
+    candidates.push(env.LEANRITUAL_TIMEZONE.trim());
+  }
+  try {
+    const osTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (typeof osTz === "string" && osTz.trim()) candidates.push(osTz.trim());
+  } catch {}
+  for (const cand of candidates) {
+    try {
+      return validateTimezoneLocal(cand, "LEANRITUAL_TIMEZONE");
+    } catch {}
+  }
+  return undefined;
+}
+
+function resolveCliTimezone(explicitFlag, explicitDate, env = process.env) {
+  if (explicitFlag !== undefined) {
+    return validateTimezoneLocal(explicitFlag, "--timezone");
+  }
+  if (explicitDate !== undefined) {
+    return undefined;
+  }
+  return tryDetectLocalTimezone(env);
+}
+
 function validateLogPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new Error("Invalid --json payload: expected a JSON object.");
   }
   if (body.date !== undefined) assertValidDate(body.date);
+  if (body.timezone !== undefined) body.timezone = validateTimezoneLocal(body.timezone, "timezone");
   if (body.unit !== undefined) assertValidUnit(body.unit);
   const hasExercises = Array.isArray(body.exercises) && body.exercises.length > 0;
   const hasCardio = Boolean(body.cardio && typeof body.cardio === "object" && !Array.isArray(body.cardio));
@@ -998,12 +1069,13 @@ async function main() {
   }
 
   if (cmd === "checkin") {
-    assertAllowedFlags("checkin", flags, ["unit", "steps", "bf", "sleep", "date", "note"]);
+    assertAllowedFlags("checkin", flags, ["unit", "steps", "bf", "sleep", "date", "timezone", "note"]);
     if (positionals[1] === undefined) {
-      throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N]");
+      throw new Error("Usage: leanritual checkin <weight> [--unit kg|lb] [--steps N] [--timezone IANA]");
     }
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
+    const timezone = resolveCliTimezone(flags.timezone, flags.date);
     const weight = parseStrictNum(positionals[1], "weight");
     const unit = flags.unit ? String(flags.unit).trim().toLowerCase() : null;
     if (unit === "kg") {
@@ -1039,24 +1111,26 @@ async function main() {
       body.sleep = sleep;
     }
     if (flags.date) body.date = String(flags.date).trim();
+    if (timezone) body.timezone = timezone;
     if (flags.note) body.note = String(flags.note);
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/checkin", body });
     printResult(data, flags.jsonOut, d =>
-      `Check-in ${d.date}: ${d.weightDisplay} ${d.unit}${d.steps != null ? ` · ${d.steps} steps` : ""}${d.avg7dDisplay != null ? ` · 7d avg ${d.avg7dDisplay} ${d.unit}` : ""}\n${d.receiptUrl}`
+      `Check-in ${d.date}${d.timezone ? ` (${d.timezone})` : ""}: ${d.weightDisplay} ${d.unit}${d.steps != null ? ` · ${d.steps} steps` : ""}${d.avg7dDisplay != null ? ` · 7d avg ${d.avg7dDisplay} ${d.unit}` : ""}\n${d.receiptUrl}`
     );
     return;
   }
 
   if (cmd === "meal") {
-    assertAllowedFlags("meal", flags, ["slot", "name", "kcal", "protein", "proteinG", "carbs", "fat", "date"]);
+    assertAllowedFlags("meal", flags, ["slot", "name", "kcal", "protein", "proteinG", "carbs", "fat", "date", "timezone"]);
     const slot = String(flags.slot || "snack").trim().toLowerCase();
     if (!VALID_SLOTS.has(slot)) {
       throw new Error(`Invalid --slot "${slot}". Use breakfast, lunch, dinner, snack, pre-workout, or post-workout.`);
     }
     assertValidDate(flags.date);
+    const timezone = resolveCliTimezone(flags.timezone, flags.date);
     const name = typeof flags.name === "string" ? flags.name.trim() : "";
     if (!name) {
-      throw new Error("Usage: leanritual meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n>");
+      throw new Error("Usage: leanritual meal --slot <breakfast|lunch|dinner|snack> --name <text> --kcal <n> --protein <n> [--timezone IANA]");
     }
     if (flags.kcal === undefined) {
       throw new Error("Missing required flag --kcal <n> (expected 0..15000).");
@@ -1085,28 +1159,36 @@ async function main() {
       body.fatG = fatG;
     }
     if (flags.date) body.date = String(flags.date).trim();
+    if (timezone) body.timezone = timezone;
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/meals", body });
     printResult(data, flags.jsonOut, d =>
-      `Meal logged (${d.date}): ${d.meal.name} — ${d.meal.kcal} kcal, ${d.meal.proteinG}g protein · Day total: ${d.dailyTotals.kcal} kcal, ${d.dailyTotals.proteinG}g P\n${d.receiptUrl}`
+      `Meal logged (${d.date}${d.timezone ? `, ${d.timezone}` : ""}): ${d.meal.name} — ${d.meal.kcal} kcal, ${d.meal.proteinG}g protein · Day total: ${d.dailyTotals.kcal} kcal, ${d.dailyTotals.proteinG}g P\n${d.receiptUrl}`
     );
     return;
   }
 
   if (cmd === "today") {
-    assertAllowedFlags("today", flags, ["unit", "date", "session"]);
+    assertAllowedFlags("today", flags, ["unit", "date", "timezone", "session"]);
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
+    const timezone = resolveCliTimezone(flags.timezone, flags.date);
     const data = await apiRequest({
       flags,
       cfgPath,
       baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/workout/today",
-      query: { date: flags.date, unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined, sessionKey: flags.session },
+      query: {
+        date: flags.date,
+        timezone,
+        unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined,
+        sessionKey: flags.session,
+      },
     });
     printResult(data, flags.jsonOut, d => {
-      if (d.isRestDay) return `${d.date}: Rest day. ${d.note || ""}`;
-      const lines = [`${d.date} · ${d.title} (${d.unit})`];
+      const tzTag = d.timezone ? ` (${d.timezone})` : "";
+      if (d.isRestDay) return `${d.date}${tzTag}: Rest day. ${d.note || ""}`;
+      const lines = [`${d.date}${tzTag} · ${d.title} (${d.unit})`];
       for (const ex of d.exercises || []) {
         lines.push(`  - ${ex.name}: ${ex.sets}x${ex.repRange}${ex.targetLoadDisplay != null ? ` @ ${ex.targetLoadDisplay} ${d.unit}` : ""}`);
       }
@@ -1117,9 +1199,10 @@ async function main() {
   }
 
   if (cmd === "log") {
-    assertAllowedFlags("log", flags, ["unit", "date", "note", "logPayloadJson"]);
+    assertAllowedFlags("log", flags, ["unit", "date", "timezone", "note", "logPayloadJson"]);
     assertValidUnit(flags.unit);
     assertValidDate(flags.date);
+    const explicitFlagTz = flags.timezone !== undefined ? validateTimezoneLocal(flags.timezone, "--timezone") : undefined;
     let body;
     if (typeof flags.logPayloadJson === "string") {
       try {
@@ -1128,6 +1211,13 @@ async function main() {
         throw new Error(`Invalid --json payload: ${err.message}`);
       }
       validateLogPayload(body);
+      if (explicitFlagTz) {
+        body.timezone = explicitFlagTz;
+      } else if (body.date === undefined && body.timezone === undefined && flags.date === undefined) {
+        const detected = tryDetectLocalTimezone();
+        if (detected) body.timezone = detected;
+      }
+      if (flags.date && body.date === undefined) body.date = String(flags.date).trim();
     } else {
       const exercise = positionals[1] ? String(positionals[1]).trim() : "";
       const setSpecs = positionals.slice(2);
@@ -1137,8 +1227,10 @@ async function main() {
       if (setSpecs.length > 30) {
         throw new Error("Invalid set count: maximum 30 sets per exercise.");
       }
+      const timezone = explicitFlagTz || (flags.date === undefined ? tryDetectLocalTimezone() : undefined);
       body = {
         ...(flags.date ? { date: String(flags.date).trim() } : {}),
+        ...(timezone ? { timezone } : {}),
         ...(flags.unit ? { unit: String(flags.unit).trim().toLowerCase() } : {}),
         exercises: [{
           name: exercise,
@@ -1150,14 +1242,18 @@ async function main() {
     const data = await apiRequest({ flags, cfgPath, baseUrl, method: "POST", apiPath: "/api/connector/v1/workout/sets", body });
     printResult(data, flags.jsonOut, d => {
       const prTxt = d.prs?.length ? ` · PRs: ${d.prs.map(p => `${p.exercise} (${p.topSet})`).join(", ")}` : "";
-      return `Workout logged (${d.date}): ${d.exercisesLogged} ex, ${d.totalSets} sets, ${d.totalVolumeDisplay} ${d.unit} volume${prTxt}\n${d.receiptUrl}`;
+      return `Workout logged (${d.date}${d.timezone ? `, ${d.timezone}` : ""}): ${d.exercisesLogged} ex, ${d.totalSets} sets, ${d.totalVolumeDisplay} ${d.unit} volume${prTxt}\n${d.receiptUrl}`;
     });
     return;
   }
 
   if (cmd === "progress") {
-    assertAllowedFlags("progress", flags, ["unit", "days"]);
+    assertAllowedFlags("progress", flags, ["unit", "days", "date", "end-date", "timezone"]);
     assertValidUnit(flags.unit);
+    if (flags.date !== undefined) assertValidDate(flags.date);
+    if (flags["end-date"] !== undefined) assertValidDate(flags["end-date"]);
+    const endDate = flags["end-date"] || flags.date;
+    const timezone = resolveCliTimezone(flags.timezone, endDate);
     if (flags.days !== undefined) {
       const days = parseStrictNum(flags.days, "--days");
       if (!Number.isInteger(days) || days < 7 || days > 90) throw new Error("Invalid --days value (expected integer 7..90).");
@@ -1168,10 +1264,15 @@ async function main() {
       baseUrl,
       method: "GET",
       apiPath: "/api/connector/v1/progress",
-      query: { days: flags.days, unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined },
+      query: {
+        days: flags.days,
+        endDate: endDate ? String(endDate).trim() : undefined,
+        timezone,
+        unit: flags.unit ? String(flags.unit).trim().toLowerCase() : undefined,
+      },
     });
     printResult(data, flags.jsonOut, d =>
-      `Progress (${d.startDate}..${d.endDate}): 7d avg ${d.weight.avg7dDisplay ?? "n/a"} ${d.unit} · ${d.training.workoutDays} workouts · ${d.nutrition.completeMealDays} complete meal days\n${d.receiptUrl}`
+      `Progress (${d.startDate}..${d.endDate}${d.timezone ? `, ${d.timezone}` : ""}): 7d avg ${d.weight.avg7dDisplay ?? "n/a"} ${d.unit} · ${d.training.workoutDays} workouts · ${d.nutrition.completeMealDays} complete meal days\n${d.receiptUrl}`
     );
     return;
   }

@@ -138,14 +138,34 @@ function mergeDoc(old, patch){
   }
   return o;
 }
-const { prepareProfileDocForWrite } = require("./lib/exercise-notes");
+const { prepareProfileDocForWrite, isProfileDocPath } = require("./lib/exercise-notes");
 const { prepareLibraryDocForWrite } = require("./lib/library-links");
 const { prepareDayDocForWrite } = require("./lib/day-doc");
+const { ensureUserTimezoneSchema, getStoredUserTimezone, setStoredUserTimezone, tryValidateTimezone } = require("./lib/timezone");
+ensureUserTimezoneSchema(db);
 function prepareDocForWrite(docPath, oldDoc, nextDoc, opts) {
   let out = prepareProfileDocForWrite(docPath, oldDoc, nextDoc, opts);
+  if (isProfileDocPath(docPath) && out && typeof out === "object" && !Array.isArray(out) && opts?.uid && !opts?.deletedTimezone) {
+    if (!Object.prototype.hasOwnProperty.call(out, "timezone") || out.timezone === undefined) {
+      const savedTz = getStoredUserTimezone(db, opts.uid);
+      if (savedTz) {
+        const withTz = {};
+        for (const k of Object.keys(out)) {
+          Object.defineProperty(withTz, k, { value: out[k], enumerable: true, writable: true, configurable: true });
+        }
+        Object.defineProperty(withTz, "timezone", { value: savedTz, enumerable: true, writable: true, configurable: true });
+        out = withTz;
+      }
+    }
+  }
   out = prepareLibraryDocForWrite(docPath, oldDoc, out, opts);
   out = prepareDayDocForWrite(docPath, oldDoc, out, opts);
   return out;
+}
+function syncProfileTimezoneAfterWrite(docPath, uid, doc) {
+  if (!isProfileDocPath(docPath) || !doc || typeof doc !== "object") return;
+  const tz = tryValidateTimezone(doc.timezone);
+  if (tz) setStoredUserTimezone(db, uid, tz);
 }
 
 /* ---------- AI 代理 ---------- */
@@ -530,8 +550,9 @@ async function handle(req, res){
         }
         for (const {path, before, after} of changes) {
           if (after !== undefined) {
-            const next = prepareDocForWrite(path, before, after);
+            const next = prepareDocForWrite(path, before, after, { uid: user.id });
             putDoc(path, user.id, next, docQuota.writeInTransaction);
+            syncProfileTimezoneAfterWrite(path, user.id, next);
             written[path] = next;
           }
         }
@@ -548,8 +569,9 @@ async function handle(req, res){
         if (!b || !b.data || typeof b.data !== "object" || Array.isArray(b.data)) throw httpErr(400, "bad_request");
         docQuota.transaction(() => {
           const old = getDoc(dp);
-          const next = prepareDocForWrite(dp, old, b.data);
+          const next = prepareDocForWrite(dp, old, b.data, { uid: user.id });
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
+          syncProfileTimezoneAfterWrite(dp, user.id, next);
         });
         return send(res, 200, { ok: true });
       }
@@ -561,9 +583,15 @@ async function handle(req, res){
           const old = getDoc(dp);
           if (!old) throw httpErr(404, "not_found");
           const deletedExNotes = !!(Object.prototype.hasOwnProperty.call(b.data, "exNotes") && b.data.exNotes && typeof b.data.exNotes === "object" && b.data.exNotes.__delete__ === true);
+          const deletedTimezone = !!(Object.prototype.hasOwnProperty.call(b.data, "timezone") && b.data.timezone && typeof b.data.timezone === "object" && b.data.timezone.__delete__ === true);
           const merged = mergeDoc(old, b.data);
-          const next = prepareDocForWrite(dp, old, merged, { deletedExNotes });
+          const next = prepareDocForWrite(dp, old, merged, { deletedExNotes, deletedTimezone, uid: user.id });
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
+          if (deletedTimezone && isProfileDocPath(dp)) {
+            db.prepare("DELETE FROM user_timezones WHERE uid = ?").run(user.id);
+          } else {
+            syncProfileTimezoneAfterWrite(dp, user.id, next);
+          }
         });
         return send(res, 200, { ok: true });
       }
