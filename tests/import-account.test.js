@@ -559,19 +559,61 @@ test('import-account strictly validates profile/meta timezone and reconciles use
   const okBrussels = runCli(['import-account', '--email', owner1.email, brusselsExport], env);
   assert.equal(okBrussels.status, 0, okBrussels.stderr);
 
-  // 3. Importing a profile with NO timezone clears stale pre-existing user_timezones row
+  // 3. Importing a legacy profile with NO timezone preserves existing valid user_timezones (and backfills profile.timezone)
+  const owner3 = await createAuthAccount(dataDir, 'tz-imp-3@example.com', { verify: true });
+  const owner4 = await createAuthAccount(dataDir, 'tz-imp-4@example.com', { verify: true });
+
+  const seedDb2 = new DatabaseSync(path.join(dataDir, 'bojin.db'));
+  seedDb2.prepare("INSERT OR REPLACE INTO user_timezones (uid, timezone, updated_at) VALUES (?, 'Asia/Tokyo', '2026-12-01T00:00:00.000Z')").run(owner2.uid);
+  seedDb2.close();
+
   const noTzExport = path.join(tmp, 'notz-export');
   fs.mkdirSync(path.join(noTzExport, 'docs', 'app'), { recursive: true });
   fs.writeFileSync(path.join(noTzExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 71 }));
   const okNoTz = runCli(['import-account', '--email', owner2.email, noTzExport], env);
   assert.equal(okNoTz.status, 0, okNoTz.stderr);
 
+  // 4. Repeated metadata-only import MUST NOT overwrite a newer user timezone preference
+  const metaOnlyBrussels = path.join(tmp, 'meta-only-brussels');
+  fs.mkdirSync(path.join(metaOnlyBrussels, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(metaOnlyBrussels, 'account.json'), JSON.stringify({ timezone: 'Europe/Brussels' }));
+  const firstMeta = runCli(['import-account', '--email', owner3.email, metaOnlyBrussels], env);
+  assert.equal(firstMeta.status, 0, firstMeta.stderr);
+
+  // User switches preference to Asia/Tokyo, then re-runs import-account on old metadata-only archive
+  const switchDb = new DatabaseSync(path.join(dataDir, 'bojin.db'));
+  switchDb.prepare("INSERT OR REPLACE INTO user_timezones (uid, timezone, updated_at) VALUES (?, 'Asia/Tokyo', '2026-12-10T00:00:00.000Z')").run(owner3.uid);
+  switchDb.close();
+  const secondMeta = runCli(['import-account', '--email', owner3.email, metaOnlyBrussels], env);
+  assert.equal(secondMeta.status, 0, secondMeta.stderr);
+
+  // 5. --dry-run and live import compute identical post-merge byte estimates (13-byte profile + Europe/Brussels meta -> 46 bytes > 20)
+  const tightExport = path.join(tmp, 'tight-quota-export');
+  fs.mkdirSync(path.join(tightExport, 'docs', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(tightExport, 'account.json'), JSON.stringify({ timezone: 'Europe/Brussels' }));
+  fs.writeFileSync(path.join(tightExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 71 }));
+  const tightEnv = makeEnv(dataDir, { DOC_USER_BYTES: '20' });
+  const dryTight = runCli(['import-account', '--dry-run', '--email', owner4.email, tightExport], tightEnv);
+  assert.notEqual(dryTight.status, 0, '--dry-run must reject over-quota post-merge profile bytes');
+  assert.match(dryTight.stderr, /doc_quota/i);
+  const liveTight = runCli(['import-account', '--email', owner4.email, tightExport], tightEnv);
+  assert.notEqual(liveTight.status, 0, 'live import must also reject over-quota post-merge profile bytes');
+  assert.match(liveTight.stderr, /doc_quota/i);
+
   const inspect = new DatabaseSync(path.join(dataDir, 'bojin.db'), { readOnly: true });
   try {
     const tz1 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner1.uid);
     assert.equal(tz1?.timezone, 'Europe/Brussels', 'imported Brussels profile must update user_timezones');
     const tz2 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner2.uid);
-    assert.equal(tz2, undefined, 'imported no-timezone profile must clear stale America/Los_Angeles row');
+    assert.equal(tz2?.timezone, 'Asia/Tokyo', 'legacy no-timezone profile import must preserve existing Asia/Tokyo row');
+    const prof2 = inspect.prepare('SELECT data FROM docs WHERE path = ?').get(`data/users/${owner2.uid}/app/app/profile`);
+    assert.equal(JSON.parse(prof2.data).timezone, 'Asia/Tokyo', 'legacy no-timezone profile import must backfill existing Asia/Tokyo into profile.timezone');
+    const tz3 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner3.uid);
+    assert.equal(tz3?.timezone, 'Asia/Tokyo', 'repeated metadata-only import must NOT revert Asia/Tokyo back to Europe/Brussels');
+    const tz4 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner4.uid);
+    assert.equal(tz4, undefined, 'over-quota tight import must leave zero user_timezones rows');
+    const prof4 = inspect.prepare('SELECT data FROM docs WHERE path = ?').get(`data/users/${owner4.uid}/app/app/profile`);
+    assert.equal(prof4, undefined, 'over-quota tight import must leave zero docs');
   } finally {
     inspect.close();
   }

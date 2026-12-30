@@ -5724,6 +5724,9 @@ async function updateProfile(fn, opt = {}){
       reconcileProfileExIdChanges(prevProfile, nextProfile);
       if ((nextProfile.adjustLog || []).length > prevAdjLen) resetPage("adjust");
       S.profile = nextProfile;
+      if (S.hostUser && validTimezone(nextProfile?.timezone)) {
+        S.hostUser.timezone = validTimezone(nextProfile.timezone);
+      }
       if (!opt.quiet) render();
     }
     if (!opt.skipAutoRecover) maybeRecoverAfterCloudSuccess();
@@ -7069,7 +7072,6 @@ async function submitSetup(form){
   };
   const today = todayStr();
   const chosenLang = validLang(S.explicitLang) || readPendingLang();
-  const hostSavedTz = savedHostTimezone();
   const browserTz = !S.hostUser?.isHandoff ? detectBrowserTimezone() : null;
   const pendingGuide = prev.startDate ? readGuidePending() : null;
   const prevRoutineIds = new Set((prev.customRoutines || []).map(r => r?.id).filter(Boolean));
@@ -7079,9 +7081,9 @@ async function submitSetup(form){
       if (!prevRoutineIds.has(rt.id)) pinLegacyExEditTombstonesForExercises(p, rt.id, rt.exercises);
     }
     if (chosenLang) p.lang = chosenLang;
-    const preservedTz = validTimezone(p.timezone) || hostSavedTz;
+    const preservedTz = validTimezone(p.timezone);
     if (preservedTz) p.timezone = preservedTz;
-    else if (browserTz) p.timezone = browserTz;
+    else if (!S.cloud && browserTz) p.timezone = browserTz;
     if (!prev.startDate && typeof p.guideDismissed !== "boolean") p.guideDismissed = false;
     else if (pendingGuide && readGuidePending()?.id === pendingGuide.id) p.guideDismissed = pendingGuide.state === "dismissed";
     p.startDate = p.startDate || today; p.kcalAdjust = p.kcalAdjust || 0; p.deloadEvery = p.deloadEvery || 9; p.schema = SCHEMA_VERSION;

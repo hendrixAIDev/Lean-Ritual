@@ -61,11 +61,21 @@
     return j;
   }
   const enc = encodeURIComponent;
+  const isProfilePath = p => typeof p === "string" && (p === "app/profile" || p.endsWith("/app/profile"));
+  function detectBrowserTimezoneHeader() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (typeof tz === "string" && tz.length >= 1 && tz.length <= 64 && /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(tz)) {
+        return { "X-Browser-Timezone": tz };
+      }
+    } catch {}
+    return undefined;
+  }
   const doc = p => ({
     id: p.split("/").pop(),
     async get() { const j = await api("GET", "/api/doc?path=" + enc(p)); return { exists: !!j.exists, id: p.split("/").pop(), data: () => j.data }; },
-    set: d => api("PUT", "/api/doc?path=" + enc(p), { data: d }),
-    update: d => api("PATCH", "/api/doc?path=" + enc(p), { data: d }),
+    set: d => api("PUT", "/api/doc?path=" + enc(p), { data: d }, null, undefined, isProfilePath(p) ? detectBrowserTimezoneHeader() : undefined),
+    update: d => api("PATCH", "/api/doc?path=" + enc(p), { data: d }, null, undefined, isProfilePath(p) ? detectBrowserTimezoneHeader() : undefined),
     delete: () => api("DELETE", "/api/doc?path=" + enc(p)),
   });
   const collection = (p, o = {}) => ({
@@ -78,7 +88,18 @@
       return { docs: j.docs.map(d => ({ id: d.id, data: () => d.data })), empty: !j.docs.length };
     },
   });
-  const db = { doc, collection, commit: changes => api("POST", "/api/doc-commit", {changes}) };
+  const db = {
+    doc,
+    collection,
+    commit: changes => api(
+      "POST",
+      "/api/doc-commit",
+      { changes },
+      null,
+      undefined,
+      Array.isArray(changes) && changes.some(ch => ch && isProfilePath(ch.path)) ? detectBrowserTimezoneHeader() : undefined
+    ),
+  };
 
   const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
   async function shrink(blob, max = 1280) {

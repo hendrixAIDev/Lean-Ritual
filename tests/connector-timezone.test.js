@@ -148,6 +148,7 @@ async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.00
     cookieSecure: false,
     getAuth: () => fakeAuth,
     accountData,
+    docQuota,
     clientIP: () => "127.0.0.1",
     readBody,
     now: nowFn,
@@ -236,7 +237,7 @@ async function restCall(base, token, method, apiPath, payload = undefined) {
   return { status: res.status, body: await res.json() };
 }
 
-async function startRealServer(t) {
+async function startRealServer(t, extraEnv = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-tz-real-"));
   const dataDir = path.join(dir, "data");
   const port = await freePort();
@@ -255,6 +256,7 @@ async function startRealServer(t) {
       MAIL_MODE: "file",
       OPENROUTER_API_KEY: "",
       GEMINI_API_KEY: "",
+      ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1256,4 +1258,304 @@ test("Round 1 fixes (real server.js + Playwright): shadow merge preserves table-
   assert.equal(savedSetupProf.data.timezone, "Europe/Brussels", "first-time Setup must preserve stored Europe/Brussels instead of overwriting with browser America/Los_Angeles");
   const savedSetupMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: setupUser.jar.header() } })).json();
   assert.equal(savedSetupMe.timezone, "Europe/Brussels");
+});
+
+test("Round 2 fixes (real server.js + Playwright + tight quota): handoff /oauth/authorize & DELETE profile blocked, Setup preserves concurrent connector timezone, OAuth quota atomic, and wording polish", { timeout: 60000 }, async t => {
+  const srv = await startRealServer(t);
+
+  async function signUp(email, password) {
+    const jar = new CookieJar();
+    const res = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: srv.base },
+      body: JSON.stringify({
+        email,
+        password,
+        name: "R2 User",
+        callbackURL: "/?verified=1",
+        consentTerms: true,
+        consentSensitiveCrossBorder: true,
+        agreedConsentVersion: CONSENT_VERSION,
+      }),
+    });
+    assert.equal(res.status, 200);
+    jar.ingest(res);
+    const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: jar.header() } })).json();
+    return { jar, me };
+  }
+
+  async function registerClient(name = "R2 Client") {
+    const redirectUri = "https://claude.ai/api/mcp/auth_callback";
+    const reg = await (await fetch(`${srv.base}/oauth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: name, redirect_uris: [redirectUri], token_endpoint_auth_method: "none" }),
+    })).json();
+    return { reg, redirectUri };
+  }
+
+  async function oauthFlow({ timezone = "", existingJar = null, action = "shadow" }) {
+    const { reg, redirectUri } = await registerClient("R2 Flow");
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const jar = existingJar || new CookieJar();
+    const getRes = await fetch(
+      `${srv.base}/oauth/authorize?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=fitness:read+fitness:write&state=r2&code_challenge=${challenge}&code_challenge_method=S256&lang=en`,
+      { headers: jar.header() ? { Cookie: jar.header() } : {} }
+    );
+    assert.equal(getRes.status, 200);
+    jar.ingest(getRes);
+    const html = await getRes.text();
+    const csrf = html.match(/name="csrf_token"\s+value="([^"]+)"/)[1];
+    const postRes = await fetch(`${srv.base}/oauth/authorize`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: jar.header(), Origin: srv.base },
+      body: new URLSearchParams({
+        csrf_token: csrf,
+        client_id: reg.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: "fitness:read fitness:write",
+        state: "r2",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        lang: "en",
+        timezone,
+        action,
+      }).toString(),
+    });
+    assert.equal(postRes.status, 302);
+    jar.ingest(postRes);
+    const code = new URL(postRes.headers.get("location")).searchParams.get("code");
+    const tok = await (await fetch(`${srv.base}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: reg.client_id,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }).toString(),
+    })).json();
+    return { jar, tok };
+  }
+
+  // --- Item 1: Handoff session blocked on /oauth/authorize (GET unauthenticated, POST approve/shadow 403) AND DELETE /api/doc profile (403) ---
+  const utcShadow = await oauthFlow({ timezone: "", action: "shadow" });
+  const initRes = await restCall(srv.base, utcShadow.tok.access_token, "POST", "/api/connector/v1/plan/adjust", {
+    sex: "m", age: 30, heightCm: 176, weight: 74, goal: "cut",
+  });
+  assert.equal(initRes.status, 200);
+  assert.equal(initRes.body.timezone_source, "utc_fallback");
+  assert.match(initRes.body.timezone_hint, /read query.*override/i, "UTC fallback hint must clarify read override vs write save");
+  assert.match(initRes.body.timezone_hint, /write tool.*save/i, "UTC fallback hint must clarify write tool saves timezone");
+
+  const hJar = new CookieJar();
+  const hop = await fetch(initRes.body.receiptUrl, { redirect: "manual" });
+  assert.equal(hop.status, 303);
+  hJar.ingest(hop);
+  const hMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: hJar.header() } })).json();
+  assert.equal(hMe.isHandoff, true);
+
+  // 1A: GET /oauth/authorize with handoff cookie must treat as unauthenticated (no action="approve" button)
+  const { reg, redirectUri } = await registerClient("R2 Handoff Check");
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  const getAuth = await fetch(
+    `${srv.base}/oauth/authorize?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=fitness:read+fitness:write&state=h1&code_challenge=${challenge}&code_challenge_method=S256&lang=en`,
+    { headers: { Cookie: hJar.header() } }
+  );
+  assert.equal(getAuth.status, 200);
+  hJar.ingest(getAuth);
+  const authHtml = await getAuth.text();
+  assert.ok(!authHtml.includes('value="approve"'), "GET /oauth/authorize with handoff cookie must NOT offer existing-session approve button");
+  const csrf = authHtml.match(/name="csrf_token"\s+value="([^"]+)"/)[1];
+
+  // POST /oauth/authorize with action=approve under handoff cookie -> 403, zero timezone mutation, zero auth code
+  for (const blockedAction of ["approve", "shadow"]) {
+    const postBlocked = await fetch(`${srv.base}/oauth/authorize`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: hJar.header(), Origin: srv.base },
+      body: new URLSearchParams({
+        csrf_token: csrf,
+        client_id: reg.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: "fitness:read fitness:write",
+        state: "h1",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        lang: "en",
+        timezone: "America/Los_Angeles",
+        action: blockedAction,
+      }).toString(),
+    });
+    assert.equal(postBlocked.status, 403, `POST /oauth/authorize action=${blockedAction} must return 403 for handoff session`);
+    assert.equal(postBlocked.headers.get("location"), null, `action=${blockedAction} must not redirect or issue auth code`);
+  }
+
+  // Verify shadow account is still untouched utc_fallback
+  const stillUtc = await restCall(srv.base, utcShadow.tok.access_token, "GET", "/api/connector/v1/workout/today");
+  assert.equal(stillUtc.body.timezone, "UTC");
+  assert.equal(stillUtc.body.timezone_source, "utc_fallback");
+
+  // 1B: DELETE /api/doc on profile under handoff cookie -> 403 handoff_session_restricted, profile intact
+  const hProfPath = encodeURIComponent(`data/users/${hMe.id}/app/app/profile`);
+  const delProf = await fetch(`${srv.base}/api/doc?path=${hProfPath}`, {
+    method: "DELETE",
+    headers: { Cookie: hJar.header(), "X-Bojin": "1" },
+  });
+  assert.equal(delProf.status, 403);
+  assert.equal((await delProf.json()).error, "handoff_session_restricted");
+  const profAfterDel = await (await fetch(`${srv.base}/api/doc?path=${hProfPath}`, {
+    headers: { Cookie: hJar.header() },
+  })).json();
+  assert.equal(profAfterDel.exists, true, "profile doc must remain intact after blocked handoff DELETE");
+
+  // --- Item 5: /openapi.json and MCP tools/list wording polish + scanner invariants ---
+  const openApi = await (await fetch(`${srv.base}/openapi.json`)).json();
+  assert.match(openApi.paths["/api/connector/v1/checkin"].post.requestBody.content["application/json"].schema.properties.date.description, /UTC\+14/);
+  assert.match(openApi.paths["/api/connector/v1/progress"].get.parameters.find(p => p.name === "endDate").description, /UTC\+14/);
+  assert.match(openApi.paths["/api/connector/v1/workout/today"].get.parameters.find(p => p.name === "date").description, /\+14 days.*UTC\+14/i);
+  const openApiStr = JSON.stringify(openApi);
+  for (const forbidden of ["npx ", "npm install", "uvx ", "pip install", "claude mcp add", "leanritual mcp", "stdio"]) {
+    assert.ok(!openApiStr.toLowerCase().includes(forbidden), `/openapi.json must not contain forbidden token ${forbidden}`);
+  }
+
+  // --- Item 4A: OAuth optional timezone capture enforces DOC_USER_BYTES atomically (no desync) ---
+  const tightSrv = await startRealServer(t, { DOC_USER_BYTES: "20" });
+  const tightJar = new CookieJar();
+  const tightSignUp = await fetch(`${tightSrv.base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: tightSrv.base },
+    body: JSON.stringify({
+      email: "r2-tight-oauth@example.com",
+      password: "R2TightPass123!",
+      name: "Tight User",
+      callbackURL: "/?verified=1",
+      consentTerms: true,
+      consentSensitiveCrossBorder: true,
+      agreedConsentVersion: CONSENT_VERSION,
+    }),
+  });
+  assert.equal(tightSignUp.status, 200);
+  tightJar.ingest(tightSignUp);
+  const tightMe = await (await fetch(`${tightSrv.base}/api/me`, { headers: { Cookie: tightJar.header() } })).json();
+  const tightProfPath = encodeURIComponent(`data/users/${tightMe.id}/app/app/profile`);
+  const putSmall = await fetch(`${tightSrv.base}/api/doc?path=${tightProfPath}`, {
+    method: "PUT",
+    headers: { Cookie: tightJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ data: { weight: 71 } }), // 13 bytes <= 20
+  });
+  assert.equal(putSmall.status, 200);
+
+  // Run OAuth approve with timezone=America/Los_Angeles (would grow profile to 46 bytes > 20)
+  const tightReg = await (await fetch(`${tightSrv.base}/oauth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_name: "Tight OAuth", redirect_uris: [redirectUri], token_endpoint_auth_method: "none" }),
+  })).json();
+  const tVer = crypto.randomBytes(32).toString("base64url");
+  const tChal = crypto.createHash("sha256").update(tVer).digest("base64url");
+  const tGet = await fetch(
+    `${tightSrv.base}/oauth/authorize?client_id=${encodeURIComponent(tightReg.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=fitness:read+fitness:write&state=tq&code_challenge=${tChal}&code_challenge_method=S256&lang=en`,
+    { headers: { Cookie: tightJar.header() } }
+  );
+  assert.equal(tGet.status, 200);
+  tightJar.ingest(tGet);
+  const tCsrf = (await tGet.text()).match(/name="csrf_token"\s+value="([^"]+)"/)[1];
+  const tPost = await fetch(`${tightSrv.base}/oauth/authorize`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: tightJar.header(), Origin: tightSrv.base },
+    body: new URLSearchParams({
+      csrf_token: tCsrf,
+      client_id: tightReg.client_id,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "fitness:read fitness:write",
+      state: "tq",
+      code_challenge: tChal,
+      code_challenge_method: "S256",
+      lang: "en",
+      timezone: "America/Los_Angeles",
+      action: "approve",
+    }).toString(),
+  });
+  assert.equal(tPost.status, 302, "OAuth consent must still succeed when optional timezone capture hits doc_quota");
+  const tightProfAfter = await (await fetch(`${tightSrv.base}/api/doc?path=${tightProfPath}`, {
+    headers: { Cookie: tightJar.header() },
+  })).json();
+  assert.equal(tightProfAfter.data.timezone, undefined, "profile must not exceed DOC_USER_BYTES");
+  const tightMeAfter = await (await fetch(`${tightSrv.base}/api/me`, { headers: { Cookie: tightJar.header() } })).json();
+  assert.equal(tightMeAfter.timezone, null, "user_timezones must stay empty (no desync) when profile write exceeds DOC_USER_BYTES");
+
+  // --- Item 2 (Playwright Chromium): First-time Setup never overwrites a newer connector-saved timezone ---
+  const pw = loadPlaywright();
+  if (!pw) {
+    assert.notEqual(process.env.REQUIRE_PLAYWRIGHT, "1", "Playwright required when REQUIRE_PLAYWRIGHT=1");
+    return;
+  }
+  const browser = await pw.chromium.launch({ executablePath: pw.executablePath, headless: true });
+  t.after(() => browser.close());
+
+  async function runSetupRaceScenario({ email, initialOAuthTz, midSetupConnectorTz, expectedFinalTz }) {
+    const u = await signUp(email, "R2SetupPass123!");
+    const oa = await oauthFlow({ timezone: initialOAuthTz, existingJar: u.jar, action: "approve" });
+    const ctx = await browser.newContext({ timezoneId: "America/Los_Angeles", viewport: { width: 390, height: 844 }, locale: "en-US" });
+    t.after(() => ctx.close());
+    await ctx.addCookies([...u.jar.map.entries()].map(([name, value]) => ({ name, value, url: srv.base })));
+    const page = await ctx.newPage();
+    await page.goto(`${srv.base}/?lang=en`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#f-age", { timeout: 10000 });
+
+    if (midSetupConnectorTz) {
+      const ci = await restCall(srv.base, oa.tok.access_token, "POST", "/api/connector/v1/checkin", {
+        weight: 74.2,
+        timezone: midSetupConnectorTz,
+      });
+      assert.equal(ci.status, 200);
+      assert.equal(ci.body.timezone, midSetupConnectorTz);
+    }
+
+    await page.fill("#f-age", "31");
+    await page.fill("#f-height", "178");
+    await page.fill("#f-weight", "74");
+    await page.click('#setup button[type="submit"]');
+    await page.waitForSelector("#tabs:not([hidden])", { timeout: 10000 });
+
+    const prof = await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${u.me.id}/app/app/profile`)}`, {
+      headers: { Cookie: u.jar.header() },
+    })).json();
+    const meAfter = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: u.jar.header() } })).json();
+    assert.equal(prof.data.timezone, expectedFinalTz, `${email}: profile.timezone expected ${expectedFinalTz}`);
+    assert.equal(meAfter.timezone, expectedFinalTz, `${email}: /api/me timezone expected ${expectedFinalTz}`);
+  }
+
+  // Case 2A: Brussels cached on Setup open -> Connector switches to Asia/Tokyo -> Setup submit keeps Asia/Tokyo
+  await runSetupRaceScenario({
+    email: "r2-race-brussels-tokyo@example.com",
+    initialOAuthTz: "Europe/Brussels",
+    midSetupConnectorTz: "Asia/Tokyo",
+    expectedFinalTz: "Asia/Tokyo",
+  });
+
+  // Case 2B: Empty cached on Setup open in Los Angeles browser -> Connector saves Asia/Tokyo -> Setup submit keeps Asia/Tokyo
+  await runSetupRaceScenario({
+    email: "r2-race-empty-tokyo@example.com",
+    initialOAuthTz: "",
+    midSetupConnectorTz: "Asia/Tokyo",
+    expectedFinalTz: "Asia/Tokyo",
+  });
+
+  // Case 2C: Empty cached on Setup open in Los Angeles browser -> No connector write -> Setup submit initializes America/Los_Angeles
+  await runSetupRaceScenario({
+    email: "r2-default-la@example.com",
+    initialOAuthTz: "",
+    midSetupConnectorTz: "",
+    expectedFinalTz: "America/Los_Angeles",
+  });
 });
