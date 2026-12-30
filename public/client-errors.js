@@ -35,6 +35,7 @@
     "client-errors.js",
     "shim.js",
     "login.js",
+    "oauthtz.js",
     "phone-rules.js",
     "privacy.js",
     "terms.js",

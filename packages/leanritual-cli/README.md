@@ -15,13 +15,15 @@ Or install globally:
 ```bash
 npm install -g https://leanritual.app/downloads/leanritual-cli.tgz
 leanritual auth login
-leanritual checkin 73.2 --unit kg --steps 9000
+leanritual checkin 73.2 --unit kg --steps 9000 --timezone America/Los_Angeles
 leanritual meal --slot breakfast --name "Oats & Whey" --kcal 480 --protein 42
 leanritual today
 leanritual log "Incline Barbell Bench Press" 60x6 60x6
 leanritual progress --days 7
 leanritual feedback "Love the 7-day trend chart" --kind praise
 ```
+
+When `--date` and `--timezone` are omitted, `leanritual` automatically detects your local IANA timezone (`LEANRITUAL_TIMEZONE` or OS clock) so `"today"` matches your local calendar date.
 
 ## Remote MCP
 
