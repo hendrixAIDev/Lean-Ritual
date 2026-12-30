@@ -3430,6 +3430,9 @@ function detectBrowserTimezone(){
   try { return validTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone); }
   catch { return null; }
 }
+function savedHostTimezone(){
+  return validTimezone(S?.hostUser?.timezone);
+}
 const weightUnitOf = (p = S?.profile) => validWeightUnit(p?.weightUnit) || "kg";
 function getWeightUnit(p = S?.profile){
   if ((S?.editing || !S?.profile) && validWeightUnit(S?.setupUi?.weightUnit)) return S.setupUi.weightUnit;
@@ -5847,7 +5850,7 @@ async function loadAll(){
     if (S.profile && hasPendingExNotes() && S.cloud && S.store && (typeof navigator === "undefined" || navigator.onLine !== false)) {
       flushPendingExNotes({ silent: true }).catch(() => {});
     }
-    if (S.profile && !validTimezone(S.profile.timezone) && S.uid && S.tzSyncAttemptedUid !== S.uid && S.cloud && S.store && !S.consentRequired && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+    if (S.profile && !validTimezone(S.profile.timezone) && !savedHostTimezone() && !S.hostUser?.isHandoff && S.uid && S.tzSyncAttemptedUid !== S.uid && S.cloud && S.store && !S.consentRequired && (typeof navigator === "undefined" || navigator.onLine !== false)) {
       S.tzSyncAttemptedUid = S.uid;
       const browserTz = detectBrowserTimezone();
       if (browserTz) {
@@ -5859,6 +5862,9 @@ async function loadAll(){
         }).then(saved => {
           if (saved && S.profile && !validTimezone(S.profile.timezone)) {
             S.profile.timezone = validTimezone(saved.timezone) || browserTz;
+          }
+          if (saved && S.hostUser && !validTimezone(S.hostUser.timezone)) {
+            S.hostUser.timezone = validTimezone(saved.timezone) || browserTz;
           }
         }).catch(() => {});
       }
@@ -7063,7 +7069,8 @@ async function submitSetup(form){
   };
   const today = todayStr();
   const chosenLang = validLang(S.explicitLang) || readPendingLang();
-  const browserTz = detectBrowserTimezone();
+  const hostSavedTz = savedHostTimezone();
+  const browserTz = !S.hostUser?.isHandoff ? detectBrowserTimezone() : null;
   const pendingGuide = prev.startDate ? readGuidePending() : null;
   const prevRoutineIds = new Set((prev.customRoutines || []).map(r => r?.id).filter(Boolean));
   const apply = p => {
@@ -7072,7 +7079,9 @@ async function submitSetup(form){
       if (!prevRoutineIds.has(rt.id)) pinLegacyExEditTombstonesForExercises(p, rt.id, rt.exercises);
     }
     if (chosenLang) p.lang = chosenLang;
-    if (!validTimezone(p.timezone) && browserTz) p.timezone = browserTz;
+    const preservedTz = validTimezone(p.timezone) || hostSavedTz;
+    if (preservedTz) p.timezone = preservedTz;
+    else if (browserTz) p.timezone = browserTz;
     if (!prev.startDate && typeof p.guideDismissed !== "boolean") p.guideDismissed = false;
     else if (pendingGuide && readGuidePending()?.id === pendingGuide.id) p.guideDismissed = pendingGuide.state === "dismissed";
     p.startDate = p.startDate || today; p.kcalAdjust = p.kcalAdjust || 0; p.deloadEvery = p.deloadEvery || 9; p.schema = SCHEMA_VERSION;

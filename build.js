@@ -4,7 +4,12 @@
 // 2) 去掉 Google Fonts（国内打不开会拖慢首屏；页面字体有系统字体兜底）
 // 3) HEIC 转换库改从本站 /vendor 加载
 "use strict";
-const fs = require("node:fs"), path = require("node:path");
+const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+function writeFileAtomic(destPath, data) {
+  const tmp = `${destPath}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, destPath);
+}
 const src = fs.readFileSync(path.join(__dirname, "app", "index.html"), "utf8");
 // Copy pinned dependencies from npm's integrity-checked installation.
 const vendorDir = path.join(__dirname, "public/vendor");
@@ -38,7 +43,7 @@ for (const asset of ["vendor/heic2any-worker.js", "vendor/heic2any.min.js", "ocr
   "ocr/tesseract-core-relaxedsimd-lstm.wasm.js", "ocr/eng.traineddata.gz.wasm", "ocr/chi_sim.traineddata.gz.wasm"]) {
   if (!fs.existsSync(path.join(__dirname, "public", asset))) throw new Error("Missing runtime asset: " + asset);
 }
-fs.writeFileSync(path.join(__dirname, "public", "index.html"), out);
+writeFileAtomic(path.join(__dirname, "public", "index.html"), out);
 console.log("已生成 public/index.html");
 
 // Deterministically package the zero-dependency leanritual CLI tarball for cold `npx --yes https://leanritual.app/downloads/leanritual-cli.tgz`.
@@ -85,7 +90,7 @@ const cliTarGz = buildDeterministicTarGz([
   { name: "package/bin/leanritual.js", mode: 0o755, data: cliBin },
   { name: "package/package.json", mode: 0o644, data: cliPkgJson },
 ]);
-fs.writeFileSync(path.join(cliDownloadDir, "leanritual-cli.tgz"), cliTarGz);
+writeFileAtomic(path.join(cliDownloadDir, "leanritual-cli.tgz"), cliTarGz);
 
 // Bind CSP to the final emitted bytes, including inlined/rewritten assets.
 // Non-executable JSON-LD data blocks (<script type="application/ld+json">) are excluded from script-src hashes.
@@ -97,4 +102,4 @@ for (const name of ["index.html", "landing.html", "login.html", "privacy.html", 
     if (isExecutableInlineScript(match[1])) hashes.add("'sha256-" + require("node:crypto").createHash("sha256").update(match[2].replace(/\r\n?/g, "\n")).digest("base64") + "'");
   }
 }
-fs.writeFileSync(path.join(__dirname, "public", "csp-hashes.json"), JSON.stringify([...hashes]) + "\n");
+writeFileAtomic(path.join(__dirname, "public", "csp-hashes.json"), JSON.stringify([...hashes]) + "\n");

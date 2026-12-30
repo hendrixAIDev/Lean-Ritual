@@ -85,7 +85,7 @@ async function freePort() {
   });
 }
 
-async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.000Z") {
+async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.000Z", { docQuotaOpts = null } = {}) {
   let currentNowMs = Date.parse(initialNowIso);
   const nowFn = () => currentNowMs;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-tz-harness-"));
@@ -114,7 +114,7 @@ async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.00
   };
 
   const accountData = createAccountData(db, dir);
-  const docQuota = createDocQuota(db, docQuotaOptions());
+  const docQuota = createDocQuota(db, docQuotaOpts || docQuotaOptions());
   const aiCredits = createAiCredits(db, { freeDailyCap: 12 });
   const feedback = createFeedback(db, dir, { accountData, now: nowFn });
 
@@ -174,16 +174,20 @@ async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.00
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  function mintShadowToken(scope = "fitness:read fitness:write feedback:write") {
-    const uid = "sh_" + crypto.randomBytes(6).toString("hex");
-    const user = { id: uid, username: uid, isShadow: true, emailVerified: false, consentVersion: CONSENT_VERSION };
-    users.set(uid, user);
+  function mintTokenForUser(uid, scope = "fitness:read fitness:write feedback:write") {
     const rawToken = "lra_" + crypto.randomBytes(24).toString("base64url");
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
     db.prepare(
       "INSERT INTO oauth_tokens (token_hash, grant_id, client_id, uid, scope, expires_at, revoked_at, owner_proof_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)"
-    ).run(tokenHash, "gr_" + uid, "cl_test", uid, scope, currentNowMs + 86400 * 1000 * 365, new Date(currentNowMs).toISOString());
-    return { uid, user, token: rawToken };
+    ).run(tokenHash, "gr_" + uid + "_" + crypto.randomBytes(4).toString("hex"), "cl_test", uid, scope, currentNowMs + 86400 * 1000 * 365, new Date(currentNowMs).toISOString());
+    return rawToken;
+  }
+
+  function mintShadowToken(scope = "fitness:read fitness:write feedback:write") {
+    const uid = "sh_" + crypto.randomBytes(6).toString("hex");
+    const user = { id: uid, username: uid, isShadow: true, emailVerified: false, consentVersion: CONSENT_VERSION };
+    users.set(uid, user);
+    return { uid, user, token: mintTokenForUser(uid, scope) };
   }
 
   return {
@@ -195,6 +199,7 @@ async function startInjectableHarness(t, initialNowIso = "2026-12-30T01:30:00.00
       currentNowMs = typeof isoOrMs === "number" ? isoOrMs : Date.parse(isoOrMs);
     },
     mintShadowToken,
+    mintTokenForUser,
   };
 }
 
@@ -546,9 +551,9 @@ test("Invalid timezone fails closed (400 invalid_timezone on REST, isError=true 
   const docsAfter = h.db.prepare("SELECT COUNT(*) AS n FROM docs WHERE uid = ?").get(u.uid).n;
   assert.equal(docsAfter, docsBefore, "Rejected timezone calls must perform zero DB writes");
 
-  // 3. Explicit UTC saves timezone so subsequent call omits fallback hint!
+  // 3. Explicit UTC on a write tool saves timezone so subsequent call omits fallback hint!
   const uUtc = h.mintShadowToken();
-  const cUtc1 = await mcpToolCall(h.base, uUtc.token, "get_today_workout", { timezone: "UTC" });
+  const cUtc1 = await mcpToolCall(h.base, uUtc.token, "log_checkin", { weight: 72.5, timezone: "UTC" });
   assert.equal(cUtc1.body.result.structuredContent.timezone, "UTC");
   assert.equal(cUtc1.body.result.structuredContent.timezone_source, "request");
   assert.equal(cUtc1.body.result.structuredContent.timezone_hint, undefined);
@@ -579,9 +584,12 @@ test("Invalid timezone fails closed (400 invalid_timezone on REST, isError=true 
 });
 
 test("CLI bin/leanritual.js and unpacked public/downloads/leanritual-cli.tgz validate --timezone locally (<500ms, 0 HTTP) and auto-detect local timezone", async t => {
-  // Ensure fresh tarball exists for unpacked CLI checks
-  const buildRes = spawnSync(process.execPath, ["build.js"], { cwd: ROOT, encoding: "utf8" });
-  assert.equal(buildRes.status, 0, buildRes.stderr);
+  // Build tarball only if not already built by `npm run build`
+  const tgzPath = path.join(ROOT, "public/downloads/leanritual-cli.tgz");
+  if (!fs.existsSync(tgzPath)) {
+    const buildRes = spawnSync(process.execPath, ["build.js"], { cwd: ROOT, encoding: "utf8" });
+    assert.equal(buildRes.status, 0, buildRes.stderr);
+  }
 
   const unpackDir = fs.mkdtempSync(path.join(os.tmpdir(), "lr-cli-tz-unpack-"));
   t.after(() => fs.rmSync(unpackDir, { recursive: true, force: true }));
@@ -612,6 +620,9 @@ test("CLI bin/leanritual.js and unpacked public/downloads/leanritual-cli.tgz val
     ["progress", "--timezone", "A".repeat(65)],
     ["today", "--timezone"],
     ["log", "--json", '{"timezone":"Mars/Olympus","exercises":[{"name":"Bench","sets":[{"weight":80,"reps":5}]}]}'],
+    ["log", "--json", '{"date":"","exercises":[{"name":"Bench","sets":[{"weight":80,"reps":5}]}]}'],
+    ["log", "--json", '{"date":123,"exercises":[{"name":"Bench","sets":[{"weight":80,"reps":5}]}]}'],
+    ["log", "--json", '{"date":false,"exercises":[{"name":"Bench","sets":[{"weight":80,"reps":5}]}]}'],
   ];
 
   for (const bin of bins) {
@@ -626,8 +637,28 @@ test("CLI bin/leanritual.js and unpacked public/downloads/leanritual-cli.tgz val
       assert.equal(res.status, 1, `Expected exit 1 for ${bin} ${args.join(" ")} (stderr=${res.stderr})`);
       assert.ok(elapsed < 500, `Expected local fast-fail (<500ms) for ${args.join(" ")}, got ${elapsed}ms`);
     }
+    // Fix 8: Explicit invalid LEANRITUAL_TIMEZONE env var MUST fail closed locally with exit 1 & 0 HTTP requests!
+    for (const args of [
+      ["checkin", "74"],
+      ["today"],
+      ["log", "--json", '{"date":null,"exercises":[{"name":"Bench","sets":[{"weight":80,"reps":5}]}]}'],
+    ]) {
+      const resEnv = spawnSync(process.execPath, [bin, ...args], {
+        env: {
+          PATH: process.env.PATH,
+          HOME: unpackDir,
+          LEANRITUAL_TOKEN: "dummy",
+          LEANRITUAL_BASE_URL: trapBase,
+          LEANRITUAL_TIMEZONE: "Mars/Olympus",
+        },
+        encoding: "utf8",
+        timeout: 3000,
+      });
+      assert.equal(resEnv.status, 1, `Expected exit 1 for invalid LEANRITUAL_TIMEZONE on ${args.join(" ")}`);
+      assert.match(resEnv.stderr, /LEANRITUAL_TIMEZONE/);
+    }
   }
-  assert.equal(trapHits, 0, "Invalid --timezone must make zero network requests");
+  assert.equal(trapHits, 0, "Invalid --timezone / LEANRITUAL_TIMEZONE / date must make zero network requests");
 
   // Live CLI against injectable-clock server at 2026-12-30T05:30:00.000Z (21:30 America/Los_Angeles -> 2026-12-29)
   // Note: must use async spawn (not spawnSync) so the in-process HTTP server's event loop stays responsive!
@@ -680,6 +711,24 @@ test("CLI bin/leanritual.js and unpacked public/downloads/leanritual-cli.tgz val
     const rProg = await runCliAsync(bin, ["progress", "--days", "14", "--json"], envAuto);
     assert.equal(rProg.status, 0, rProg.stderr);
     assert.equal(JSON.parse(rProg.stdout).endDate, "2026-12-29");
+
+    // Fix 8: log --json with date:null attaches local OS/env timezone (logging onto 2026-12-29, NOT 2026-12-30 UTC!)
+    const uNullDate = h.mintShadowToken();
+    const rNullDate = await runCliAsync(
+      bin,
+      ["log", "--json", '{"date":null,"exercises":[{"name":"Bench Press","sets":[{"weight":80,"reps":5}]}]}', "--json"],
+      {
+        PATH: process.env.PATH,
+        HOME: unpackDir,
+        LEANRITUAL_TOKEN: uNullDate.token,
+        LEANRITUAL_BASE_URL: h.base,
+        TZ: "America/Los_Angeles",
+      }
+    );
+    assert.equal(rNullDate.status, 0, rNullDate.stderr);
+    const nullDateJson = JSON.parse(rNullDate.stdout);
+    assert.equal(nullDateJson.date, "2026-12-29");
+    assert.equal(nullDateJson.timezone, "America/Los_Angeles");
   }
 });
 
@@ -879,4 +928,332 @@ test("Real server.js E2E: /openapi.json timezone schema, /api/doc profile timezo
   const filledTz = await page.locator('input[name="timezone"]').first().inputValue();
   assert.equal(filledTz, "America/Los_Angeles", "oauthtz.js must auto-fill hidden timezone input under strict CSP");
   assert.deepEqual(errors, [], "Zero CSP/console/page errors on /oauth/authorize");
+});
+
+test("Round 1 fixes: read-only scope never mutates timezone, atomic quota rollback, future-date bounds & historical detectStalledLifts ceiling", async t => {
+  // --- Fix 1: Read-only tools & REST GET never mutate saved timezone ---
+  const h = await startInjectableHarness(t, "2026-12-30T05:30:00.000Z");
+  const rw = h.mintShadowToken("fitness:read fitness:write");
+  const initPlan = await restCall(h.base, rw.token, "POST", "/api/connector/v1/plan/adjust", {
+    sex: "m", age: 30, heightCm: 178, weight: 75, weightUnit: "kg", goal: "cut", timezone: "Europe/Brussels",
+  });
+  assert.equal(initPlan.status, 200);
+  assert.equal(initPlan.body.profile.timezone, "Europe/Brussels");
+
+  const readOnlyTok = h.mintTokenForUser(rw.uid, "fitness:read");
+
+  // Call ALL 3 read endpoints via both MCP and REST GET with timezone=America/Los_Angeles
+  for (const [toolName, restPath] of [
+    ["get_today_workout", "/api/connector/v1/workout/today"],
+    ["get_progress_summary", "/api/connector/v1/progress"],
+    ["get_14d_review_context", "/api/connector/v1/review-context"],
+  ]) {
+    const mRes = await mcpToolCall(h.base, readOnlyTok, toolName, { timezone: "America/Los_Angeles" });
+    assert.equal(mRes.body.result.isError, false);
+    assert.equal(mRes.body.result.structuredContent.timezone, "America/Los_Angeles");
+    assert.equal(mRes.body.result.structuredContent.timezone_source, "request");
+    assert.equal(mRes.body.result.structuredContent.date, "2026-12-29");
+    if (toolName === "get_14d_review_context") {
+      assert.equal(mRes.body.result.structuredContent.profile.timezone, "Europe/Brussels", "saved profile timezone must stay Europe/Brussels");
+    }
+
+    const rRes = await restCall(h.base, readOnlyTok, "GET", restPath, { timezone: "America/Los_Angeles" });
+    assert.equal(rRes.status, 200);
+    assert.equal(rRes.body.timezone, "America/Los_Angeles");
+    assert.equal(rRes.body.timezone_source, "request");
+    assert.equal(rRes.body.date, "2026-12-29");
+  }
+
+  // Verify BOTH SQLite stores (user_timezones & docs profile) remain Europe/Brussels!
+  const tzRow = h.db.prepare("SELECT timezone FROM user_timezones WHERE uid = ?").get(rw.uid);
+  const profDoc = JSON.parse(h.db.prepare("SELECT data FROM docs WHERE path = ?").get(`data/users/${rw.uid}/app/app/profile`).data);
+  assert.equal(tzRow.timezone, "Europe/Brussels", "user_timezones must NOT be mutated by read-only calls");
+  assert.equal(profDoc.timezone, "Europe/Brussels", "profile.timezone must NOT be mutated by read-only calls");
+
+  // Verify OpenAPI / MCP differentiate read vs write timezone descriptions
+  const oapi = await (await fetch(`${h.base}/openapi.json`)).json();
+  const readDesc = oapi.paths["/api/connector/v1/workout/today"].get.parameters.find(p => p.name === "timezone").description;
+  const writeDesc = oapi.paths["/api/connector/v1/checkin"].post.requestBody.content["application/json"].schema.properties.timezone.description;
+  assert.match(readDesc, /without modifying saved account preferences/i);
+  assert.match(writeDesc, /saves it to your profile/i);
+
+  // --- Fix 5: Atomic rollback on 413 doc_quota (DOC_USER_COUNT=1 and near-byte-limit profile) ---
+  const hCount = await startInjectableHarness(t, "2026-12-30T05:30:00.000Z", {
+    docQuotaOpts: { userCount: 1, userBytes: 50 * 1024 * 1024, writePerMin: 240 },
+  });
+  const uCount = hCount.mintShadowToken();
+  const initCount = await restCall(hCount.base, uCount.token, "POST", "/api/connector/v1/plan/adjust", {
+    goal: "cut", timezone: "UTC",
+  });
+  assert.equal(initCount.status, 200);
+  // 2nd doc (day checkin) exceeds DOC_USER_COUNT=1 -> 413 doc_quota; BOTH user_timezones and profile.timezone MUST stay UTC!
+  const failCount = await restCall(hCount.base, uCount.token, "POST", "/api/connector/v1/checkin", {
+    weight: 74.0, timezone: "America/Los_Angeles",
+  });
+  assert.equal(failCount.status, 413);
+  assert.equal(failCount.body.error, "doc_quota");
+  assert.equal(hCount.db.prepare("SELECT timezone FROM user_timezones WHERE uid = ?").get(uCount.uid).timezone, "UTC");
+  assert.equal(JSON.parse(hCount.db.prepare("SELECT data FROM docs WHERE path = ?").get(`data/users/${uCount.uid}/app/app/profile`).data).timezone, "UTC");
+
+  // Near-byte-limit profile: growing "UTC" -> "America/Los_Angeles" (+16 bytes) trips 413 doc_quota -> atomic rollback!
+  const probeProfile = JSON.parse(hCount.db.prepare("SELECT data FROM docs WHERE path = ?").get(`data/users/${uCount.uid}/app/app/profile`).data);
+  const exactBytes = Buffer.byteLength(JSON.stringify(probeProfile));
+  const hBytes = await startInjectableHarness(t, "2026-12-30T05:30:00.000Z", {
+    docQuotaOpts: { userCount: 100, userBytes: exactBytes + 5, writePerMin: 240 },
+  });
+  const uBytes = hBytes.mintShadowToken();
+  const initBytes = await restCall(hBytes.base, uBytes.token, "POST", "/api/connector/v1/plan/adjust", {
+    goal: "cut", timezone: "UTC",
+  });
+  assert.equal(initBytes.status, 200);
+  const failBytes = await restCall(hBytes.base, uBytes.token, "POST", "/api/connector/v1/checkin", {
+    weight: 74.0, timezone: "America/Los_Angeles",
+  });
+  assert.equal(failBytes.status, 413);
+  assert.equal(failBytes.body.error, "doc_quota");
+  assert.equal(hBytes.db.prepare("SELECT timezone FROM user_timezones WHERE uid = ?").get(uBytes.uid).timezone, "UTC");
+  assert.equal(JSON.parse(hBytes.db.prepare("SELECT data FROM docs WHERE path = ?").get(`data/users/${uBytes.uid}/app/app/profile`).data).timezone, "UTC");
+
+  // --- Fix 7: Future-date upper bounds & historical detectStalledLifts ceiling ---
+  h.setNow("2027-01-01T05:00:00.000Z"); // 2026-12-31 21:00 America/Los_Angeles
+  const uBound = h.mintShadowToken();
+  await restCall(h.base, uBound.token, "POST", "/api/connector/v1/plan/adjust", { goal: "cut", timezone: "America/Los_Angeles" });
+
+  // All 4 writes + 2 historical read tools MUST reject 2027-01-01 at 2026-12-31 21:00 LA!
+  for (const [method, ep, body] of [
+    ["POST", "/api/connector/v1/checkin", { weight: 74, date: "2027-01-01" }],
+    ["POST", "/api/connector/v1/meals", { slot: "dinner", name: "Steak", kcal: 600, proteinG: 50, date: "2027-01-01" }],
+    ["POST", "/api/connector/v1/workout/sets", { date: "2027-01-01", exercises: [{ name: "Bench", sets: [{ weight: 80, reps: 5 }] }] }],
+    ["POST", "/api/connector/v1/plan/adjust", { goal: "maintain", date: "2027-01-01" }],
+    ["GET", "/api/connector/v1/progress", { endDate: "2027-01-01" }],
+    ["GET", "/api/connector/v1/review-context", { endDate: "2027-01-01" }],
+  ]) {
+    const r = await restCall(h.base, uBound.token, method, ep, body);
+    assert.equal(r.status, 400, `${method} ${ep} must reject future date 2027-01-01`);
+    assert.equal(r.body.error, "future_date_not_allowed");
+  }
+  const mFuture = await mcpToolCall(h.base, uBound.token, "log_checkin", { weight: 74, date: "2027-01-01" });
+  assert.equal(mFuture.body.result.isError, true);
+  assert.equal(mFuture.body.result.structuredContent.error, "future_date_not_allowed");
+
+  // get_today_workout allows up to +14 days preview (2027-01-14) and rejects +15 days (2027-01-15)
+  assert.equal((await restCall(h.base, uBound.token, "GET", "/api/connector/v1/workout/today", { date: "2027-01-14" })).status, 200);
+  const farPreview = await restCall(h.base, uBound.token, "GET", "/api/connector/v1/workout/today", { date: "2027-01-15" });
+  assert.equal(farPreview.status, 400);
+  assert.equal(farPreview.body.error, "future_date_not_allowed");
+
+  // utc_fallback caps at Pacific/Kiritimati (UTC+14): at 2026-12-29T23:30:00Z, 2026-12-30 is allowed, 2026-12-31 is rejected!
+  h.setNow("2026-12-29T23:30:00.000Z");
+  const uFallback = h.mintShadowToken();
+  assert.equal((await restCall(h.base, uFallback.token, "POST", "/api/connector/v1/checkin", { weight: 73, date: "2026-12-30" })).status, 200);
+  const fbTooFar = await restCall(h.base, uFallback.token, "POST", "/api/connector/v1/checkin", { weight: 73, date: "2026-12-31" });
+  assert.equal(fbTooFar.status, 400);
+  assert.equal(fbTooFar.body.error, "future_date_not_allowed");
+
+  // detectStalledLifts ceiling: 2 workouts through Dec 27 + 3rd on Dec 28 must NOT flag a stall when endDate=2026-12-27!
+  const uStall = h.mintShadowToken();
+  for (const dt of ["2026-12-26", "2026-12-27", "2026-12-28"]) {
+    const wr = await restCall(h.base, uStall.token, "POST", "/api/connector/v1/workout/sets", {
+      date: dt,
+      exercises: [{ name: "Barbell Bench Press", sets: [{ weight: 80, reps: 5 }] }],
+    });
+    assert.equal(wr.status, 200);
+  }
+  const prog27 = await restCall(h.base, uStall.token, "GET", "/api/connector/v1/progress", { endDate: "2026-12-27" });
+  const rev27 = await restCall(h.base, uStall.token, "GET", "/api/connector/v1/review-context", { endDate: "2026-12-27" });
+  assert.deepEqual(prog27.body.training.stalledLifts, [], "Dec 28 session must NOT leak into Dec 27 summary stall detection");
+  assert.deepEqual(rev27.body.summary.training.stalledLifts, [], "Dec 28 session must NOT leak into Dec 27 review stall detection");
+
+  const prog28 = await restCall(h.base, uStall.token, "GET", "/api/connector/v1/progress", { endDate: "2026-12-28" });
+  assert.equal(prog28.body.training.stalledLifts.length, 1, "Dec 28 summary should detect the 3-session stall");
+});
+
+test("Round 1 fixes (real server.js + Playwright): shadow merge preserves table-only target timezone, first-time Setup preserves stored timezone, and /r/<token> handoff viewer never mutates timezone", { timeout: 60000 }, async t => {
+  const srv = await startRealServer(t);
+
+  async function signUp(email, password) {
+    const jar = new CookieJar();
+    const res = await fetch(`${srv.base}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: srv.base },
+      body: JSON.stringify({
+        email,
+        password,
+        name: "R1 User",
+        callbackURL: "/?verified=1",
+        consentTerms: true,
+        consentSensitiveCrossBorder: true,
+        agreedConsentVersion: CONSENT_VERSION,
+      }),
+    });
+    assert.equal(res.status, 200);
+    jar.ingest(res);
+    const me = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: jar.header() } })).json();
+    return { jar, me };
+  }
+
+  async function oauthFlow({ timezone = "", existingJar = null, action = "shadow" }) {
+    const redirectUri = "https://claude.ai/api/mcp/auth_callback";
+    const reg = await (await fetch(`${srv.base}/oauth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "R1 Client", redirect_uris: [redirectUri], token_endpoint_auth_method: "none" }),
+    })).json();
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const jar = existingJar || new CookieJar();
+    const getRes = await fetch(
+      `${srv.base}/oauth/authorize?client_id=${encodeURIComponent(reg.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=fitness:read+fitness:write&state=r1&code_challenge=${challenge}&code_challenge_method=S256&lang=en`,
+      { headers: jar.header() ? { Cookie: jar.header() } : {} }
+    );
+    assert.equal(getRes.status, 200);
+    jar.ingest(getRes);
+    const html = await getRes.text();
+    const csrf = html.match(/name="csrf_token"\s+value="([^"]+)"/)[1];
+    const postRes = await fetch(`${srv.base}/oauth/authorize`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: jar.header(), Origin: srv.base },
+      body: new URLSearchParams({
+        csrf_token: csrf,
+        client_id: reg.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        scope: "fitness:read fitness:write",
+        state: "r1",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        lang: "en",
+        timezone,
+        action,
+      }).toString(),
+    });
+    assert.equal(postRes.status, 302);
+    jar.ingest(postRes);
+    const code = new URL(postRes.headers.get("location")).searchParams.get("code");
+    const tok = await (await fetch(`${srv.base}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: reg.client_id,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }).toString(),
+    })).json();
+    return { jar, tok };
+  }
+
+  // --- Fix 3A: Target user with America/Los_Angeles ONLY in user_timezones (no profile doc) merges shadow with Europe/Brussels profile ---
+  const targetUser = await signUp("r1-target-la@example.com", "R1TargetPass123!");
+  const targetOAuth = await oauthFlow({ timezone: "America/Los_Angeles", existingJar: targetUser.jar, action: "approve" });
+  const targetMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: targetUser.jar.header() } })).json();
+  assert.equal(targetMe.timezone, "America/Los_Angeles", "/api/me must expose table-only stored timezone");
+
+  // Shadow has an initialized profile with Europe/Brussels
+  const shadowBrussels = await oauthFlow({ timezone: "Europe/Brussels", action: "shadow" });
+  const shInit = await restCall(srv.base, shadowBrussels.tok.access_token, "POST", "/api/connector/v1/plan/adjust", {
+    sex: "m", age: 28, heightCm: 175, weight: 74, goal: "cut", timezone: "Europe/Brussels",
+  });
+  assert.equal(shInit.status, 200);
+
+  // Merge shadow into targetUser -> BOTH user_timezones AND merged profile.timezone MUST stay America/Los_Angeles!
+  const mergeRes = await fetch(`${srv.base}/api/account/merge-shadow`, {
+    method: "POST",
+    headers: { Cookie: shadowBrussels.jar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: "r1-target-la@example.com", password: "R1TargetPass123!" }),
+  });
+  assert.equal(mergeRes.status, 200);
+
+  const afterMergeToday = await restCall(srv.base, targetOAuth.tok.access_token, "GET", "/api/connector/v1/workout/today");
+  assert.equal(afterMergeToday.status, 200);
+  assert.equal(afterMergeToday.body.timezone, "America/Los_Angeles");
+  const mergedProf = await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${targetUser.me.id}/app/app/profile`)}`, {
+    headers: { Cookie: targetUser.jar.header() },
+  })).json();
+  assert.equal(mergedProf.data.timezone, "America/Los_Angeles", "merged profile.timezone must preserve target account's America/Los_Angeles");
+
+  // --- Fix 4 (HTTP + Playwright): /r/<token> receipt viewer must NEVER mutate utc_fallback shadow account timezone ---
+  const utcShadow = await oauthFlow({ timezone: "", action: "shadow" });
+  // Initialize profile WITHOUT timezone so shadow stays utc_fallback
+  const utcInit = await restCall(srv.base, utcShadow.tok.access_token, "POST", "/api/connector/v1/plan/adjust", {
+    sex: "m", age: 30, heightCm: 176, weight: 73, goal: "cut",
+  });
+  assert.equal(utcInit.status, 200);
+  assert.equal(utcInit.body.timezone_source, "utc_fallback");
+  const receiptUrl = utcInit.body.receiptUrl;
+  assert.ok(receiptUrl.startsWith(`${srv.base}/r/`));
+
+  // Direct HTTP handoff session attempting PUT /api/doc to set timezone -> 403 handoff_session_restricted!
+  const utcInit2 = await restCall(srv.base, utcShadow.tok.access_token, "POST", "/api/connector/v1/checkin", { weight: 73.1 });
+  const hJar = new CookieJar();
+  const rHop = await fetch(utcInit2.body.receiptUrl, { redirect: "manual" });
+  assert.equal(rHop.status, 303);
+  hJar.ingest(rHop);
+  const hMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: hJar.header() } })).json();
+  assert.equal(hMe.isHandoff, true);
+  assert.equal(hMe.timezone, null);
+
+  const hProfPath = encodeURIComponent(`data/users/${hMe.id}/app/app/profile`);
+  const hPutTz = await fetch(`${srv.base}/api/doc?path=${hProfPath}`, {
+    method: "PUT",
+    headers: { Cookie: hJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ data: { sex: "m", age: 30, height: 176, weight: 73, timezone: "America/Los_Angeles" } }),
+  });
+  assert.equal(hPutTz.status, 403);
+  assert.equal((await hPutTz.json()).error, "handoff_session_restricted");
+
+  const hPatchTz = await fetch(`${srv.base}/api/doc?path=${hProfPath}`, {
+    method: "PATCH",
+    headers: { Cookie: hJar.header(), "X-Bojin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ data: { timezone: "America/Los_Angeles" } }),
+  });
+  assert.equal(hPatchTz.status, 403);
+  assert.equal((await hPatchTz.json()).error, "handoff_session_restricted");
+
+  // Playwright checks for Fix 3B (first-time Setup preserves stored Europe/Brussels) & Fix 4 (/r/<token> viewer keeps utc_fallback)
+  const pw = loadPlaywright();
+  if (!pw) {
+    assert.notEqual(process.env.REQUIRE_PLAYWRIGHT, "1", "Playwright required when REQUIRE_PLAYWRIGHT=1");
+    return;
+  }
+  const browser = await pw.chromium.launch({ executablePath: pw.executablePath, headless: true });
+  t.after(() => browser.close());
+
+  // Fix 4 browser check: open receiptUrl in America/Los_Angeles Chromium -> shadow stays utc_fallback!
+  const ctxHandoff = await browser.newContext({ timezoneId: "America/Los_Angeles", viewport: { width: 390, height: 844 } });
+  t.after(() => ctxHandoff.close());
+  const pageHandoff = await ctxHandoff.newPage();
+  await pageHandoff.goto(receiptUrl, { waitUntil: "networkidle" });
+  await pageHandoff.waitForSelector("#shadow-claim-banner", { timeout: 10000 });
+  await pageHandoff.waitForTimeout(500);
+  const afterView = await restCall(srv.base, utcShadow.tok.access_token, "GET", "/api/connector/v1/workout/today");
+  assert.equal(afterView.status, 200);
+  assert.equal(afterView.body.timezone, "UTC");
+  assert.equal(afterView.body.timezone_source, "utc_fallback", "opening /r/<token> in America/Los_Angeles browser must NOT mutate shadow timezone");
+  assert.ok(afterView.body.timezone_hint);
+
+  // Fix 3B browser check: registered user with Europe/Brussels in user_timezones (no profile doc) completes Setup in America/Los_Angeles browser -> keeps Europe/Brussels!
+  const setupUser = await signUp("r1-setup-be@example.com", "R1SetupPass123!");
+  await oauthFlow({ timezone: "Europe/Brussels", existingJar: setupUser.jar, action: "approve" });
+  const ctxSetup = await browser.newContext({ timezoneId: "America/Los_Angeles", viewport: { width: 390, height: 844 }, locale: "en-US" });
+  t.after(() => ctxSetup.close());
+  const cookieList = [...setupUser.jar.map.entries()].map(([name, value]) => ({ name, value, url: srv.base }));
+  await ctxSetup.addCookies(cookieList);
+  const pageSetup = await ctxSetup.newPage();
+  await pageSetup.goto(`${srv.base}/?lang=en`, { waitUntil: "networkidle" });
+  await pageSetup.waitForSelector("#f-age", { timeout: 10000 });
+  await pageSetup.fill("#f-age", "30");
+  await pageSetup.fill("#f-height", "178");
+  await pageSetup.fill("#f-weight", "75");
+  await pageSetup.click('#setup button[type="submit"]');
+  await pageSetup.waitForSelector("#tabs:not([hidden])", { timeout: 10000 });
+
+  const savedSetupProf = await (await fetch(`${srv.base}/api/doc?path=${encodeURIComponent(`data/users/${setupUser.me.id}/app/app/profile`)}`, {
+    headers: { Cookie: setupUser.jar.header() },
+  })).json();
+  assert.equal(savedSetupProf.data.timezone, "Europe/Brussels", "first-time Setup must preserve stored Europe/Brussels instead of overwriting with browser America/Los_Angeles");
+  const savedSetupMe = await (await fetch(`${srv.base}/api/me`, { headers: { Cookie: setupUser.jar.header() } })).json();
+  assert.equal(savedSetupMe.timezone, "Europe/Brussels");
 });

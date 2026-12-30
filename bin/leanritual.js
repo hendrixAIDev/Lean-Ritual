@@ -779,19 +779,15 @@ function validateTimezoneLocal(raw, label = "--timezone") {
 }
 
 function tryDetectLocalTimezone(env = process.env) {
-  const candidates = [];
-  if (typeof env.LEANRITUAL_TIMEZONE === "string" && env.LEANRITUAL_TIMEZONE.trim()) {
-    candidates.push(env.LEANRITUAL_TIMEZONE.trim());
+  if (typeof env.LEANRITUAL_TIMEZONE === "string" && env.LEANRITUAL_TIMEZONE !== "") {
+    return validateTimezoneLocal(env.LEANRITUAL_TIMEZONE, "LEANRITUAL_TIMEZONE");
   }
   try {
     const osTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (typeof osTz === "string" && osTz.trim()) candidates.push(osTz.trim());
+    if (typeof osTz === "string" && osTz.trim()) {
+      return validateTimezoneLocal(osTz.trim(), "OS timezone");
+    }
   } catch {}
-  for (const cand of candidates) {
-    try {
-      return validateTimezoneLocal(cand, "LEANRITUAL_TIMEZONE");
-    } catch {}
-  }
   return undefined;
 }
 
@@ -809,8 +805,18 @@ function validateLogPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new Error("Invalid --json payload: expected a JSON object.");
   }
-  if (body.date !== undefined) assertValidDate(body.date);
-  if (body.timezone !== undefined) body.timezone = validateTimezoneLocal(body.timezone, "timezone");
+  if (Object.prototype.hasOwnProperty.call(body, "date")) {
+    if (body.date === null || body.date === undefined) {
+      delete body.date;
+    } else if (typeof body.date !== "string") {
+      throw new Error("Invalid --json payload: date must be a YYYY-MM-DD string or null.");
+    } else {
+      assertValidDate(body.date);
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(body, "timezone") && body.timezone !== undefined) {
+    body.timezone = validateTimezoneLocal(body.timezone, "timezone");
+  }
   if (body.unit !== undefined) assertValidUnit(body.unit);
   const hasExercises = Array.isArray(body.exercises) && body.exercises.length > 0;
   const hasCardio = Boolean(body.cardio && typeof body.cardio === "object" && !Array.isArray(body.cardio));

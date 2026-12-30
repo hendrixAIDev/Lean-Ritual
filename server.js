@@ -167,6 +167,14 @@ function syncProfileTimezoneAfterWrite(docPath, uid, doc) {
   const tz = tryValidateTimezone(doc.timezone);
   if (tz) setStoredUserTimezone(db, uid, tz);
 }
+function assertHandoffMayWriteProfileTimezone(docPath, user, oldDoc, nextDoc, { deletedTimezone = false } = {}) {
+  if (!user?.isHandoff || !isProfileDocPath(docPath)) return;
+  const existingTz = tryValidateTimezone(oldDoc?.timezone) || getStoredUserTimezone(db, user.id) || null;
+  const nextTz = tryValidateTimezone(nextDoc?.timezone) || null;
+  if ((deletedTimezone && existingTz !== null) || nextTz !== existingTz) {
+    throw httpErr(403, "handoff_session_restricted", "临时直达会话不能修改账号时区设置");
+  }
+}
 
 /* ---------- AI 代理 ---------- */
 const getUserLang = user => { try { return user?.id ? getDoc(`data/users/${user.id}/app/app/profile`)?.lang : null; } catch { return null; } };
@@ -420,6 +428,8 @@ async function handle(req, res){
     }
     if (p === "/api/me" && m === "GET") {
       const credits = getCreditsStatus(user);
+      const profDoc = getDoc(`data/users/${user.id}/app/app/profile`);
+      const savedTimezone = tryValidateTimezone(profDoc?.timezone) || getStoredUserTimezone(db, user.id) || null;
       return send(res, 200, {
         id: user.id,
         username: user.username,
@@ -433,6 +443,7 @@ async function handle(req, res){
         hasPassword: Boolean(user.hasPassword),
         isShadow: Boolean(user.isShadow),
         isHandoff: Boolean(user.isHandoff),
+        timezone: savedTimezone,
         created: user.created,
         mustChange: !!user.mustChange,
         ai: aiProxy.enabled,
@@ -551,8 +562,9 @@ async function handle(req, res){
         for (const {path, before, after} of changes) {
           if (after !== undefined) {
             const next = prepareDocForWrite(path, before, after, { uid: user.id });
+            assertHandoffMayWriteProfileTimezone(path, user, before, next);
             putDoc(path, user.id, next, docQuota.writeInTransaction);
-            syncProfileTimezoneAfterWrite(path, user.id, next);
+            if (!user.isHandoff) syncProfileTimezoneAfterWrite(path, user.id, next);
             written[path] = next;
           }
         }
@@ -570,8 +582,9 @@ async function handle(req, res){
         docQuota.transaction(() => {
           const old = getDoc(dp);
           const next = prepareDocForWrite(dp, old, b.data, { uid: user.id });
+          assertHandoffMayWriteProfileTimezone(dp, user, old, next);
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
-          syncProfileTimezoneAfterWrite(dp, user.id, next);
+          if (!user.isHandoff) syncProfileTimezoneAfterWrite(dp, user.id, next);
         });
         return send(res, 200, { ok: true });
       }
@@ -586,11 +599,14 @@ async function handle(req, res){
           const deletedTimezone = !!(Object.prototype.hasOwnProperty.call(b.data, "timezone") && b.data.timezone && typeof b.data.timezone === "object" && b.data.timezone.__delete__ === true);
           const merged = mergeDoc(old, b.data);
           const next = prepareDocForWrite(dp, old, merged, { deletedExNotes, deletedTimezone, uid: user.id });
+          assertHandoffMayWriteProfileTimezone(dp, user, old, next, { deletedTimezone });
           putDoc(dp, user.id, next, docQuota.writeInTransaction);
-          if (deletedTimezone && isProfileDocPath(dp)) {
-            db.prepare("DELETE FROM user_timezones WHERE uid = ?").run(user.id);
-          } else {
-            syncProfileTimezoneAfterWrite(dp, user.id, next);
+          if (!user.isHandoff) {
+            if (deletedTimezone && isProfileDocPath(dp)) {
+              db.prepare("DELETE FROM user_timezones WHERE uid = ?").run(user.id);
+            } else {
+              syncProfileTimezoneAfterWrite(dp, user.id, next);
+            }
           }
         });
         return send(res, 200, { ok: true });

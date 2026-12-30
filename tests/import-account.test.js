@@ -514,3 +514,65 @@ test('legacy import <username> <dir> remains working unchanged', async t => {
     inspect.close();
   }
 });
+
+test('import-account strictly validates profile/meta timezone and reconciles user_timezones atomically', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ritual-import-tz-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const dataDir = path.join(tmp, 'data');
+  const env = makeEnv(dataDir);
+
+  const owner1 = await createAuthAccount(dataDir, 'tz-imp-1@example.com', { verify: true });
+  const owner2 = await createAuthAccount(dataDir, 'tz-imp-2@example.com', { verify: true });
+
+  // 1. Invalid profile.timezone ("Mars/Olympus") MUST be rejected cleanly with zero writes
+  const badExport = path.join(tmp, 'bad-tz-export');
+  fs.mkdirSync(path.join(badExport, 'docs', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(badExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 72, timezone: 'Mars/Olympus' }));
+  const badRes = runCli(['import-account', '--email', owner1.email, badExport], env);
+  assert.notEqual(badRes.status, 0);
+  assert.match(badRes.stderr, /timezone/i);
+
+  // Invalid account.json metadata timezone MUST also be rejected
+  const badMetaExport = path.join(tmp, 'bad-meta-export');
+  fs.mkdirSync(path.join(badMetaExport, 'docs', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(badMetaExport, 'account.json'), JSON.stringify({ timezone: 'Mars/Olympus' }));
+  fs.writeFileSync(path.join(badMetaExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 72 }));
+  const badMetaRes = runCli(['import-account', '--email', owner1.email, badMetaExport], env);
+  assert.notEqual(badMetaRes.status, 0);
+  assert.match(badMetaRes.stderr, /timezone/i);
+
+  // Seed stale pre-existing user_timezones = America/Los_Angeles for both owners
+  const seedDb = new DatabaseSync(path.join(dataDir, 'bojin.db'));
+  seedDb.exec(`
+    CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, uid TEXT NOT NULL, parent TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS blobs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS user_timezones (uid TEXT PRIMARY KEY, timezone TEXT NOT NULL, updated_at TEXT NOT NULL);
+  `);
+  seedDb.prepare("INSERT OR REPLACE INTO user_timezones (uid, timezone, updated_at) VALUES (?, 'America/Los_Angeles', '2026-12-01T00:00:00.000Z')").run(owner1.uid);
+  seedDb.prepare("INSERT OR REPLACE INTO user_timezones (uid, timezone, updated_at) VALUES (?, 'America/Los_Angeles', '2026-12-01T00:00:00.000Z')").run(owner2.uid);
+  seedDb.close();
+
+  // 2. Importing a valid Europe/Brussels profile updates user_timezones to Europe/Brussels atomically
+  const brusselsExport = path.join(tmp, 'brussels-export');
+  fs.mkdirSync(path.join(brusselsExport, 'docs', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(brusselsExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 74, timezone: 'Europe/Brussels' }));
+  const okBrussels = runCli(['import-account', '--email', owner1.email, brusselsExport], env);
+  assert.equal(okBrussels.status, 0, okBrussels.stderr);
+
+  // 3. Importing a profile with NO timezone clears stale pre-existing user_timezones row
+  const noTzExport = path.join(tmp, 'notz-export');
+  fs.mkdirSync(path.join(noTzExport, 'docs', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(noTzExport, 'docs', 'app', 'profile.json'), JSON.stringify({ weight: 71 }));
+  const okNoTz = runCli(['import-account', '--email', owner2.email, noTzExport], env);
+  assert.equal(okNoTz.status, 0, okNoTz.stderr);
+
+  const inspect = new DatabaseSync(path.join(dataDir, 'bojin.db'), { readOnly: true });
+  try {
+    const tz1 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner1.uid);
+    assert.equal(tz1?.timezone, 'Europe/Brussels', 'imported Brussels profile must update user_timezones');
+    const tz2 = inspect.prepare('SELECT timezone FROM user_timezones WHERE uid = ?').get(owner2.uid);
+    assert.equal(tz2, undefined, 'imported no-timezone profile must clear stale America/Los_Angeles row');
+  } finally {
+    inspect.close();
+  }
+});
